@@ -40,12 +40,6 @@ const TYPE_OPTIONS = (Object.keys(EVALUATION_TYPE_LABELS) as EvaluationType[]).m
   label: EVALUATION_TYPE_LABELS[value],
 }));
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function termsSkeleton() {
   return (
     <div className="space-y-2 py-2" aria-hidden="true">
@@ -121,7 +115,6 @@ function DocumentLink({
   document: {
     kind: "enunciado" | "solucion";
     slug: string;
-    size: number | null;
     includesAnswers: boolean;
   };
   courseCode: string;
@@ -140,14 +133,7 @@ function DocumentLink({
         className="text-muted-foreground/70 size-3.5 shrink-0"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-baseline justify-between gap-2">
-          <span>{isSolution ? "Solución" : "Enunciado"}</span>
-          {document.size !== null && (
-            <span className="text-muted-foreground/70 font-mono text-[11px] tabular-nums">
-              {formatFileSize(document.size)}
-            </span>
-          )}
-        </span>
+        <span>{isSolution ? "Solución" : "Enunciado"}</span>
         {document.includesAnswers && (
           <span className="text-muted-foreground/80 text-[11px]">Incluye respuestas</span>
         )}
@@ -248,7 +234,6 @@ function DocumentList({ rows, courseCode }: { rows: EvaluationRow[]; courseCode:
             document={{
               kind: "enunciado",
               slug: `${row.id}.pdf`,
-              size: row.file_size,
               includesAnswers: row.answers_included,
             }}
             courseCode={courseCode}
@@ -258,7 +243,6 @@ function DocumentList({ rows, courseCode }: { rows: EvaluationRow[]; courseCode:
               document={{
                 kind: "solucion",
                 slug: `${row.id}_answers.pdf`,
-                size: null,
                 includesAnswers: false,
               }}
               courseCode={courseCode}

@@ -224,12 +224,6 @@ function formatTime(value: string) {
   return `${hours.padStart(2, "0")}:${minutes}`;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /* ------------------------------------------------------------------ */
 /*  Sub-components                                                     */
 /* ------------------------------------------------------------------ */
@@ -597,7 +591,6 @@ function EvaluationDocument({
     coordinated: boolean;
     answers_included: boolean;
     answers_separate: boolean;
-    file_size: number;
     status: string;
     extraordinary: boolean;
     variant: number | null;
@@ -636,8 +629,6 @@ function EvaluationDocument({
             ) : null}
             <span>·</span>
             <span>{evaluation.coordinated ? "Cátedra" : evaluation.professor_name}</span>
-            <span>·</span>
-            <span className="font-mono">{formatFileSize(evaluation.file_size)}</span>
           </div>
         </div>
       </div>

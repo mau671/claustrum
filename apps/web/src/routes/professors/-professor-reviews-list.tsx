@@ -9,7 +9,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import type {
   ProfessorReviewPublicRow,
@@ -44,6 +44,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -67,12 +68,33 @@ const REPORT_REASONS: Array<{ value: ProfessorReviewReportReason; label: string 
   { value: "otro", label: "Otro" },
 ];
 
-function formatDate(iso: string): string {
+function subscribeToMounted(): () => void {
+  return () => {};
+}
+
+function useMounted(): boolean {
+  return useSyncExternalStore(
+    subscribeToMounted,
+    () => true,
+    () => false,
+  );
+}
+
+function formatReviewDateLocal(iso: string): string {
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
   const day = date.getDate().toString().padStart(2, "0");
   const month = (date.getMonth() + 1).toString().padStart(2, "0");
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
+}
+
+function ReviewDate({ iso }: { iso: string }) {
+  const mounted = useMounted();
+  if (!mounted) {
+    return <Skeleton className="inline-block h-4 w-16 align-middle" aria-hidden="true" />;
+  }
+  return <time dateTime={iso}>{formatReviewDateLocal(iso)}</time>;
 }
 
 function scoreLabel(score: number | null): string {
@@ -253,7 +275,9 @@ function getColumns(
       cell: ({ row }) => (
         <div className="pb-5">
           <div className="flex h-10 items-center px-4">
-            <p className="text-muted-foreground text-sm">{formatDate(row.original.created_at)}</p>
+            <div className="text-muted-foreground text-sm">
+              <ReviewDate iso={row.original.created_at} />
+            </div>
           </div>
           <Separator className="w-full" />
           <ReviewScores review={row.original} />
@@ -439,9 +463,9 @@ export function ProfessorReviewsList({
                 <article key={review.review_id}>
                   <section className="bg-muted/30">
                     <div className="flex h-14 items-center px-4">
-                      <p className="text-muted-foreground text-sm leading-none">
-                        {formatDate(review.created_at)}
-                      </p>
+                      <div className="text-muted-foreground text-sm leading-none">
+                        <ReviewDate iso={review.created_at} />
+                      </div>
                     </div>
                     <div className="border-border border-t" />
                     <div className="pb-4">

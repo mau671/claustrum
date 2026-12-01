@@ -976,12 +976,22 @@ def build_batch_update_statements(
     carried = payload_columns if payload_columns is not None else set()
     statements = []
     batch_size = 1000
+    if rows and "id" in rows[0]:
+        key_col = "id"
+    elif rows and "code" in rows[0]:
+        key_col = "code"
+    else:
+        return []
     for i in range(0, len(rows), batch_size):
         batch = rows[i:i + batch_size]
         
         values_lines = []
         for row in batch:
-            row_values = [str(int(row["id"]))]
+            if key_col == "id":
+                _key_value = str(int(row["id"]))
+            else:
+                _key_value = format_value(row.get(key_col), column_types.get(key_col, "TEXT"))
+            row_values = [_key_value]
             for col in changed_columns:
                 if table == "course_offering_meeting" and col == "room_id":
                     # Same reason as in build_insert_statement: the surrogate
@@ -993,7 +1003,7 @@ def build_batch_update_statements(
             values_lines.append(f"  ({', '.join(row_values)})")
             
         values_str = ",\n".join(values_lines)
-        alias_list = ["id"] + list(changed_columns)
+        alias_list = [key_col] + list(changed_columns)
         
         assignments = []
         for col in changed_columns:
@@ -1030,7 +1040,7 @@ SET
 FROM (VALUES
 {values_str}
 ) AS nv ({', '.join(alias_list)})
-WHERE t.id = nv.id::BIGINT;"""
+WHERE t.{key_col} = nv.{key_col}{'::BIGINT' if key_col == 'id' else ''};"""
         statements.append(sql)
         
     return statements
@@ -1193,7 +1203,11 @@ def generate_minimal_delta_seed(
             continue
         payload_columns = sorted({key for row in payload_rows for key in row.keys()})
         columns = [col for col in db_columns if col in payload_columns]
-        if "id" not in columns and "id" in db_column_set:
+        if (
+            "id" not in columns
+            and "id" in db_column_set
+            and "code" not in payload_columns
+        ):
             columns = ["id", *columns]
         if not columns:
             table_stats[table] = {"inserted": 0, "updated": 0, "soft_deleted": 0}

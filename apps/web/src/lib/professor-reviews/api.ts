@@ -77,15 +77,15 @@ export async function getProfessorReviewsPublic(
   professorId: string,
   limit: number,
   offset: number,
-  courseId?: number | null,
+  courseIds?: number[] | null,
 ): Promise<ProfessorReviewPublicRow[]> {
   const q = new URLSearchParams({
     professorId,
     limit: String(limit),
     offset: String(offset),
   });
-  if (courseId !== undefined && courseId !== null) {
-    q.set("courseId", String(courseId));
+  for (const courseId of courseIds ?? []) {
+    q.append("courseIds", String(courseId));
   }
   const data = await apiClient<ProfessorReviewPublicRow[]>(`/reviews?${q.toString()}`);
   return (data ?? []).map((row) => ({

@@ -83,16 +83,16 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
             );
           }
 
+          const singleCourseIds = query.courseId !== undefined ? [query.courseId] : [];
+          const rawMultiIds = query.courseIds === undefined ? [] : query.courseIds;
+          const multiCourseIds = Array.isArray(rawMultiIds) ? rawMultiIds : [rawMultiIds];
+          const uniqueCourseIds = Array.from(new Set([...singleCourseIds, ...multiCourseIds]));
+          const courseIds = uniqueCourseIds.length > 0 ? uniqueCourseIds : null;
+
           const rows = yield* sql
             .unsafe<RawReviewRow>(
               "SELECT * FROM public.get_professor_reviews_public($1, $2, $3, $4, $5)",
-              [
-                query.professorId,
-                query.limit,
-                query.offset,
-                user?.id ?? null,
-                query.courseId ?? null,
-              ],
+              [query.professorId, query.limit, query.offset, user?.id ?? null, courseIds],
             )
             .pipe(Effect.orDie);
 

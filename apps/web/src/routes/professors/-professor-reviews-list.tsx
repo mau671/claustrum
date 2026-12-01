@@ -340,7 +340,7 @@ type ProfessorReviewsListProps = {
   showPagination?: boolean;
   frameless?: boolean;
   readOnly?: boolean;
-  activeCourseLabel?: string | null;
+  activeCourseLabels?: string[];
 };
 
 export function ProfessorReviewsList({
@@ -356,7 +356,7 @@ export function ProfessorReviewsList({
   showPagination = true,
   frameless = false,
   readOnly = false,
-  activeCourseLabel = null,
+  activeCourseLabels = [],
 }: ProfessorReviewsListProps) {
   const isMobile = useIsMobile();
   const reactionMutation = useSetProfessorReviewReaction();
@@ -454,9 +454,11 @@ export function ProfessorReviewsList({
         <div className="text-muted-foreground text-sm">Cargando reseñas…</div>
       ) : reviewRows.length === 0 ? (
         <div className="text-muted-foreground text-sm">
-          {activeCourseLabel
-            ? `Aún no hay reseñas de ${activeCourseLabel} para este profesor.`
-            : "Aún no hay reseñas para este profesor."}
+          {activeCourseLabels.length === 1
+            ? `Aún no hay reseñas de ${activeCourseLabels[0]} para este profesor.`
+            : activeCourseLabels.length > 1
+              ? "Aún no hay reseñas para los cursos seleccionados."
+              : "Aún no hay reseñas para este profesor."}
         </div>
       ) : (
         <>

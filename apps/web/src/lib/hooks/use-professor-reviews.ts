@@ -41,11 +41,13 @@ export function useProfessorReviewsPublic(
   professorId: string | null,
   page: number,
   pageSize: number,
-  courseId?: number | null,
+  courseIds?: number[] | null,
 ) {
+  const normalizedCourseIds = courseIds && courseIds.length > 0 ? courseIds : null;
   return useQuery({
-    queryKey: ["professorReviewsPublic", professorId, page, pageSize, courseId ?? null],
-    queryFn: () => getProfessorReviewsPublic(professorId!, pageSize, page * pageSize, courseId),
+    queryKey: ["professorReviewsPublic", professorId, page, pageSize, normalizedCourseIds],
+    queryFn: () =>
+      getProfessorReviewsPublic(professorId!, pageSize, page * pageSize, normalizedCourseIds),
     enabled: professorId !== null,
     placeholderData: (previousData) => previousData,
   });

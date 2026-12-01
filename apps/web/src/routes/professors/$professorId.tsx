@@ -12,24 +12,31 @@ type ProfessorDetailSearchInput = Record<string, unknown>;
 
 export interface ProfessorDetailSearch {
   page?: number;
-  courseId?: number;
+  courseIds?: number[];
+}
+
+function normalizeCourseIds(value: unknown): number[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const list = Array.isArray(value) ? value : [value];
+  const ids = list.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return ids.length > 0 ? ids : undefined;
 }
 
 export const Route = createFileRoute("/professors/$professorId")({
   validateSearch: (search: ProfessorDetailSearchInput): ProfessorDetailSearch => {
     return {
       page: search.page !== undefined ? Number(search.page) : undefined,
-      courseId: search.courseId !== undefined ? Number(search.courseId) : undefined,
+      courseIds: normalizeCourseIds(search.courseIds),
     };
   },
   loaderDeps: ({ search }) => ({
     page: search.page,
-    courseId: search.courseId,
+    courseIds: search.courseIds,
   }),
   loader: async ({ context: { queryClient }, params: { professorId }, deps }) => {
     if (!/^\d+$/.test(professorId)) return null;
     const pageIndex = deps.page ? Math.max(0, deps.page - 1) : 0;
-    const courseId = deps.courseId ?? null;
+    const courseIds = deps.courseIds && deps.courseIds.length > 0 ? deps.courseIds : null;
 
     const [professor, summary, reviews, history] = await Promise.all([
       queryClient
@@ -46,8 +53,8 @@ export const Route = createFileRoute("/professors/$professorId")({
         .catch(() => null),
       queryClient
         .ensureQueryData({
-          queryKey: ["professorReviewsPublic", professorId, pageIndex, 10, courseId],
-          queryFn: () => getProfessorReviewsPublic(professorId, 10, pageIndex * 10, courseId),
+          queryKey: ["professorReviewsPublic", professorId, pageIndex, 10, courseIds],
+          queryFn: () => getProfessorReviewsPublic(professorId, 10, pageIndex * 10, courseIds),
         })
         .catch(() => null),
       queryClient

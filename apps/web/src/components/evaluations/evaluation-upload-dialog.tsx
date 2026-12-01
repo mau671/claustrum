@@ -1,8 +1,9 @@
 import { FileUp, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { AcademicTerm, CourseDetailRelatedCourse, CourseRecentProfessor } from "@/lib/types";
 
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,10 +60,6 @@ import {
   useCourseRecentProfessors,
 } from "@/lib/hooks/use-queries";
 import { cn } from "@/lib/utils";
-
-const Turnstile = lazy(() =>
-  import("@marsidev/react-turnstile").then((module) => ({ default: module.Turnstile })),
-);
 
 interface EvaluationUploadDialogProps {
   courseId: number;
@@ -492,7 +489,7 @@ export function EvaluationUploadDialog({
               }
               className="w-full"
             >
-              <NumberFieldGroup className="h-9 w-full sm:h-9">
+              <NumberFieldGroup className="h-9 w-full sm:h-8">
                 <NumberFieldDecrement aria-label="Disminuir número" />
                 <NumberFieldInput placeholder="Ej: 1" />
                 <NumberFieldIncrement aria-label="Aumentar número" />
@@ -590,7 +587,7 @@ export function EvaluationUploadDialog({
             }
             className="w-full"
           >
-            <NumberFieldGroup className="h-9 w-full sm:h-9">
+            <NumberFieldGroup className="h-9 w-full sm:h-8">
               <NumberFieldDecrement aria-label="Disminuir variante" />
               <NumberFieldInput placeholder="Ej: 2" />
               <NumberFieldIncrement aria-label="Aumentar variante" />
@@ -653,15 +650,13 @@ export function EvaluationUploadDialog({
       )}
 
       {turnstileSiteKey ? (
-        <Suspense fallback={null}>
-          <Turnstile
-            siteKey={turnstileSiteKey}
-            options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
-            onSuccess={(token) => setTurnstileToken(token)}
-            onError={() => setTurnstileToken(null)}
-            onExpire={() => setTurnstileToken(null)}
-          />
-        </Suspense>
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
+          onSuccess={(token) => setTurnstileToken(token)}
+          onError={() => setTurnstileToken(null)}
+          onExpire={() => setTurnstileToken(null)}
+        />
       ) : (
         <p className="text-sm text-amber-600">
           Turnstile no está configurado. Define VITE_TURNSTILE_SITE_KEY para habilitar envío.

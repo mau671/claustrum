@@ -1240,7 +1240,7 @@ export function CourseDetails({
           }
           disabled={!requiresProgressGrade}
         >
-          <NumberFieldGroup className="h-9 w-full sm:h-9">
+          <NumberFieldGroup className="h-9 w-full sm:h-8">
             <NumberFieldDecrement aria-label="Disminuir nota" />
             <NumberFieldInput placeholder={requiresProgressGrade ? "0 a 100" : "No aplica"} />
             <NumberFieldIncrement aria-label="Aumentar nota" />

@@ -12,20 +12,24 @@ type ProfessorDetailSearchInput = Record<string, unknown>;
 
 export interface ProfessorDetailSearch {
   page?: number;
+  courseId?: number;
 }
 
 export const Route = createFileRoute("/professors/$professorId")({
   validateSearch: (search: ProfessorDetailSearchInput): ProfessorDetailSearch => {
     return {
       page: search.page !== undefined ? Number(search.page) : undefined,
+      courseId: search.courseId !== undefined ? Number(search.courseId) : undefined,
     };
   },
   loaderDeps: ({ search }) => ({
     page: search.page,
+    courseId: search.courseId,
   }),
   loader: async ({ context: { queryClient }, params: { professorId }, deps }) => {
     if (!/^\d+$/.test(professorId)) return null;
     const pageIndex = deps.page ? Math.max(0, deps.page - 1) : 0;
+    const courseId = deps.courseId ?? null;
 
     const [professor, summary, reviews, history] = await Promise.all([
       queryClient
@@ -42,8 +46,8 @@ export const Route = createFileRoute("/professors/$professorId")({
         .catch(() => null),
       queryClient
         .ensureQueryData({
-          queryKey: ["professorReviewsPublic", professorId, pageIndex, 10],
-          queryFn: () => getProfessorReviewsPublic(professorId, 10, pageIndex * 10),
+          queryKey: ["professorReviewsPublic", professorId, pageIndex, 10, courseId],
+          queryFn: () => getProfessorReviewsPublic(professorId, 10, pageIndex * 10, courseId),
         })
         .catch(() => null),
       queryClient

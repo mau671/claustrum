@@ -411,7 +411,7 @@ export function ProfessorsReviewsPage() {
         }
         className="w-full"
       >
-        <NumberFieldGroup className="h-9 w-full sm:h-9">
+        <NumberFieldGroup className="h-9 w-full sm:h-8">
           <NumberFieldDecrement />
           <NumberFieldInput placeholder="0 a 10" />
           <NumberFieldIncrement />
@@ -436,7 +436,7 @@ export function ProfessorsReviewsPage() {
         }
         className="w-full"
       >
-        <NumberFieldGroup className="h-9 w-full sm:h-9">
+        <NumberFieldGroup className="h-9 w-full sm:h-8">
           <NumberFieldDecrement />
           <NumberFieldInput placeholder="Mín. reseñas" />
           <NumberFieldIncrement />
@@ -462,7 +462,7 @@ export function ProfessorsReviewsPage() {
             ? `${normalizeText(item.code)}: ${normalizeText(item.name)}`
             : normalizeText(item.name)
         }
-        triggerClassName="h-9 sm:h-9 w-full sm:min-w-0 sm:max-w-none text-xs"
+        triggerClassName="w-full sm:min-w-0 sm:max-w-none"
       />
     </div>
   );

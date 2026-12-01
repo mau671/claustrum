@@ -1,7 +1,8 @@
 import { useForm } from "@tanstack/react-form";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,10 +35,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { getTurnstileSiteKey } from "@/lib/env/public";
 import { useSubmitFeedback } from "@/lib/feedback/hooks";
 import { useAuthUser } from "@/lib/hooks/use-queries";
-
-const Turnstile = lazy(() =>
-  import("@marsidev/react-turnstile").then((module) => ({ default: module.Turnstile })),
-);
 
 const FEEDBACK_TYPES = [
   { value: "bug", label: "Reportar un error" },
@@ -208,19 +205,17 @@ export function FeedbackDialog({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           {turnstileSiteKey ? (
-            <Suspense fallback={null}>
-              <Turnstile
-                siteKey={turnstileSiteKey}
-                onSuccess={(token) => setTurnstileToken(token)}
-                onError={() => setTurnstileToken(null)}
-                onExpire={() => setTurnstileToken(null)}
-                options={{
-                  theme: "auto",
-                  size: "flexible",
-                  appearance: "interaction-only",
-                }}
-              />
-            </Suspense>
+            <TurnstileWidget
+              siteKey={turnstileSiteKey}
+              onSuccess={(token) => setTurnstileToken(token)}
+              onError={() => setTurnstileToken(null)}
+              onExpire={() => setTurnstileToken(null)}
+              options={{
+                theme: "auto",
+                size: "flexible",
+                appearance: "interaction-only",
+              }}
+            />
           ) : (
             <p className="text-muted-foreground text-xs">
               Turnstile no está configurado localmente.

@@ -323,7 +323,7 @@ function ProfilePage() {
               itemToString={(item) => (item.code ? `${item.code}: ${item.name}` : item.name)}
               loading={campuses.isLoading && mainCampuses.length === 0}
               disabled={!effectiveUniversityId || campuses.isLoading}
-              triggerClassName="justify-between text-base font-normal md:text-sm"
+              triggerClassName="justify-between font-normal"
             />
           </Field>
 
@@ -342,7 +342,7 @@ function ProfilePage() {
               itemToString={(item) => (item.code ? `${item.code}: ${item.name}` : item.name)}
               loading={academicUnits.isLoading && (academicUnits.data ?? []).length === 0}
               disabled={!campusIdDraft || academicUnits.isLoading}
-              triggerClassName="justify-between text-base font-normal md:text-sm"
+              triggerClassName="justify-between font-normal"
             />
           </Field>
 
@@ -359,7 +359,7 @@ function ProfilePage() {
               itemToString={(item) => item.name.replace(" - ", ": ")}
               loading={studyPlans.isLoading && (studyPlans.data ?? []).length === 0}
               disabled={!academicUnitIdDraft || studyPlans.isLoading}
-              triggerClassName="justify-between text-base font-normal md:text-sm"
+              triggerClassName="justify-between font-normal"
             />
           </Field>
 

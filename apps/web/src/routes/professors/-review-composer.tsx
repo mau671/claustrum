@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ProfessorReviewCourseOption } from "@/lib/professor-reviews/types";
 import type { ReviewTag } from "@/lib/professor-reviews/types";
 
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -118,12 +119,6 @@ const TAG_GROUPS = [
   },
 ] as const;
 
-const Turnstile = lazy(() =>
-  import("@marsidev/react-turnstile").then((module) => ({
-    default: module.Turnstile,
-  })),
-);
-
 function ScoreNumberField({
   id,
   label,
@@ -168,7 +163,7 @@ function ScoreNumberField({
         }
         className="w-full"
       >
-        <NumberFieldGroup className="h-9 w-full sm:h-9">
+        <NumberFieldGroup className="h-9 w-full sm:h-8">
           <NumberFieldDecrement aria-label={`Disminuir ${label.toLowerCase()}`} />
           <NumberFieldInput placeholder={placeholder} />
           <NumberFieldIncrement aria-label={`Aumentar ${label.toLowerCase()}`} />
@@ -643,15 +638,13 @@ export function ReviewComposer({
       </div>
 
       {turnstileSiteKey ? (
-        <Suspense fallback={null}>
-          <Turnstile
-            siteKey={turnstileSiteKey}
-            options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
-            onSuccess={(token) => setTurnstileToken(token)}
-            onError={() => setTurnstileToken(null)}
-            onExpire={() => setTurnstileToken(null)}
-          />
-        </Suspense>
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
+          onSuccess={(token) => setTurnstileToken(token)}
+          onError={() => setTurnstileToken(null)}
+          onExpire={() => setTurnstileToken(null)}
+        />
       ) : (
         <p className="text-sm text-amber-600">
           Turnstile no está configurado. Define VITE_TURNSTILE_SITE_KEY para habilitar envío.

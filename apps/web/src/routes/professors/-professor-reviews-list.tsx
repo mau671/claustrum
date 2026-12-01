@@ -9,7 +9,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import type {
   ProfessorReviewPublicRow,
@@ -18,6 +18,7 @@ import type {
 
 import { NumberedPagination } from "@/components/numbered-pagination";
 import { ReviewComment } from "@/components/review-comment";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,10 +55,6 @@ import {
   useSetProfessorReviewReaction,
   useSubmitProfessorReviewReport,
 } from "@/lib/hooks/use-professor-reviews";
-
-const Turnstile = lazy(() =>
-  import("@marsidev/react-turnstile").then((module) => ({ default: module.Turnstile })),
-);
 
 const REPORT_REASONS: Array<{ value: ProfessorReviewReportReason; label: string }> = [
   { value: "spam", label: "Spam" },
@@ -343,6 +340,7 @@ type ProfessorReviewsListProps = {
   showPagination?: boolean;
   frameless?: boolean;
   readOnly?: boolean;
+  activeCourseLabel?: string | null;
 };
 
 export function ProfessorReviewsList({
@@ -358,6 +356,7 @@ export function ProfessorReviewsList({
   showPagination = true,
   frameless = false,
   readOnly = false,
+  activeCourseLabel = null,
 }: ProfessorReviewsListProps) {
   const isMobile = useIsMobile();
   const reactionMutation = useSetProfessorReviewReaction();
@@ -454,7 +453,11 @@ export function ProfessorReviewsList({
       {isLoading && reviewRows.length === 0 ? (
         <div className="text-muted-foreground text-sm">Cargando reseñas…</div>
       ) : reviewRows.length === 0 ? (
-        <div className="text-muted-foreground text-sm">Aún no hay reseñas para este profesor.</div>
+        <div className="text-muted-foreground text-sm">
+          {activeCourseLabel
+            ? `Aún no hay reseñas de ${activeCourseLabel} para este profesor.`
+            : "Aún no hay reseñas para este profesor."}
+        </div>
       ) : (
         <>
           <div className={frameless ? "md:hidden" : "bg-card rounded-xl border md:hidden"}>
@@ -640,15 +643,13 @@ export function ProfessorReviewsList({
               </div>
 
               {turnstileSiteKey ? (
-                <Suspense fallback={null}>
-                  <Turnstile
-                    siteKey={turnstileSiteKey}
-                    options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken(null)}
-                    onExpire={() => setTurnstileToken(null)}
-                  />
-                </Suspense>
+                <TurnstileWidget
+                  siteKey={turnstileSiteKey}
+                  options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
+                  onSuccess={(token) => setTurnstileToken(token)}
+                  onError={() => setTurnstileToken(null)}
+                  onExpire={() => setTurnstileToken(null)}
+                />
               ) : (
                 <p className="text-muted-foreground text-xs">
                   Turnstile no está configurado. Define VITE_TURNSTILE_SITE_KEY para habilitar
@@ -725,15 +726,13 @@ export function ProfessorReviewsList({
               </div>
 
               {turnstileSiteKey ? (
-                <Suspense fallback={null}>
-                  <Turnstile
-                    siteKey={turnstileSiteKey}
-                    options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken(null)}
-                    onExpire={() => setTurnstileToken(null)}
-                  />
-                </Suspense>
+                <TurnstileWidget
+                  siteKey={turnstileSiteKey}
+                  options={{ language: "es", size: "flexible", appearance: "interaction-only" }}
+                  onSuccess={(token) => setTurnstileToken(token)}
+                  onError={() => setTurnstileToken(null)}
+                  onExpire={() => setTurnstileToken(null)}
+                />
               ) : (
                 <p className="text-muted-foreground text-xs">
                   Turnstile no está configurado. Define VITE_TURNSTILE_SITE_KEY para habilitar

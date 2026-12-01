@@ -27,6 +27,7 @@ import { formatTermNameWithoutYear } from "@/lib/academic-terms";
 import { getTurnstileSiteKey } from "@/lib/env/public";
 import {
   useProfessorById,
+  useProfessorReviewCourses,
   useProfessorReviewsPublic,
   useProfessorReviewSummary,
   useProfessorTeachingHistory,
@@ -93,9 +94,78 @@ function sortTermsAlphabetical<T extends { term_display_name: string }>(terms: T
   });
 }
 
-function ProfessorTeachingHistoryCard({ professorId }: { professorId: string | null }) {
+function HistoryCourseRow({
+  course,
+  hasReviews,
+  isSelected,
+  onSelect,
+}: {
+  course: { id: number; code: string; name: string; groups: string[] };
+  hasReviews: boolean;
+  isSelected: boolean;
+  onSelect: (courseId: number | null) => void;
+}) {
+  const content = (
+    <>
+      <div className="min-w-0 flex-1 leading-snug break-words">
+        <span className="text-muted-foreground mr-1.5 text-xs font-normal">{course.code}:</span>
+        <span className="text-foreground text-sm font-medium">{course.name}</span>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {course.groups.map((group) => (
+          <Badge
+            key={group}
+            variant="secondary"
+            className="px-1.5 py-0.5 text-xs font-normal tabular-nums"
+          >
+            {formatGroupCode(group)}
+          </Badge>
+        ))}
+      </div>
+    </>
+  );
+
+  if (!hasReviews) {
+    return (
+      <div className="flex flex-col justify-between gap-1.5 sm:flex-row sm:items-center">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(isSelected ? null : course.id)}
+      aria-pressed={isSelected}
+      title={isSelected ? "Quitar filtro de curso" : `Filtrar reseñas de ${course.code}`}
+      className={cn(
+        "flex w-full flex-col justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors sm:flex-row sm:items-center",
+        isSelected ? "bg-primary/10 ring-primary/40 ring-1" : "hover:bg-muted/50",
+      )}
+    >
+      {content}
+    </button>
+  );
+}
+
+function ProfessorTeachingHistoryCard({
+  professorId,
+  selectedCourseId,
+  onSelectCourse,
+}: {
+  professorId: string | null;
+  selectedCourseId: number | null;
+  onSelectCourse: (courseId: number | null) => void;
+}) {
   const historyQuery = useProfessorTeachingHistory(professorId);
+  const reviewCoursesQuery = useProfessorReviewCourses(professorId);
   const history = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
+  const reviewCourses = useMemo(() => reviewCoursesQuery.data ?? [], [reviewCoursesQuery.data]);
+  const coursesWithReviews = useMemo(
+    () => new Set(reviewCourses.map((course) => course.id)),
+    [reviewCourses],
+  );
   const [isOpen, setIsOpen] = useState(false);
 
   const years = useMemo(() => {
@@ -134,24 +204,45 @@ function ProfessorTeachingHistoryCard({ professorId }: { professorId: string | n
             isOpen && "border-b",
           )}
         >
-          <h3 className="text-foreground text-base leading-none font-semibold">
-            Cursos impartidos
-          </h3>
-          <span className="text-muted-foreground flex size-6 items-center justify-center">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h3 className="text-foreground text-base leading-none font-semibold">
+              Cursos impartidos
+            </h3>
+            {reviewCourses.length > 0 && (
+              <p className="text-muted-foreground text-xs">
+                Toca un curso con reseñas para filtrar la lista de abajo.
+              </p>
+            )}
+          </div>
+          <span className="text-muted-foreground flex size-6 shrink-0 items-center justify-center">
             <MorphIcon icon={isOpen ? ChevronUpIcon : ChevronDownIcon} size={16} />
           </span>
         </CollapsibleTrigger>
 
         <CollapsiblePanel>
-          {historyQuery.isLoading ? (
+          {historyQuery.isLoading || reviewCoursesQuery.isLoading ? (
             <div className="text-muted-foreground flex items-center gap-2 p-5 text-sm">
               <Spinner className="size-4" />
               <span>Cargando historial de cursos…</span>
             </div>
           ) : history.length === 0 ? (
-            <div className="text-muted-foreground p-5 text-sm">
-              No hay registros de cursos o grupos impartidos para este profesor.
-            </div>
+            reviewCourses.length > 0 ? (
+              <div className="flex flex-col gap-1 px-3.5 py-2 sm:px-5">
+                {reviewCourses.map((course) => (
+                  <HistoryCourseRow
+                    key={course.id}
+                    course={{ ...course, groups: [] }}
+                    hasReviews
+                    isSelected={course.id === selectedCourseId}
+                    onSelect={onSelectCourse}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="text-muted-foreground p-5 text-sm">
+                No hay registros de cursos o grupos impartidos para este profesor.
+              </div>
+            )
           ) : (
             <>
               {/* Barra horizontal de Años */}
@@ -211,30 +302,15 @@ function ProfessorTeachingHistoryCard({ professorId }: { professorId: string | n
               {/* Cursos y Grupos del periodo activo */}
               <div className="max-h-80 overflow-y-auto px-3.5 py-2 sm:max-h-96 sm:px-5">
                 {activeTerm && activeTerm.courses.length > 0 ? (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1">
                     {activeTerm.courses.map((course) => (
-                      <div
+                      <HistoryCourseRow
                         key={course.id}
-                        className="flex flex-col justify-between gap-1.5 sm:flex-row sm:items-center"
-                      >
-                        <div className="min-w-0 flex-1 leading-snug break-words">
-                          <span className="text-muted-foreground mr-1.5 text-xs font-normal">
-                            {course.code}:
-                          </span>
-                          <span className="text-foreground text-sm font-medium">{course.name}</span>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                          {course.groups.map((group) => (
-                            <Badge
-                              key={group}
-                              variant="secondary"
-                              className="px-1.5 py-0.5 text-xs font-normal tabular-nums"
-                            >
-                              {formatGroupCode(group)}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
+                        course={course}
+                        hasReviews={coursesWithReviews.has(course.id)}
+                        isSelected={course.id === selectedCourseId}
+                        onSelect={onSelectCourse}
+                      />
                     ))}
                   </div>
                 ) : (
@@ -261,12 +337,23 @@ export function ProfessorDetailPage() {
 
   const search = routeApi.useSearch();
   const page = search.page ? search.page - 1 : 0;
+  const courseId = search.courseId ?? null;
   const setPage = (updater: number | ((prev: number) => number)) => {
     const newPage = typeof updater === "function" ? updater(page) : updater;
     void navigate({
       search: (prev) => ({
         ...prev,
         page: newPage === 0 ? undefined : newPage + 1,
+      }),
+      replace: true,
+    });
+  };
+  const setCourseId = (next: number | null) => {
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        courseId: next ?? undefined,
+        page: undefined,
       }),
       replace: true,
     });
@@ -298,7 +385,12 @@ export function ProfessorDetailPage() {
 
   const professorQuery = useProfessorById(professorIdText);
   const summaryQuery = useProfessorReviewSummary(professorIdText);
-  const reviewsQuery = useProfessorReviewsPublic(professorIdText, page, PAGE_SIZE);
+  const reviewsQuery = useProfessorReviewsPublic(professorIdText, page, PAGE_SIZE, courseId);
+  const reviewCoursesQuery = useProfessorReviewCourses(professorIdText);
+  const selectedCourse = useMemo(
+    () => (reviewCoursesQuery.data ?? []).find((course) => course.id === courseId) ?? null,
+    [reviewCoursesQuery.data, courseId],
+  );
   const submitMutation = useSubmitProfessorReview();
   const headingProfessorName =
     professorQuery.data?.full_name ?? cachedProfessor?.full_name ?? "Profesor";
@@ -478,7 +570,25 @@ export function ProfessorDetailPage() {
         </CardContent>
       </Card>
 
-      <ProfessorTeachingHistoryCard professorId={professorIdText} />
+      <ProfessorTeachingHistoryCard
+        professorId={professorIdText}
+        selectedCourseId={courseId}
+        onSelectCourse={setCourseId}
+      />
+
+      {selectedCourse && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-muted-foreground text-sm">Mostrando reseñas de</p>
+          <Badge variant="secondary" className="gap-1.5 px-1.5">
+            <span>
+              {selectedCourse.code}: {selectedCourse.name}
+            </span>
+          </Badge>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setCourseId(null)}>
+            Limpiar filtro
+          </Button>
+        </div>
+      )}
 
       <ProfessorReviewsList
         reviewRows={reviewRows}
@@ -489,6 +599,7 @@ export function ProfessorDetailPage() {
         totalPages={totalPages}
         hasMore={hasMore}
         onPageChange={setPage}
+        activeCourseLabel={selectedCourse?.code ?? null}
       />
 
       {isComposerOpen ? (

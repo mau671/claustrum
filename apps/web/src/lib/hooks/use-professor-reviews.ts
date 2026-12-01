@@ -41,10 +41,11 @@ export function useProfessorReviewsPublic(
   professorId: string | null,
   page: number,
   pageSize: number,
+  courseId?: number | null,
 ) {
   return useQuery({
-    queryKey: ["professorReviewsPublic", professorId, page, pageSize],
-    queryFn: () => getProfessorReviewsPublic(professorId!, pageSize, page * pageSize),
+    queryKey: ["professorReviewsPublic", professorId, page, pageSize, courseId ?? null],
+    queryFn: () => getProfessorReviewsPublic(professorId!, pageSize, page * pageSize, courseId),
     enabled: professorId !== null,
     placeholderData: (previousData) => previousData,
   });

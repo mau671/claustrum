@@ -85,8 +85,14 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
           const rows = yield* sql
             .unsafe<RawReviewRow>(
-              "SELECT * FROM public.get_professor_reviews_public($1, $2, $3, $4)",
-              [query.professorId, query.limit, query.offset, user?.id ?? null],
+              "SELECT * FROM public.get_professor_reviews_public($1, $2, $3, $4, $5)",
+              [
+                query.professorId,
+                query.limit,
+                query.offset,
+                user?.id ?? null,
+                query.courseId ?? null,
+              ],
             )
             .pipe(Effect.orDie);
 

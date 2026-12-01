@@ -51,6 +51,7 @@ export const CourseCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-
 
 export class ListReviewsQuery extends Schema.Class<ListReviewsQuery>("ListReviewsQuery")({
   professorId: Schema.String,
+  courseId: Schema.optional(Schema.NumberFromString),
   limit: Schema.NumberFromString.pipe(
     Schema.optional,
     Schema.withDecodingDefaultType(Effect.succeed(20)),

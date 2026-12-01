@@ -77,10 +77,17 @@ export async function getProfessorReviewsPublic(
   professorId: string,
   limit: number,
   offset: number,
+  courseId?: number | null,
 ): Promise<ProfessorReviewPublicRow[]> {
-  const data = await apiClient<ProfessorReviewPublicRow[]>(
-    `/reviews?professorId=${encodeURIComponent(professorId)}&limit=${limit}&offset=${offset}`,
-  );
+  const q = new URLSearchParams({
+    professorId,
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (courseId !== undefined && courseId !== null) {
+    q.set("courseId", String(courseId));
+  }
+  const data = await apiClient<ProfessorReviewPublicRow[]>(`/reviews?${q.toString()}`);
   return (data ?? []).map((row) => ({
     ...normalizeReviewCourses(row),
     like_count: row.like_count ?? 0,

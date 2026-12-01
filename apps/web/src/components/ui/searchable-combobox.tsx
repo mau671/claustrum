@@ -130,7 +130,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
               <Button
                 variant="outline"
                 className={cn(
-                  "h-8 w-full min-w-0 justify-between text-xs font-normal",
+                  "min-h-9 w-full min-w-0 justify-between text-base font-normal sm:min-h-8 sm:text-sm",
                   clearable && hasValue && "pe-9",
                   triggerClassName,
                 )}

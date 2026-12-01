@@ -20591,11 +20591,11 @@
     "course_name": "MATEM\u00c1TICA GENERAL",
     "match_scope": "professor_history",
     "requires_offering_backfill": false,
-    "confidence": "medium",
+    "confidence": "high",
     "method": "openrouter",
-    "reason": "'Mates' se interpreta como abreviatura de Matem\u00e1tica; entre las opciones del historial, Matem\u00e1tica General es la coincidencia m\u00e1s directa y plausible.",
+    "reason": "El t\u00e9rmino \"Mates\" es una abreviatura com\u00fan para \"Matem\u00e1ticas\". En el historial del profesor (professor_history) existe el curso \"MATEM\u00c1TICA GENERAL\" (ID 563) que coincide con el nombre base gen\u00e9rico y tiene dominant_prefix_match y alta afinidad por el prefijo MA, por lo que se selecciona como curso principal.",
     "prompt_version": 7,
-    "recognized_variation": "Mates \u2192 Matem\u00e1tica General",
+    "recognized_variation": "Mates \u2192 Matem\u00e1ticas (abreviatura coloquial)",
     "related_course_matches": []
   },
   "487:MATEMATICA DISCRETA": {
@@ -20686,16 +20686,16 @@
     "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
   },
   "522:CUALQUIER MATE": {
-    "course_id": null,
-    "course_code": null,
-    "course_name": null,
-    "match_scope": null,
+    "course_id": 563,
+    "course_code": "MA0101",
+    "course_name": "MATEM\u00c1TICA GENERAL",
+    "match_scope": "professor_history",
     "requires_offering_backfill": false,
-    "confidence": "none",
+    "confidence": "medium",
     "method": "openrouter",
+    "reason": "Se interpreta 'mate' como abreviatura com\u00fan de Matem\u00e1tica; el curso m\u00e1s gen\u00e9rico en el historial del profesor es MATEM\u00c1TICA GENERAL (MA0101).",
     "prompt_version": 7,
-    "recognized_variation": null,
-    "reason": "El nombre 'Cualquier mate' es vago y no identifica un curso espec\u00edfico de la lista.",
+    "recognized_variation": "mate -> Matem\u00e1tica",
     "related_course_matches": []
   },
   "522:CALCULO DIFERENCIAL E INTEGRAL": {
@@ -28217,7 +28217,7 @@
     "method": "openrouter",
     "prompt_version": 7,
     "recognized_variation": null,
-    "reason": "El nombre 'Intro al bostezo' no coincide con ning\u00fan curso de las opciones; no hay evidencia para asignar una materia.",
+    "reason": "El nombre de la clase no corresponde a ning\u00fan curso conocido en las opciones.",
     "related_course_matches": []
   },
   "119:AMBIENTE HUMANO MODALIDAD REGULAR": {
@@ -33216,14 +33216,38 @@
     "reason": "Exact normalized course name match."
   },
   "47:CONTABILIDAD Y FINANZAS CONSTRU Y TURISMO": {
-    "course_id": 1206,
-    "course_code": "AE5111",
-    "course_name": "CONTABILIDAD Y FINANZAS",
-    "match_scope": "professor_history",
-    "requires_offering_backfill": false,
-    "confidence": "high",
-    "method": "contextual_deterministic",
-    "reason": "Contextual score 137.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 2948,
+        "course_code": "AE5120",
+        "course_name": "FINANZAS",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FINANZAS CONSTRU' matched with contextual score 118.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix AE.",
+        "is_primary": false
+      },
+      {
+        "course_id": 3134,
+        "course_code": "TS1201",
+        "course_name": "TURISMO Y SOCIEDAD",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'TURISMO' matched with contextual score 118.0 vs 110.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, has active offerings.",
+        "is_primary": false
+      }
+    ]
   },
   "47:MATEMATICA FINANCIERA": {
     "course_id": 1708,
@@ -39750,9 +39774,9 @@
     "requires_offering_backfill": false,
     "confidence": "high",
     "method": "openrouter",
-    "reason": "El nombre corresponde directamente a Mantenimiento de Sistemas Mecatr\u00f3nicos, opci\u00f3n de historial del profesor y con el token MECATR\u00d3NICA.",
+    "reason": "El nombre de la clase coincide casi exactamente con el curso MT9002 'MANTENIMIENTO DE SISTEMAS MECATR\u00d3NICOS' del historial del profesor, incluyendo el modificador 'MECATR\u00d3NICA'.",
     "prompt_version": 7,
-    "recognized_variation": "Mantenimiento de Sistemas para Mecatr\u00f3nica \u2192 Mantenimiento de Sistemas Mecatr\u00f3nicos",
+    "recognized_variation": "Mantenimiento de Sistemas para Mecatr\u00f3nica -> MANTENIMIENTO DE SISTEMAS MECATR\u00d3NICOS",
     "related_course_matches": []
   },
   "205:LABORATORIO FISICA 1": {
@@ -53635,11 +53659,11 @@
     "course_name": "TEOR\u00cdA ADMINISTRATIVA I",
     "match_scope": "global_catalog",
     "requires_offering_backfill": true,
-    "confidence": "low",
+    "confidence": "medium",
     "method": "openrouter",
-    "reason": "Coincide con Teor\u00eda Administrativa I nivel 1; se elige AE1202 entre hom\u00f3nimos y requerir\u00e1 backfill de oferta.",
+    "reason": "Coincide con TEOR\u00cdA ADMINISTRATIVA I (AE1202) para el nivel 1 solicitado; existe hom\u00f3nimo AE1217 pero se elige el de menor ID por falta de contexto adicional.",
     "prompt_version": 7,
-    "recognized_variation": "TEOR\u00cdA ADMINISTRATIVA I",
+    "recognized_variation": "Teor\u00eda Administrativa 1 -> TEOR\u00cdA ADMINISTRATIVA I",
     "related_course_matches": []
   },
   "31:GESTION DE LA INNOVACION": {
@@ -68535,17 +68559,14 @@
     "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
   },
   "114:INTRO AL BOSTEZO": {
-    "course_id": null,
-    "course_code": null,
-    "course_name": null,
-    "match_scope": null,
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
     "requires_offering_backfill": false,
-    "confidence": "none",
-    "method": "openrouter",
-    "prompt_version": 7,
-    "recognized_variation": "Intro al bostezo",
-    "reason": "El nombre de la clase no corresponde a ning\u00fan curso real; parece una broma o expresi\u00f3n coloquial.",
-    "related_course_matches": []
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, learned professor variation, dominant prefix CS, course taught by professors with CS context, professor history."
   },
   "114:SEMINARIO DE ETICA PARA INGENIERIA": {
     "course_id": 980,
@@ -69391,7 +69412,7 @@
     "confidence": "none",
     "method": "openrouter",
     "prompt_version": 7,
-    "recognized_variation": null,
+    "recognized_variation": "Como se llama la obra",
     "reason": "El nombre de la clase no corresponde a ning\u00fan curso en las opciones disponibles.",
     "related_course_matches": []
   },
@@ -70230,5 +70251,3516 @@
     "confidence": "high",
     "method": "contextual_deterministic",
     "reason": "Contextual score 144.0 vs 72.5: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with IF context, professor history."
+  },
+  "9:GTH II": {
+    "course_id": 2455,
+    "course_code": "AE4228",
+    "course_name": "GESTI\u00d3N DEL TALENTO HUMANO II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 128.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "10:INTRO A ADMIN": {
+    "course_id": 2438,
+    "course_code": "AE1219",
+    "course_name": "INTRODUCCI\u00d3N A LA ADMINISTRACI\u00d3N DE EMPRESAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "40:CONTA 2": {
+    "course_id": 2361,
+    "course_code": "AE1123",
+    "course_name": "CONTABILIDAD II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "40:CONTABILIDAD 1 Y 2": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 1707,
+        "course_code": "AE1122",
+        "course_name": "CONTABILIDAD I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'CONTABILIDAD 1' matched with contextual score 163.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2361,
+        "course_code": "AE1123",
+        "course_name": "CONTABILIDAD II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'CONTABILIDAD 2' matched with contextual score 163.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "40:CONTABILIDAD II": {
+    "course_id": 2361,
+    "course_code": "AE1123",
+    "course_name": "CONTABILIDAD II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "40:CONTABILIDAD": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 2366,
+        "course_code": "AE2124",
+        "course_name": "CONTABILIDAD III",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2361,
+        "course_code": "AE1123",
+        "course_name": "CONTABILIDAD II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1707,
+        "course_code": "AE1122",
+        "course_name": "CONTABILIDAD I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "40:TODAS LAS CONTAS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": "Todas las Contas",
+    "reason": "La rese\u00f1a menciona 'Todas las contabilidades', refiri\u00e9ndose a la secuencia completa de Contabilidad I, II y III que la profesora imparte seg\u00fan su historial.",
+    "related_course_matches": [
+      {
+        "course_id": 1707,
+        "course_code": "AE1122",
+        "course_name": "CONTABILIDAD I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "openrouter",
+        "reason": "La rese\u00f1a menciona 'Todas las contabilidades', refiri\u00e9ndose a la secuencia completa de Contabilidad I, II y III que la profesora imparte seg\u00fan su historial.",
+        "prompt_version": 7,
+        "recognized_variation": "Todas las Contas",
+        "is_primary": false
+      },
+      {
+        "course_id": 2361,
+        "course_code": "AE1123",
+        "course_name": "CONTABILIDAD II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "openrouter",
+        "reason": "La rese\u00f1a menciona 'Todas las contabilidades', refiri\u00e9ndose a la secuencia completa de Contabilidad I, II y III que la profesora imparte seg\u00fan su historial.",
+        "prompt_version": 7,
+        "recognized_variation": "Todas las Contas",
+        "is_primary": false
+      },
+      {
+        "course_id": 2366,
+        "course_code": "AE2124",
+        "course_name": "CONTABILIDAD III",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "openrouter",
+        "reason": "La rese\u00f1a menciona 'Todas las contabilidades', refiri\u00e9ndose a la secuencia completa de Contabilidad I, II y III que la profesora imparte seg\u00fan su historial.",
+        "prompt_version": 7,
+        "recognized_variation": "Todas las Contas",
+        "is_primary": false
+      }
+    ]
+  },
+  "40:CONTA 1": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "40:MATEMATICA FINANCIERA": {
+    "course_id": 1708,
+    "course_code": "AE2125",
+    "course_name": "MATEM\u00c1TICA FINANCIERA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "40:CONTABILIDAD I": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "44:C0": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": "C0",
+    "reason": "No course in options matches the abbreviation C0; no clear course name identified.",
+    "related_course_matches": []
+  },
+  "44:METODOLOGIA DE LA INVESTIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "44:A A": {
+    "course_id": 2412,
+    "course_code": "AE2220",
+    "course_name": "AN\u00c1LISIS ADMINISTRATIVO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "La abreviatura 'A.A' coincide con 'AN\u00c1LISIS ADMINISTRATIVO' (AE2220) en el historial del profesor.",
+    "prompt_version": 7,
+    "recognized_variation": "A.A como abreviatura de AN\u00c1LISIS ADMINISTRATIVO",
+    "related_course_matches": []
+  },
+  "44:INTRO A ADMI": {
+    "course_id": 2438,
+    "course_code": "AE1219",
+    "course_name": "INTRODUCCI\u00d3N A LA ADMINISTRACI\u00d3N DE EMPRESAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "44:ANALISIS ADMINISTRATIVO": {
+    "course_id": 2412,
+    "course_code": "AE2220",
+    "course_name": "AN\u00c1LISIS ADMINISTRATIVO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "44:INTRO": {
+    "course_id": 2438,
+    "course_code": "AE1219",
+    "course_name": "INTRODUCCI\u00d3N A LA ADMINISTRACI\u00d3N DE EMPRESAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "44:CO": {
+    "course_id": 99,
+    "course_code": "AE2219",
+    "course_name": "COMPORTAMIENTO ORGANIZACIONAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "44:INTRODUCCION A ADMINISTRACION DE EMPRESAS": {
+    "course_id": 2438,
+    "course_code": "AE1219",
+    "course_name": "INTRODUCCI\u00d3N A LA ADMINISTRACI\u00d3N DE EMPRESAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (96.5) with clear separation from second candidate (58.0)."
+  },
+  "47:CONTABILIDAD": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 2366,
+        "course_code": "AE2124",
+        "course_name": "CONTABILIDAD III",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2361,
+        "course_code": "AE1123",
+        "course_name": "CONTABILIDAD II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1707,
+        "course_code": "AE1122",
+        "course_name": "CONTABILIDAD I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "47:CONTABILIDAD 2": {
+    "course_id": 2361,
+    "course_code": "AE1123",
+    "course_name": "CONTABILIDAD II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:METODOLOGIA DE LA INVESTIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "47:METODOLOGIA DE INVESTIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:METODOLOGIA Y CONTA": {
+    "course_id": 3614,
+    "course_code": "MQ0003",
+    "course_name": "METROLOG\u00cdA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 98.0 vs 88.0: class tokens mention course, class name is a course-name prefix, has active offerings."
+  },
+  "47:CONTABILIDAD 1": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:METODOLOGIA": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:CONTABILIDAD L": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:CONTA I": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "47:CONTA 1": {
+    "course_id": 1707,
+    "course_code": "AE1122",
+    "course_name": "CONTABILIDAD I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "108:DERECHO COMERCIAL": {
+    "course_id": 2445,
+    "course_code": "CS1308",
+    "course_name": "DERECHO COMERCIAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "108:RELACIONES LABORALES": {
+    "course_id": 629,
+    "course_code": "CS2303",
+    "course_name": "RELACIONES LABORALES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "108:DERECHO LABORAL": {
+    "course_id": 2456,
+    "course_code": "CS2304",
+    "course_name": "DERECHO LABORAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "119:INTRODUCCION A LA TECNICA Y CIENCIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 136.1 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:AMBIENTE HUMANO MODALIDAD PRESENCIAL": {
+    "course_id": 628,
+    "course_code": "CS2101",
+    "course_name": "AMBIENTE HUMANO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 137.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:AMBIENTE": {
+    "course_id": 628,
+    "course_code": "CS2101",
+    "course_name": "AMBIENTE HUMANO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 147.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:INTRO TEC": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre abreviado 'Intro tec' coincide con el curso del historial del profesor 'INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA' (CS1502), que tiene dominant_prefix_match y es la opci\u00f3n m\u00e1s plausible.",
+    "prompt_version": 7,
+    "recognized_variation": "Intro tec \u2192 Introducci\u00f3n a la T\u00e9cnica",
+    "related_course_matches": []
+  },
+  "119:AMBIENTE HUMANO INTRO A CIENCIA Y TEC": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 628,
+        "course_code": "CS2101",
+        "course_name": "AMBIENTE HUMANO",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'AMBIENTE HUMANO' matched with contextual score 151.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 559,
+        "course_code": "CS1502",
+        "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'INTRO A CIENCIA' matched with contextual score 133.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "119:INTR A LA TEC CIENCIA Y TECNOLOGIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre abreviado coincide exactamente con el curso del historial del profesor (course_id 559), que tiene dominant_prefix_match y no requiere backfill.",
+    "prompt_version": 7,
+    "recognized_variation": "Intr. a la Tec. Ciencia y Tecnolog\u00eda \u2192 INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "related_course_matches": []
+  },
+  "119:INTRO A LA TEC CIENCIA Y TECNOLOGIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre abreviado coincide exactamente con el curso 559 del historial del profesor, que tiene dominant_prefix_match y no requiere backfill.",
+    "prompt_version": 7,
+    "recognized_variation": "Intro. a la tec. ciencia y tecnolog\u00eda \u2192 INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "related_course_matches": []
+  },
+  "119:AMBIENTE HUMANA": {
+    "course_id": 628,
+    "course_code": "CS2101",
+    "course_name": "AMBIENTE HUMANO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 137.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:INTRO A LA CIENCIA TECNICA Y TECNOLOGIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 131.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:INTRODUCCION CIENCIA TECNICA Y TECNOLOGIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 131.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "119:INTRO TEC CIENCIA Y TECNOLOGIA": {
+    "course_id": 559,
+    "course_code": "CS1502",
+    "course_name": "INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre abreviado coincide exactamente con el curso del historial del profesor 'INTRODUCCI\u00d3N A LA T\u00c9CNICA CIENCIA Y TECNOLOG\u00cdA' (course_id 559).",
+    "prompt_version": 7,
+    "recognized_variation": "INTRO. TEC. CIENCIA Y TECNOLOG\u00cdA",
+    "related_course_matches": []
+  },
+  "119:LEGISLACION MERCANTIL LABORAL Y TRIBUTARIA": {
+    "course_id": 2547,
+    "course_code": "CS4404",
+    "course_name": "LEGISLACI\u00d3N MERCANTIL, LABORAL Y TRIBUTARIA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 118.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS."
+  },
+  "119:RELACIONES LABORALES": {
+    "course_id": 629,
+    "course_code": "CS2303",
+    "course_name": "RELACIONES LABORALES",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 143.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
+  },
+  "119:DERECHO COMERCIAL": {
+    "course_id": 2445,
+    "course_code": "CS1308",
+    "course_name": "DERECHO COMERCIAL",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 140.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
+  },
+  "125:SEFH": {
+    "course_id": 981,
+    "course_code": "CS3401",
+    "course_name": "SEMINARIO DE ESTUDIOS FILOS\u00d3FICOS HIST\u00d3RICOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "125:SEMINARIO ESTUDIOS FILOSOFICOS HISTORICOS": {
+    "course_id": 981,
+    "course_code": "CS3401",
+    "course_name": "SEMINARIO DE ESTUDIOS FILOS\u00d3FICOS HIST\u00d3RICOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (96.5) with clear separation from second candidate (46.2)."
+  },
+  "125:SEMINARIO DE ETICA PARA LA INGENIERIA": {
+    "course_id": 980,
+    "course_code": "CS3404",
+    "course_name": "SEMINARIO DE \u00c9TICA PARA LA INGENIER\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "125:FILOSOFICOS HISTORICOS": {
+    "course_id": 981,
+    "course_code": "CS3401",
+    "course_name": "SEMINARIO DE ESTUDIOS FILOS\u00d3FICOS HIST\u00d3RICOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
+  },
+  "125:SEMINARIO DE FILOSOFIA": {
+    "course_id": 981,
+    "course_code": "CS3401",
+    "course_name": "SEMINARIO DE ESTUDIOS FILOS\u00d3FICOS HIST\u00d3RICOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre gen\u00e9rico \"Seminario de Filosof\u00eda\" coincide con el seminario de filosof\u00eda en el historial del profesor (course_id 981), que tiene dominant_prefix_match y contiene la palabra \u00abFilos\u00f3ficos\u00bb.",
+    "prompt_version": 7,
+    "recognized_variation": "Seminario de Filosof\u00eda \u2192 SEMINARIO DE ESTUDIOS FILOS\u00d3FICOS HIST\u00d3RICOS",
+    "related_course_matches": []
+  },
+  "145:COMUNICACION ORAL": {
+    "course_id": 600,
+    "course_code": "CI1107",
+    "course_name": "COMUNICACI\u00d3N ORAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "145:COMUNICACION ESCRITA": {
+    "course_id": 554,
+    "course_code": "CI1106",
+    "course_name": "COMUNICACI\u00d3N ESCRITA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "145:COMU ORAL": {
+    "course_id": 600,
+    "course_code": "CI1107",
+    "course_name": "COMUNICACI\u00d3N ORAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, professor history."
+  },
+  "145:COMU ORAL COMU ESCRITA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 600,
+        "course_code": "CI1107",
+        "course_name": "COMUNICACI\u00d3N ORAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMU ORAL' matched with contextual score 153.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 554,
+        "course_code": "CI1106",
+        "course_name": "COMUNICACI\u00d3N ESCRITA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMU ESCRITA' matched with contextual score 153.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "145:CFH IDENTIDAD Y CULTURA COSTARRICENSE": {
+    "course_id": 698,
+    "course_code": "FH0050",
+    "course_name": "IDENTIDAD Y CULTURA COSTARRICENSE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre del curso coincide exactamente con una opci\u00f3n en el historial del profesor (FH0050).",
+    "prompt_version": 7,
+    "recognized_variation": "CFH Identidad y cultura costarricense (verano-virtual)",
+    "related_course_matches": []
+  },
+  "145:CHF IDENTIDAD CR": {
+    "course_id": 698,
+    "course_code": "FH0050",
+    "course_name": "IDENTIDAD Y CULTURA COSTARRICENSE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre de la clase coincide con el curso 'IDENTIDAD Y CULTURA COSTARRICENSE' (FH0050) en el historial del profesor.",
+    "prompt_version": 7,
+    "recognized_variation": "CHF Identidad CR \u2192 IDENTIDAD Y CULTURA COSTARRICENSE",
+    "related_course_matches": []
+  },
+  "145:COMUNICACION TECNICA": {
+    "course_id": 556,
+    "course_code": "CI1403",
+    "course_name": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "openrouter_family",
+    "reason": "El nombre de la clase coincide exactamente con el curso CI1403 'COMUNICACI\u00d3N T\u00c9CNICA' del cat\u00e1logo global, mientras que la otra opci\u00f3n no corresponde a la familia indicada.",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACION TECNICA"
+  },
+  "145:COMU TECNICA": {
+    "course_id": 556,
+    "course_code": "CI1403",
+    "course_name": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "openrouter_family",
+    "reason": "El nombre abreviado 'Comu Tecnica' coincide exactamente con el curso 'COMUNICACI\u00d3N T\u00c9CNICA' (CI1403) del cat\u00e1logo global, mientras que la otra opci\u00f3n trata sobre teor\u00eda de medios de comunicaci\u00f3n masiva, sin relaci\u00f3n directa.",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACI\u00d3N T\u00c9CNICA"
+  },
+  "145:COMU ESCRITA": {
+    "course_id": 554,
+    "course_code": "CI1106",
+    "course_name": "COMUNICACI\u00d3N ESCRITA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, professor history."
+  },
+  "145:COMUNICAION ESCRITA": {
+    "course_id": 554,
+    "course_code": "CI1106",
+    "course_name": "COMUNICACI\u00d3N ESCRITA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.4) with clear separation from second candidate (77.8)."
+  },
+  "145:COUNICACION ORAL": {
+    "course_id": 600,
+    "course_code": "CI1107",
+    "course_name": "COMUNICACI\u00d3N ORAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.0) with clear separation from second candidate (77.8)."
+  },
+  "145:COMUNICAION TECNICA": {
+    "course_id": 556,
+    "course_code": "CI1403",
+    "course_name": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "openrouter_family",
+    "reason": "El nombre de la clase coincide exactamente con el curso CI1403 'COMUNICACI\u00d3N T\u00c9CNICA' del cat\u00e1logo global, mientras que la otra opci\u00f3n trata sobre teor\u00eda de medios de comunicaci\u00f3n masiva.",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACI\u00d3N T\u00c9CNICA"
+  },
+  "154:INGLES BASICO": {
+    "course_id": 539,
+    "course_code": "CI0202",
+    "course_name": "INGL\u00c9S B\u00c1SICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "154:INGLES PARA BIOTEC II": {
+    "course_id": 3263,
+    "course_code": "CI1203",
+    "course_name": "INGL\u00c9S PARA BIOTECNOLOG\u00cdA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 154.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "154:INGLES I": {
+    "course_id": 545,
+    "course_code": "CI1230",
+    "course_name": "INGL\u00c9S I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "154:INGLES II": {
+    "course_id": 625,
+    "course_code": "CI1231",
+    "course_name": "INGL\u00c9S II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "154:INGLES I PARA ADMINISTRACION": {
+    "course_id": 547,
+    "course_code": "CI1305",
+    "course_name": "INGL\u00c9S I PARA ADMINISTRACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "156:INGLES 2": {
+    "course_id": 625,
+    "course_code": "CI1231",
+    "course_name": "INGL\u00c9S II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "156:INGLES": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 625,
+        "course_code": "CI1231",
+        "course_name": "INGL\u00c9S II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 149.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix CI, course taught by professors with CI context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 545,
+        "course_code": "CI1230",
+        "course_name": "INGL\u00c9S I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "156:INGLES II": {
+    "course_id": 625,
+    "course_code": "CI1231",
+    "course_name": "INGL\u00c9S II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "156:INGLES 1": {
+    "course_id": 545,
+    "course_code": "CI1230",
+    "course_name": "INGL\u00c9S I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "156:INGLES I": {
+    "course_id": 545,
+    "course_code": "CI1230",
+    "course_name": "INGL\u00c9S I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "160:INGLES II": {
+    "course_id": 625,
+    "course_code": "CI1231",
+    "course_name": "INGL\u00c9S II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "160:INGLES 1": {
+    "course_id": 545,
+    "course_code": "CI1230",
+    "course_name": "INGL\u00c9S I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 142.3: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "160:INGLES I": {
+    "course_id": 545,
+    "course_code": "CI1230",
+    "course_name": "INGL\u00c9S I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "176:ARTES MUSICALES": {
+    "course_id": 502,
+    "course_code": "SE1105",
+    "course_name": "ARTES MUSICALES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "176:LA MUSICA NOS DEFINE": {
+    "course_id": 894,
+    "course_code": "FH0246",
+    "course_name": "LA M\u00daSICA NOS DEFINE: VISI\u00d3N DESDE LA ETNOMUSICOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix FH, course taught by professors with FH context, professor history."
+  },
+  "176:CFH LA MUSICA NOS DEFINE": {
+    "course_id": 894,
+    "course_code": "FH0246",
+    "course_name": "LA M\u00daSICA NOS DEFINE: VISI\u00d3N DESDE LA ETNOMUSICOLOG\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre del curso coincide exactamente con 'LA M\u00daSICA NOS DEFINE' y el prefijo CFH corresponde a FH, presente en el historial del profesor.",
+    "prompt_version": 7,
+    "recognized_variation": "CFH la m\u00fasica nos define (virtual \u2192 LA M\u00daSICA NOS DEFINE: VISI\u00d3N DESDE LA ETNOMUSICOLOG\u00cdA",
+    "related_course_matches": []
+  },
+  "202:LABORATORIO FISICA 2": {
+    "course_id": 631,
+    "course_code": "FI1202",
+    "course_name": "LABORATORIO F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 138.4 vs 97.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "202:FISICA II": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 630,
+        "course_code": "FI1102",
+        "course_name": "F\u00cdSICA GENERAL II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 136.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, has active offerings, requested level 2.",
+        "is_primary": false
+      },
+      {
+        "course_id": 3021,
+        "course_code": "FI1104",
+        "course_name": "F\u00cdSICA",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI.",
+        "is_primary": false
+      }
+    ]
+  },
+  "202:LABORATORIO DE FISICA GENERAL I": {
+    "course_id": 607,
+    "course_code": "FI1201",
+    "course_name": "LABORATORIO F\u00cdSICA GENERAL I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "202:FISICA I": {
+    "course_id": 604,
+    "course_code": "FI1101",
+    "course_name": "F\u00cdSICA GENERAL I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 134.3 vs 129.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "202:FISICA 2": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 134.3 vs 129.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "202:LABORATORIO FISICA GENERAL I": {
+    "course_id": 607,
+    "course_code": "FI1201",
+    "course_name": "LABORATORIO F\u00cdSICA GENERAL I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:FISICA 2": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 134.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA III": {
+    "course_id": 922,
+    "course_code": "FI2103",
+    "course_name": "F\u00cdSICA GENERAL III",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA II": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 108.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:INTRODUCCION A LA INGENIERIA FISICA": {
+    "course_id": 4120,
+    "course_code": "IF1101",
+    "course_name": "INTRODUCCI\u00d3N A LA INGENIER\u00cdA F\u00cdSICA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:FISICA 3": {
+    "course_id": 922,
+    "course_code": "FI2103",
+    "course_name": "F\u00cdSICA GENERAL III",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 134.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA GENERAL II": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:CFH ASTRONOMIA MODERNA": {
+    "course_id": 901,
+    "course_code": "FH0253",
+    "course_name": "CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre de la clase 'CFH Astronom\u00eda moderna' corresponde al curso 'CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA' (FH0253) del historial del profesor, que es un curso de formaci\u00f3n human\u00edstica (CFH) sobre astronom\u00eda moderna.",
+    "prompt_version": 7,
+    "recognized_variation": "CFH Astronom\u00eda moderna",
+    "related_course_matches": []
+  },
+  "207:MECANICA CUANTICA PARA INGENIERIA": {
+    "course_id": 4144,
+    "course_code": "IF4801",
+    "course_name": "MEC\u00c1NICA CU\u00c1NTICA PARA INGENIER\u00cdA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:FISICA GENERAL III": {
+    "course_id": 922,
+    "course_code": "FI2103",
+    "course_name": "F\u00cdSICA GENERAL III",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:INTRODUCCION A INGENIERIA FISICA": {
+    "course_id": 4120,
+    "course_code": "IF1101",
+    "course_name": "INTRODUCCI\u00d3N A LA INGENIER\u00cdA F\u00cdSICA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 128.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with FI context, professor history."
+  },
+  "207:CFH CONSTRUCCION DE LA ASTRONOMIA MODERNA": {
+    "course_id": 901,
+    "course_code": "FH0253",
+    "course_name": "CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre coincide exactamente con el curso FH0253 'CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA' en el historial del profesor; 'CFH' es una variaci\u00f3n del prefijo FH.",
+    "prompt_version": 7,
+    "recognized_variation": "CFH como variaci\u00f3n del prefijo FH",
+    "related_course_matches": []
+  },
+  "207:FISICA IV": {
+    "course_id": 1369,
+    "course_code": "FI2104",
+    "course_name": "F\u00cdSICA GENERAL IV",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 122.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA I": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 604,
+        "course_code": "FI1101",
+        "course_name": "F\u00cdSICA GENERAL I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 141.3: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings, requested level 1.",
+        "is_primary": false
+      },
+      {
+        "course_id": 3021,
+        "course_code": "FI1104",
+        "course_name": "F\u00cdSICA",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI.",
+        "is_primary": false
+      }
+    ]
+  },
+  "207:FISICA GENERAL LLL": {
+    "course_id": 3021,
+    "course_code": "FI1104",
+    "course_name": "F\u00cdSICA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 118.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI."
+  },
+  "207:FISICA LLL": {
+    "course_id": 3021,
+    "course_code": "FI1104",
+    "course_name": "F\u00cdSICA",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 118.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI."
+  },
+  "207:FISICA GENERAL I": {
+    "course_id": 604,
+    "course_code": "FI1101",
+    "course_name": "F\u00cdSICA GENERAL I",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 156.0 vs 148.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
+  },
+  "207:FISICA 1": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 604,
+        "course_code": "FI1101",
+        "course_name": "F\u00cdSICA GENERAL I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 141.3: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings, requested level 1.",
+        "is_primary": false
+      },
+      {
+        "course_id": 3021,
+        "course_code": "FI1104",
+        "course_name": "F\u00cdSICA",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI.",
+        "is_primary": false
+      }
+    ]
+  },
+  "207:F3": {
+    "course_id": 922,
+    "course_code": "FI2103",
+    "course_name": "F\u00cdSICA GENERAL III",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El c\u00f3digo F3 corresponde com\u00fanmente a F\u00edsica General III; el profesor tiene en su historial el curso FI2103 (F\u00cdSICA GENERAL III) con dominant_prefix_match.",
+    "prompt_version": 7,
+    "recognized_variation": "F3 como abreviatura de F\u00edsica General III",
+    "related_course_matches": []
+  },
+  "207:FISICA 4": {
+    "course_id": 1369,
+    "course_code": "FI2104",
+    "course_name": "F\u00cdSICA GENERAL IV",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 127.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA GENERAL IV": {
+    "course_id": 1369,
+    "course_code": "FI2104",
+    "course_name": "F\u00cdSICA GENERAL IV",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "207:FISICA GENERAL 1": {
+    "course_id": 604,
+    "course_code": "FI1101",
+    "course_name": "F\u00cdSICA GENERAL I",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 156.0 vs 141.8: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
+  },
+  "207:LABORATORIO FISICA II": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 110.2 vs 0.0: class tokens mention course, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA I FISICA II": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 604,
+        "course_code": "FI1101",
+        "course_name": "F\u00cdSICA GENERAL I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA I' matched with contextual score 141.3 vs 136.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings.",
+        "is_primary": false
+      },
+      {
+        "course_id": 630,
+        "course_code": "FI1102",
+        "course_name": "F\u00cdSICA GENERAL II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA II' matched with contextual score 150.0 vs 136.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, has active offerings, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "207:FISICA LL": {
+    "course_id": 630,
+    "course_code": "FI1102",
+    "course_name": "F\u00cdSICA GENERAL II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:LABORATORIO FISICA I": {
+    "course_id": 607,
+    "course_code": "FI1201",
+    "course_name": "LABORATORIO F\u00cdSICA GENERAL I",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 145.4 vs 114.7: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
+  },
+  "207:FG 3": {
+    "course_id": 922,
+    "course_code": "FI2103",
+    "course_name": "F\u00cdSICA GENERAL III",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
+  },
+  "207:FISICA I II III IV": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 630,
+        "course_code": "FI1102",
+        "course_name": "F\u00cdSICA GENERAL II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA II' matched with contextual score 143.0 vs 122.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 922,
+        "course_code": "FI2103",
+        "course_name": "F\u00cdSICA GENERAL III",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA III' matched with contextual score 143.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1369,
+        "course_code": "FI2104",
+        "course_name": "F\u00cdSICA GENERAL IV",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA IV' matched with contextual score 136.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "207:FISICA 1 Y 2": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 604,
+        "course_code": "FI1101",
+        "course_name": "F\u00cdSICA GENERAL I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA 1' matched with contextual score 141.3 vs 136.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings.",
+        "is_primary": false
+      },
+      {
+        "course_id": 630,
+        "course_code": "FI1102",
+        "course_name": "F\u00cdSICA GENERAL II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'FISICA 2' matched with contextual score 155.3 vs 136.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, has active offerings, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "207:FISICA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 922,
+        "course_code": "FI2103",
+        "course_name": "F\u00cdSICA GENERAL III",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 149.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix FI, course taught by professors with FI context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 630,
+        "course_code": "FI1102",
+        "course_name": "F\u00cdSICA GENERAL II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 149.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix FI, course taught by professors with FI context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1369,
+        "course_code": "FI2104",
+        "course_name": "F\u00cdSICA GENERAL IV",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 142.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix FI, course taught by professors with FI context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "228:MANUFACTURA SOLDADURA": {
+    "course_id": 3571,
+    "course_code": "ME5314",
+    "course_name": "TECNOLOG\u00cdA Y DISE\u00d1O DE SOLDADURAS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "medium",
+    "method": "openrouter",
+    "reason": "El nombre de la clase menciona manufactura y soldadura; el curso 3571 cubre tecnolog\u00eda y dise\u00f1o de soldaduras, un proceso de manufactura, y es la mejor coincidencia en el cat\u00e1logo global.",
+    "prompt_version": 7,
+    "recognized_variation": "Manufactura (soldadura) -> TECNOLOG\u00cdA Y DISE\u00d1O DE SOLDADURAS",
+    "related_course_matches": []
+  },
+  "229:ESTATICA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 636,
+        "course_code": "MI2106",
+        "course_name": "EST\u00c1TICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1726,
+        "course_code": "MI2109",
+        "course_name": "EST\u00c1TICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 137.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history.",
+        "is_primary": false
+      }
+    ]
+  },
+  "229:DIBUJO TECNICO ESTATICA": {
+    "course_id": 610,
+    "course_code": "MI2101",
+    "course_name": "DIBUJO T\u00c9CNICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
+  },
+  "232:ESTATICA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 636,
+        "course_code": "MI2106",
+        "course_name": "EST\u00c1TICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1726,
+        "course_code": "MI2109",
+        "course_name": "EST\u00c1TICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 137.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history.",
+        "is_primary": false
+      }
+    ]
+  },
+  "232:MANUFACTURA PRECISION": {
+    "course_id": 641,
+    "course_code": "MI3103",
+    "course_name": "PROCESOS DE MANUFACTURA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "medium",
+    "method": "openrouter",
+    "reason": "El nombre gen\u00e9rico \"Manufactura\" coincide con el curso del historial del profesor \"PROCESOS DE MANUFACTURA\" (MI3103), que tiene dominant_prefix_match y afinidad por el prefijo MI; no hay un curso exacto llamado \"Manufactura\" ni uno que mencione expl\u00edcitamente \"precisi\u00f3n\", por lo que se elige la opci\u00f3n m\u00e1s cercana del historial.",
+    "prompt_version": 7,
+    "recognized_variation": "Manufactura (precisi\u00f3n) \u2192 Procesos de Manufactura",
+    "related_course_matches": []
+  },
+  "232:DIBUJO TECNICO": {
+    "course_id": 610,
+    "course_code": "MI2101",
+    "course_name": "DIBUJO T\u00c9CNICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "232:PROCESOS DE MANUFACTURA": {
+    "course_id": 641,
+    "course_code": "MI3103",
+    "course_name": "PROCESOS DE MANUFACTURA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "232:ESTATICA PROCESOS SOLDADURA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": "Est\u00e1tica/Procesos(soldadura) \u2192 EST\u00c1TICA (MI2106) y PROCESOS DE MANUFACTURA (MI3103)",
+    "reason": "El nombre de la clase contiene dos cursos separados por '/': 'Est\u00e1tica' y 'Procesos(soldadura)'. En el historial del profesor hay dos cursos de Est\u00e1tica (636 y 1726); se elige 636 por mayor afinidad de prefijo MI. Para 'Procesos(soldadura)' corresponde a 'PROCESOS DE MANUFACTURA' (641) en el historial del profesor, ya que menciona soldadura como parte de los procesos de manufactura.",
+    "related_course_matches": [
+      {
+        "course_id": 636,
+        "course_code": "MI2106",
+        "course_name": "EST\u00c1TICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "openrouter",
+        "reason": "El nombre de la clase contiene dos cursos separados por '/': 'Est\u00e1tica' y 'Procesos(soldadura)'. En el historial del profesor hay dos cursos de Est\u00e1tica (636 y 1726); se elige 636 por mayor afinidad de prefijo MI. Para 'Procesos(soldadura)' corresponde a 'PROCESOS DE MANUFACTURA' (641) en el historial del profesor, ya que menciona soldadura como parte de los procesos de manufactura.",
+        "prompt_version": 7,
+        "recognized_variation": "Est\u00e1tica/Procesos(soldadura) \u2192 EST\u00c1TICA (MI2106) y PROCESOS DE MANUFACTURA (MI3103)",
+        "is_primary": false
+      },
+      {
+        "course_id": 641,
+        "course_code": "MI3103",
+        "course_name": "PROCESOS DE MANUFACTURA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "openrouter",
+        "reason": "El nombre de la clase contiene dos cursos separados por '/': 'Est\u00e1tica' y 'Procesos(soldadura)'. En el historial del profesor hay dos cursos de Est\u00e1tica (636 y 1726); se elige 636 por mayor afinidad de prefijo MI. Para 'Procesos(soldadura)' corresponde a 'PROCESOS DE MANUFACTURA' (641) en el historial del profesor, ya que menciona soldadura como parte de los procesos de manufactura.",
+        "prompt_version": 7,
+        "recognized_variation": "Est\u00e1tica/Procesos(soldadura) \u2192 EST\u00c1TICA (MI2106) y PROCESOS DE MANUFACTURA (MI3103)",
+        "is_primary": false
+      }
+    ]
+  },
+  "232:PROCESOS DE MANUFACTURA SOLDADURA": {
+    "course_id": 641,
+    "course_code": "MI3103",
+    "course_name": "PROCESOS DE MANUFACTURA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 132.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
+  },
+  "232:STATICS": {
+    "course_id": 636,
+    "course_code": "MI2106",
+    "course_name": "EST\u00c1TICA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El t\u00e9rmino 'statics' corresponde a 'Est\u00e1tica', y el profesor tiene en su historial el curso MI2106 EST\u00c1TICA (course_id 636) con coincidencia de prefijo dominante.",
+    "prompt_version": 7,
+    "recognized_variation": "statics \u2192 EST\u00c1TICA",
+    "related_course_matches": []
+  },
+  "232:DT": {
+    "course_id": 610,
+    "course_code": "MI2101",
+    "course_name": "DIBUJO T\u00c9CNICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MI, course taught by professors with MI context, professor history."
+  },
+  "232:DIBUJO": {
+    "course_id": 610,
+    "course_code": "MI2101",
+    "course_name": "DIBUJO T\u00c9CNICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix MI, course taught by professors with MI context, professor history."
+  },
+  "232:DIBUJO ESTATICA PROCESOS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 610,
+        "course_code": "MI2101",
+        "course_name": "DIBUJO T\u00c9CNICO",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'DIBUJO' matched with contextual score 153.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 641,
+        "course_code": "MI3103",
+        "course_name": "PROCESOS DE MANUFACTURA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'PROCESOS' matched with contextual score 146.0 vs 143.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "232:DIBUJO INDUSTRIAL": {
+    "course_id": 933,
+    "course_code": "MI3124",
+    "course_name": "DIBUJO INDUSTRIAL",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 142.0 vs 118.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, has active offerings."
+  },
+  "264:BD1": {
+    "course_id": 1037,
+    "course_code": "IC4301",
+    "course_name": "BASES DE DATOS I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 119.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
+  },
+  "304:PROGRAMACION ORIENTADA A OBJETOS": {
+    "course_id": 1030,
+    "course_code": "IC2101",
+    "course_name": "PROGRAMACI\u00d3N ORIENTADA A OBJETOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "304:ELEMENTOS DE COMPUTACION": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "304:PROGRAMACION ORIENTADA A OBJETOS POO": {
+    "course_id": 1030,
+    "course_code": "IC2101",
+    "course_name": "PROGRAMACI\u00d3N ORIENTADA A OBJETOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: class tokens mention course, class token matches course acronym, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+  },
+  "304:ELEMENTOS": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+  },
+  "304:ELEMENTOS DE LA COMPUTACION": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+  },
+  "304:ELEMENTOS DE COMPU": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+  },
+  "304:ANALISIS Y DISENO DE ALGORITMOS": {
+    "course_id": 1253,
+    "course_code": "CA3125",
+    "course_name": "AN\u00c1LISIS Y DISE\u00d1O DE ALGORITMOS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 146.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, has active offerings."
+  },
+  "304:ANALISIS DE ALGORITMOS": {
+    "course_id": 1035,
+    "course_code": "IC3002",
+    "course_name": "AN\u00c1LISIS DE ALGORITMOS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "openrouter_family",
+    "reason": "El nombre de la clase coincide exactamente con 'AN\u00c1LISIS DE ALGORITMOS' y el curso IC3002 tiene mayor afinidad de prefijo IC y dominant_prefix_match, siendo el curso principal de la familia.",
+    "prompt_version": 3,
+    "recognized_variation": "ANALISIS ALGORITMOS"
+  },
+  "304:REQUERIMIENTOS DE SOFTWARE": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 146.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, has active offerings."
+  },
+  "304:ESTRUCTURA DE DATOS 2": {
+    "course_id": 1029,
+    "course_code": "IC2001",
+    "course_name": "ESTRUCTURAS DE DATOS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 143.4 vs 124.2: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, has active offerings."
+  },
+  "304:ALGORITMOS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 1036,
+        "course_code": "IC3001",
+        "course_name": "ALGORITMOS Y ESTRUCTURAS DE DATOS 2",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1031,
+        "course_code": "IC2000",
+        "course_name": "ALGORITMOS Y ESTRUCTURAS DE DATOS I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "304:ANALIS Y DISENO DE ALGORITMOS": {
+    "course_id": 1253,
+    "course_code": "CA3125",
+    "course_name": "AN\u00c1LISIS Y DISE\u00d1O DE ALGORITMOS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 146.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, has active offerings."
+  },
+  "304:DISENO DE SOFTWARE": {
+    "course_id": 1047,
+    "course_code": "IC6821",
+    "course_name": "DISE\u00d1O DE SOFTWARE",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "openrouter_family",
+    "reason": "El nombre de la clase coincide exactamente con el curso IC6821, que tiene dominant_prefix_match y alta afinidad por el prefijo IC en el cat\u00e1logo global, siendo la opci\u00f3n principal para esta familia.",
+    "prompt_version": 3,
+    "recognized_variation": "DISENO SOFTWARE"
+  },
+  "306:ANALISIS DE ALGORITMOS": {
+    "course_id": 1035,
+    "course_code": "IC3002",
+    "course_name": "AN\u00c1LISIS DE ALGORITMOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "306:ANALISIS ALGORITMOS": {
+    "course_id": 1035,
+    "course_code": "IC3002",
+    "course_name": "AN\u00c1LISIS DE ALGORITMOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+  },
+  "306:ELEMENTOS DE COMPUTACION": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "306:ELEMENTOS": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+  },
+  "306:ANALISIS DE ALGORIRMOS": {
+    "course_id": 1035,
+    "course_code": "IC3002",
+    "course_name": "AN\u00c1LISIS DE ALGORITMOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+  },
+  "306:ELEMENTOS COMPUTACIONALES": {
+    "course_id": 1249,
+    "course_code": "CA2125",
+    "course_name": "ELEMENTOS DE COMPUTACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+  },
+  "310:ARQUITECTURA DE COMPUTADORES": {
+    "course_id": 1032,
+    "course_code": "IC3101",
+    "course_name": "ARQUITECTURA DE COMPUTADORES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "310:FOC": {
+    "course_id": 1017,
+    "course_code": "IC1400",
+    "course_name": "FUNDAMENTOS DE ORGANIZACI\u00d3N DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
+  },
+  "310:FUNDAMENTOS DE ORGANIZACION DE COMPUTADORAS": {
+    "course_id": 1017,
+    "course_code": "IC1400",
+    "course_name": "FUNDAMENTOS DE ORGANIZACI\u00d3N DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "310:FUNDAMENTOS": {
+    "course_id": 1017,
+    "course_code": "IC1400",
+    "course_name": "FUNDAMENTOS DE ORGANIZACI\u00d3N DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix IC, course taught by professors with IC context, professor history."
+  },
+  "310:FUNDAMENTOS DE ORGANIZACION DE COMPUTADORES": {
+    "course_id": 1017,
+    "course_code": "IC1400",
+    "course_name": "FUNDAMENTOS DE ORGANIZACI\u00d3N DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.7) with clear separation from second candidate (42.3)."
+  },
+  "310:FUNDAMENTOS DE LA ORGANIZACION DE COMPUTADORAS": {
+    "course_id": 1017,
+    "course_code": "IC1400",
+    "course_name": "FUNDAMENTOS DE ORGANIZACI\u00d3N DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (96.6) with clear separation from second candidate (37.8)."
+  },
+  "315:REQUERIMEINTOS DE SOFTWARE": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (96.2) with clear separation from second candidate (50.0)."
+  },
+  "316:ANALISIS DE ALGORTMOS": {
+    "course_id": 1035,
+    "course_code": "IC3002",
+    "course_name": "AN\u00c1LISIS DE ALGORITMOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.7) with clear separation from second candidate (24.5)."
+  },
+  "419:COMPUTACION HETEROGENEA": {
+    "course_id": 4931,
+    "course_code": "EL5859",
+    "course_name": "INTRODUCCI\u00d3N A LA COMPUTACI\u00d3N HETEROG\u00c9NEA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 122.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix EL, course taught by professors with EL context, professor history."
+  },
+  "435:ANALISIS ESTADISTICO": {
+    "course_id": 1446,
+    "course_code": "PI2608",
+    "course_name": "AN\u00c1LISIS ESTAD\u00cdSTICO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "447:PROBA II": {
+    "course_id": 1742,
+    "course_code": "PI3612",
+    "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 128.0 vs 125.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix PI, course taught by professors with PI context, professor history."
+  },
+  "447:METRO": {
+    "course_id": 1756,
+    "course_code": "PI4306",
+    "course_name": "METROLOG\u00cdA Y NORMALIZACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 124.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix PI, course taught by professors with PI context, professor history."
+  },
+  "447:PROBA 1": {
+    "course_id": 1728,
+    "course_code": "PI2610",
+    "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
+  },
+  "447:METROLOGIA Y NORMALIZACION": {
+    "course_id": 1756,
+    "course_code": "PI4306",
+    "course_name": "METROLOG\u00cdA Y NORMALIZACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "447:PROBABILIDAD Y ESTADISTICA 2": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "deterministic_ambiguous",
+    "reason": "Class name clearly names multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 963,
+        "course_code": "PI2609",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Class name clearly names multiple courses.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1728,
+        "course_code": "PI2610",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Class name clearly names multiple courses.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1743,
+        "course_code": "PI3611",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Class name clearly names multiple courses.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1742,
+        "course_code": "PI3612",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Class name clearly names multiple courses.",
+        "is_primary": false
+      }
+    ]
+  },
+  "447:PROBABILIDAD Y ESTADISTICA II": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "deterministic_ambiguous",
+    "reason": "Exact class name matches multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 1743,
+        "course_code": "PI3611",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Exact class name matches multiple courses.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1742,
+        "course_code": "PI3612",
+        "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "deterministic_ambiguous",
+        "reason": "Exact class name matches multiple courses.",
+        "is_primary": false
+      }
+    ]
+  },
+  "447:PROBABILIDAD Y ESTADISTICA": {
+    "course_id": 963,
+    "course_code": "PI2609",
+    "course_name": "PROBABILIDAD Y ESTAD\u00cdSTICA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "479:CAL": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "479:MATEMATICA": {
+    "course_id": 563,
+    "course_code": "MA0101",
+    "course_name": "MATEM\u00c1TICA GENERAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "479:ALGEBRA LINEAL": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "479:ALGEBRA": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, learned professor variation, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "479:CALCULO Y ALGEBRA LINEAL": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "496:CADA DIA SOMOS MAS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": null,
+    "reason": "El nombre de la clase no corresponde a ning\u00fan curso conocido en las opciones proporcionadas.",
+    "related_course_matches": []
+  },
+  "496:NO DEJAS DE PENSARLA ASI SERA SIEMPRE": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": null,
+    "reason": "El nombre de la clase no corresponde a ning\u00fan curso conocido; es una frase personal sin referencia a materias acad\u00e9micas.",
+    "related_course_matches": []
+  },
+  "496:REEMPLAZADO": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": "Reemplazado",
+    "reason": "El nombre de clase 'Reemplazado' no corresponde a ning\u00fan curso en las opciones; parece ser un comentario sobre un reemplazo de profesor, no un nombre de curso.",
+    "related_course_matches": []
+  },
+  "496:LINDA MASIS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": null,
+    "reason": "El nombre de clase 'Linda Mas\u00eds' no corresponde a ning\u00fan curso en las opciones; parece ser un nombre de persona, no un curso.",
+    "related_course_matches": []
+  },
+  "496:CONVENCIDO": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": null,
+    "reason": "El nombre de la clase no corresponde a ning\u00fan curso conocido; es un comentario conversacional sin referencia a una materia.",
+    "related_course_matches": []
+  },
+  "496:MENSAJE PARA LA ESPOSA DE MASIS SI AUN EXISTES": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": null,
+    "reason": "El nombre de la clase no corresponde a ning\u00fan curso conocido; es un mensaje personal sin referencia acad\u00e9mica.",
+    "related_course_matches": []
+  },
+  "497:CAL": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "497:CALCULO Y ALGEBRA LINEAL": {
+    "course_id": 634,
+    "course_code": "MA1103",
+    "course_name": "C\u00c1LCULO Y \u00c1LGEBRA LINEAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "497:CALCULO DIFERENCIA E INTEGRAL": {
+    "course_id": 605,
+    "course_code": "MA1102",
+    "course_name": "C\u00c1LCULO DIFERENCIAL E INTEGRAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (98.3) with clear separation from second candidate (56.6)."
+  },
+  "497:CALCULO": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 605,
+        "course_code": "MA1102",
+        "course_name": "C\u00c1LCULO DIFERENCIAL E INTEGRAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 149.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix MA, course taught by professors with MA context, professor history.",
+        "is_primary": false
+      },
+      {
+        "course_id": 923,
+        "course_code": "MA2104",
+        "course_name": "C\u00c1LCULO SUPERIOR",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2444,
+        "course_code": "MA1304",
+        "course_name": "C\u00c1LCULO PARA ADMINISTRACI\u00d3N",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 139.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history.",
+        "is_primary": false
+      }
+    ]
+  },
+  "497:MATEMATICA GENERAL": {
+    "course_id": 563,
+    "course_code": "MA0101",
+    "course_name": "MATEM\u00c1TICA GENERAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "497:MATEMATICA DISCRETA": {
+    "course_id": 1018,
+    "course_code": "MA1403",
+    "course_name": "MATEM\u00c1TICA DISCRETA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "507:CDI": {
+    "course_id": 605,
+    "course_code": "MA1102",
+    "course_name": "C\u00c1LCULO DIFERENCIAL E INTEGRAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "522:MA1103": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 635,
+        "course_code": "MA3103",
+        "course_name": "MA3103",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1027,
+        "course_code": "MA1105",
+        "course_name": "MA1105",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1969,
+        "course_code": "MA1104",
+        "course_name": "MA1104",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA.",
+        "is_primary": false
+      }
+    ]
+  },
+  "522:CDI": {
+    "course_id": 605,
+    "course_code": "MA1102",
+    "course_name": "C\u00c1LCULO DIFERENCIAL E INTEGRAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
+  },
+  "539:LABORATORIO DE QUIMICA I": {
+    "course_id": 567,
+    "course_code": "QU1102",
+    "course_name": "LABORATORIO DE QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 138.9 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "539:LABORATORIO DE QUIMICA 1": {
+    "course_id": 567,
+    "course_code": "QU1102",
+    "course_name": "LABORATORIO DE QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 138.9 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "539:LABORATORIO QUIMICA I": {
+    "course_id": 567,
+    "course_code": "QU1102",
+    "course_name": "LABORATORIO DE QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "539:LABORATORIO DE QUIMICA BASICA I": {
+    "course_id": 567,
+    "course_code": "QU1102",
+    "course_name": "LABORATORIO DE QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "539:LABORATORIO DE QUIMICA BASICA": {
+    "course_id": 567,
+    "course_code": "QU1102",
+    "course_name": "LABORATORIO DE QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "552:QUIMICA II": {
+    "course_id": 614,
+    "course_code": "QU1107",
+    "course_name": "QU\u00cdMICA B\u00c1SICA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 129.9 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "552:QUIMICA BASICA II": {
+    "course_id": 614,
+    "course_code": "QU1107",
+    "course_name": "QU\u00cdMICA B\u00c1SICA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "552:QUIMICA BASICA I": {
+    "course_id": 568,
+    "course_code": "QU1106",
+    "course_name": "QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "552:QUIMICA I": {
+    "course_id": 568,
+    "course_code": "QU1106",
+    "course_name": "QU\u00cdMICA B\u00c1SICA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 135.1 vs 129.9: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "552:QUIMICA BASICA 2": {
+    "course_id": 614,
+    "course_code": "QU1107",
+    "course_name": "QU\u00cdMICA B\u00c1SICA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "552:QUIMICA 2": {
+    "course_id": 614,
+    "course_code": "QU1107",
+    "course_name": "QU\u00cdMICA B\u00c1SICA II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 135.1 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+  },
+  "575:AP": {
+    "course_id": 1052,
+    "course_code": "IC4810",
+    "course_name": "ADMINISTRACI\u00d3N DE PROYECTOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 112.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, course taught by professors with MC context, professor history."
+  },
+  "575:ADMINISTRACION DE PROYECTOS": {
+    "course_id": 1052,
+    "course_code": "IC4810",
+    "course_name": "ADMINISTRACI\u00d3N DE PROYECTOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "575:REQUES DE SOFTWARE": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "openrouter",
+    "reason": "El nombre 'Reques de Software' es una abreviaci\u00f3n/tipograf\u00eda de 'Requerimientos de Software', que coincide exactamente con el curso IC5821 en el historial del profesor.",
+    "prompt_version": 7,
+    "recognized_variation": "Reques de Software -> Requerimientos de Software",
+    "related_course_matches": []
+  },
+  "575:COMPU Y SOCIEDAD": {
+    "course_id": 1156,
+    "course_code": "IC7900",
+    "course_name": "COMPUTACI\u00d3N Y SOCIEDAD",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with MC context, professor history."
+  },
+  "575:COMPUTACION Y SOCIEDAD": {
+    "course_id": 1156,
+    "course_code": "IC7900",
+    "course_name": "COMPUTACI\u00d3N Y SOCIEDAD",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "575:REQUERIMIENTOS DE SOFTWARE": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "575:IPA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 4871,
+        "course_code": "MC1007",
+        "course_name": "INVESTIGACI\u00d3N PR\u00c1CTICA APLICADA II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 110.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MC, course taught by professors with MC context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 4867,
+        "course_code": "MC1004",
+        "course_name": "INVESTIGACI\u00d3N PR\u00c1CTICA APLICADA I",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 110.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MC, course taught by professors with MC context, professor history, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "575:REQUERIMIENTOS": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 136.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, course taught by professors with MC context, professor history."
+  },
+  "575:REQUERIMIENTOS DE SOFTWARES": {
+    "course_id": 1039,
+    "course_code": "IC5821",
+    "course_name": "REQUERIMIENTOS DE SOFTWARE",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (98.1) with clear separation from second candidate (44.9)."
+  },
+  "575:PETI": {
+    "course_id": 21,
+    "course_code": "MC2301",
+    "course_name": "PLANIFICACI\u00d3N ESTRAT\u00c9GICA DE TECNOLOG\u00cdAS DE INFORMACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 117.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MC, course taught by professors with MC context, professor history."
+  },
+  "599:GESTION DE RIESGO": {
+    "course_id": 3429,
+    "course_code": "LA8008",
+    "course_name": "GESTI\u00d3N DEL RIESGO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.1) with clear separation from second candidate (40.8)."
+  },
+  "599:GERENCIA FINANCIERA": {
+    "course_id": 212,
+    "course_code": "AM1102",
+    "course_name": "GERENCIA FINANCIERA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "599:COSTOS": {
+    "course_id": 2725,
+    "course_code": "AE5116",
+    "course_name": "CONTABILIDAD DE COSTOS",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "medium",
+    "method": "openrouter",
+    "reason": "El nombre gen\u00e9rico 'Costos' coincide con el curso base 'CONTABILIDAD DE COSTOS' (AE5116) que tiene dominant_prefix_match y prefijo AE presente en el historial del profesor.",
+    "prompt_version": 7,
+    "recognized_variation": "Costos -> CONTABILIDAD DE COSTOS",
+    "related_course_matches": []
+  },
+  "599:CONTABILIDAD DE COSTOS I": {
+    "course_id": 2394,
+    "course_code": "AE2126",
+    "course_name": "CONTABILIDAD DE COSTOS I",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 156.0 vs 144.3: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE/LA context, has active offerings."
+  },
+  "599:CONTABILIDAD DE COSTOS": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 2394,
+        "course_code": "AE2126",
+        "course_name": "CONTABILIDAD DE COSTOS I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 146.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE/LA context, has active offerings, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 294,
+        "course_code": "LA5135",
+        "course_name": "CONTABILIDAD DE COSTOS II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 140.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix LA, course taught by professors with AE/LA context, has active offerings, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2429,
+        "course_code": "AE5110",
+        "course_name": "CONTABILIDAD DE COSTOS II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 2395,
+        "course_code": "AE4109",
+        "course_name": "CONTABILIDAD DE COSTOS I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "599:CONTABILIDAD DE COSTOS L": {
+    "course_id": 2394,
+    "course_code": "AE2126",
+    "course_name": "CONTABILIDAD DE COSTOS I",
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 156.0 vs 144.3: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE/LA context, has active offerings."
+  },
+  "613:ANALISIS DE PRODUCTO II": {
+    "course_id": 1848,
+    "course_code": "ID1104",
+    "course_name": "AN\u00c1LISIS DE PRODUCTO II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "613:DISENO II": {
+    "course_id": 1860,
+    "course_code": "ID2108",
+    "course_name": "DISE\u00d1O II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "613:ANALISIS II": {
+    "course_id": 1848,
+    "course_code": "ID1104",
+    "course_name": "AN\u00c1LISIS DE PRODUCTO II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 103.4: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+  },
+  "613:DISENO 2 HERRAMIENTAS SEMINARIO": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 1860,
+        "course_code": "ID2108",
+        "course_name": "DISE\u00d1O II",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'DISENO 2' matched with contextual score 154.0 vs 100.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1905,
+        "course_code": "ID5606",
+        "course_name": "SEMINARIO DE INVESTIGACI\u00d3N (COMUNICACI\u00d3N VISUAL)",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'SEMINARIO' matched with contextual score 146.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix ID, course taught by professors with ID context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "613:DISENO 2": {
+    "course_id": 1860,
+    "course_code": "ID2108",
+    "course_name": "DISE\u00d1O II",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 140.0 vs 86.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+  },
+  "614:PRINCIPIOS DEL DISENO": {
+    "course_id": 1850,
+    "course_code": "ID1119",
+    "course_name": "PRINCIPIOS DEL DISE\u00d1O",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "614:CULTURA MATERIAL": {
+    "course_id": 1880,
+    "course_code": "ID3205",
+    "course_name": "CULTURA MATERIAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "614:TALLER DE DIBUJO": {
+    "course_id": 1847,
+    "course_code": "ID1205",
+    "course_name": "TALLER DE DIBUJO",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "614:TALLER DE DIBUJO PRINCIPIOS DE DISENO CULTURA MATERIAL": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 1847,
+        "course_code": "ID1205",
+        "course_name": "TALLER DE DIBUJO",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'TALLER DE DIBUJO' matched with contextual score 146.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix ID, course taught by professors with ID context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1850,
+        "course_code": "ID1119",
+        "course_name": "PRINCIPIOS DEL DISE\u00d1O",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'PRINCIPIOS DE DISENO' matched with contextual score 146.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix ID, course taught by professors with ID context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 1880,
+        "course_code": "ID3205",
+        "course_name": "CULTURA MATERIAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'CULTURA MATERIAL' matched with contextual score 144.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix ID, course taught by professors with ID context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "671:OAC": {
+    "course_id": 2518,
+    "course_code": "TI2404",
+    "course_name": "ORGANIZACI\u00d3N Y ARQUITECTURA DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 117.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix TI, course taught by professors with TI context, professor history."
+  },
+  "671:FUNDAMENTOS DE SISTEMAS OPERATIVOS": {
+    "course_id": 2532,
+    "course_code": "TI3501",
+    "course_name": "FUNDAMENTOS DE SISTEMAS OPERATIVOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "671:FUNDAMENTOS DE REDES": {
+    "course_id": 2541,
+    "course_code": "TI3604",
+    "course_name": "FUNDAMENTOS DE REDES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "671:REDES": {
+    "course_id": 2541,
+    "course_code": "TI3604",
+    "course_name": "FUNDAMENTOS DE REDES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 110.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix TI, course taught by professors with TI context, professor history."
+  },
+  "671:ORGANIZACION Y ARQUITECTURA DE COMPUTADORES": {
+    "course_id": 2518,
+    "course_code": "TI2404",
+    "course_name": "ORGANIZACI\u00d3N Y ARQUITECTURA DE COMPUTADORAS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (97.7) with clear separation from second candidate (42.3)."
+  },
+  "671:SEGURIDAD EN SISTEMAS DE INFORMACION": {
+    "course_id": 2548,
+    "course_code": "TI4701",
+    "course_name": "SEGURIDAD EN SISTEMAS DE INFORMACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "671:FUNDAMENTO REDES": {
+    "course_id": 2541,
+    "course_code": "TI3604",
+    "course_name": "FUNDAMENTOS DE REDES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix TI, course taught by professors with TI context, professor history."
+  },
+  "705:CC Y CA": {
+    "course_id": 3049,
+    "course_code": "MT2001",
+    "course_name": "CIRCUITOS EL\u00c9CTRICOS EN CC Y CA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 126.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
+  },
+  "705:CIRCUITOS CC CA": {
+    "course_id": 3049,
+    "course_code": "MT2001",
+    "course_name": "CIRCUITOS EL\u00c9CTRICOS EN CC Y CA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
+  },
+  "705:TEORIA DE COMUNICACION": {
+    "course_id": 3069,
+    "course_code": "MT8001",
+    "course_name": "TEOR\u00cdA DE COMUNICACI\u00d3N Y PROCESAMIENTO DE SE\u00d1ALES",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MT, course taught by professors with MT context, professor history."
+  },
+  "705:CIRCUITOS ELECTRICOS EN CC Y CA": {
+    "course_id": 3049,
+    "course_code": "MT2001",
+    "course_name": "CIRCUITOS EL\u00c9CTRICOS EN CC Y CA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "705:CIRCUITOS EN CC Y CA": {
+    "course_id": 3049,
+    "course_code": "MT2001",
+    "course_name": "CIRCUITOS EL\u00c9CTRICOS EN CC Y CA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
+  },
+  "705:CIRCUITOS CC Y CA": {
+    "course_id": 3049,
+    "course_code": "MT2001",
+    "course_name": "CIRCUITOS EL\u00c9CTRICOS EN CC Y CA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
+  },
+  "1022:METODOLOGIA": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "1022:METODOLOGIA DE LA INVESTIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "1022:METODOLOGIA DE INVESTIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+  },
+  "1022:METODOLOGIA DE LA INVETIGACION": {
+    "course_id": 2442,
+    "course_code": "AE3505",
+    "course_name": "METODOLOG\u00cdA DE LA INVESTIGACI\u00d3N",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Very high fuzzy match (98.4) with clear separation from second candidate (52.2)."
+  },
+  "1135:COMUNICACION ORAL": {
+    "course_id": 600,
+    "course_code": "CI1107",
+    "course_name": "COMUNICACI\u00d3N ORAL",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "1135:COMUNICACION": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "global_catalog",
+    "requires_offering_backfill": true,
+    "confidence": "none",
+    "method": "contextual_related",
+    "reason": "Class name maps to multiple contextual courses.",
+    "related_course_matches": [
+      {
+        "course_id": 555,
+        "course_code": "CI1401",
+        "course_name": "COMUNICACI\u00d3N EDUCATIVA I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 142.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, has active offerings, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 601,
+        "course_code": "CI1402",
+        "course_name": "COMUNICACI\u00d3N EDUCATIVA II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 140.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, has active offerings, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 266,
+        "course_code": "CI1105",
+        "course_name": "COMUNICACI\u00d3N II",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, ambiguous base course with level.",
+        "is_primary": false
+      },
+      {
+        "course_id": 264,
+        "course_code": "CI1101",
+        "course_name": "COMUNICACI\u00d3N I",
+        "match_scope": "global_catalog",
+        "requires_offering_backfill": true,
+        "confidence": "high",
+        "method": "contextual_related",
+        "reason": "Contextual related score 118.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, ambiguous base course with level.",
+        "is_primary": false
+      }
+    ]
+  },
+  "1135:COMU ESCRITA": {
+    "course_id": 554,
+    "course_code": "CI1106",
+    "course_name": "COMUNICACI\u00d3N ESCRITA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "1135:COMUNICACION TECNICA": {
+    "course_id": 556,
+    "course_code": "CI1403",
+    "course_name": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
+  },
+  "1135:COMU EDUCATIVA L": {
+    "course_id": 555,
+    "course_code": "CI1401",
+    "course_name": "COMUNICACI\u00d3N EDUCATIVA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 145.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "1135:COMUNICACION EDUCATIVA": {
+    "course_id": 555,
+    "course_code": "CI1401",
+    "course_name": "COMUNICACI\u00d3N EDUCATIVA I",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "contextual_deterministic",
+    "reason": "Contextual score 135.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
+  },
+  "1135:COMUNICACION ORAL Y ESCRITA": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 600,
+        "course_code": "CI1107",
+        "course_name": "COMUNICACI\u00d3N ORAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMUNICACION ORAL' matched with contextual score 153.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 554,
+        "course_code": "CI1106",
+        "course_name": "COMUNICACI\u00d3N ESCRITA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'ESCRITA' matched with contextual score 145.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "1135:COMUNICACION ESCRITA Y ORAL": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 554,
+        "course_code": "CI1106",
+        "course_name": "COMUNICACI\u00d3N ESCRITA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMUNICACION ESCRITA' matched with contextual score 153.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 600,
+        "course_code": "CI1107",
+        "course_name": "COMUNICACI\u00d3N ORAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'ORAL' matched with contextual score 133.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "1135:ESPANOL": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": null,
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "openrouter",
+    "prompt_version": 7,
+    "recognized_variation": "Espa\u00f1ol",
+    "reason": "No course matches the generic term Espa\u00f1ol in the provided options.",
+    "related_course_matches": []
+  },
+  "1135:COMU ESCRITA ORAL": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 554,
+        "course_code": "CI1106",
+        "course_name": "COMUNICACI\u00d3N ESCRITA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMU ESCRITA' matched with contextual score 153.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 600,
+        "course_code": "CI1107",
+        "course_name": "COMUNICACI\u00d3N ORAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'ORAL' matched with contextual score 133.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "1135:COMUNICACION ESCRITA ORAL": {
+    "course_id": null,
+    "course_code": null,
+    "course_name": null,
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "none",
+    "method": "segment_deterministic",
+    "reason": "Class name contains explicit course segments that matched multiple courses.",
+    "related_course_matches": [
+      {
+        "course_id": 554,
+        "course_code": "CI1106",
+        "course_name": "COMUNICACI\u00d3N ESCRITA",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'COMUNICACION ESCRITA' matched with contextual score 153.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      },
+      {
+        "course_id": 600,
+        "course_code": "CI1107",
+        "course_name": "COMUNICACI\u00d3N ORAL",
+        "match_scope": "professor_history",
+        "requires_offering_backfill": false,
+        "confidence": "high",
+        "method": "segment_deterministic",
+        "reason": "Segment 'ORAL' matched with contextual score 133.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CI, course taught by professors with CI context, professor history, professor history segment preference.",
+        "is_primary": false
+      }
+    ]
+  },
+  "1335:ELEMENTOS ACTIVOS": {
+    "course_id": 1267,
+    "course_code": "EL2207",
+    "course_name": "ELEMENTOS ACTIVOS",
+    "match_scope": "professor_history",
+    "requires_offering_backfill": false,
+    "confidence": "high",
+    "method": "deterministic",
+    "reason": "Exact normalized course name match."
   }
 }

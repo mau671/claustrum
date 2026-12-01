@@ -117,12 +117,13 @@
           506,
           501,
           496,
-          485
+          485,
+          497
         ],
-        "count": 527,
-        "last_method": "deterministic",
+        "count": 535,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 144.0 vs 134.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, course taught by professors with EM context, professor history."
       },
       "DIFERENCIAL": {
         "raw_examples": [
@@ -155,7 +156,7 @@
           496,
           485
         ],
-        "count": 441,
+        "count": 445,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -189,12 +190,13 @@
           506,
           501,
           496,
-          485
+          485,
+          497
         ],
-        "count": 421,
+        "count": 427,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (98.3) with clear separation from second candidate (56.6)."
       },
       "CALCULO DIFERENCIAL": {
         "raw_examples": [
@@ -227,21 +229,25 @@
         "professor_ids": [
           513,
           487,
-          517
+          517,
+          507,
+          522
         ],
-        "count": 56,
+        "count": 72,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
       },
       "CALCULO DIFERENCIA E INTEGRAL": {
         "raw_examples": [
-          "C\u00e1lculo diferencia e integral"
+          "C\u00e1lculo diferencia e integral",
+          "C\u00e1lculo Diferencia e Integral"
         ],
         "professor_ids": [
-          107
+          107,
+          497
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (98.3) with clear separation from second candidate (56.6)."
@@ -252,12 +258,13 @@
         ],
         "professor_ids": [
           107,
-          512
+          512,
+          497
         ],
-        "count": 2,
-        "last_method": "contextual_deterministic",
+        "count": 4,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
+        "last_reason": "Very high fuzzy match (98.3) with clear separation from second candidate (56.6)."
       },
       "CLACULO DIFERENCIAL E INTEGRAL": {
         "raw_examples": [
@@ -517,9 +524,10 @@
           66,
           42,
           45,
-          1077
+          1077,
+          47
         ],
-        "count": 14,
+        "count": 19,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 88.6: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -529,24 +537,28 @@
           "Conta I"
         ],
         "professor_ids": [
-          71
+          71,
+          47
         ],
-        "count": 2,
+        "count": 5,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 102.5: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
       },
       "CONTA 1": {
         "raw_examples": [
-          "Conta 1"
+          "Conta 1",
+          "conta 1"
         ],
         "professor_ids": [
-          71
+          71,
+          40,
+          47
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 87.2: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
       },
       "INFO CONTABLE I": {
         "raw_examples": [
@@ -607,6 +619,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 83.9 vs 80.0: matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
+      },
+      "CONTABILIDAD L": {
+        "raw_examples": [
+          "Contabilidad l"
+        ],
+        "professor_ids": [
+          47
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE context, professor history."
       }
     }
   },
@@ -738,7 +762,7 @@
           501,
           519
         ],
-        "count": 414,
+        "count": 421,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -764,7 +788,7 @@
           501,
           519
         ],
-        "count": 358,
+        "count": 364,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -804,7 +828,7 @@
         "professor_ids": [
           507
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 128.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
@@ -816,7 +840,7 @@
         "professor_ids": [
           507
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 128.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
@@ -1258,9 +1282,11 @@
           493,
           810,
           525,
-          519
+          519,
+          479,
+          497
         ],
-        "count": 69,
+        "count": 73,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
@@ -1283,12 +1309,13 @@
           522,
           493,
           490,
-          501
+          501,
+          479
         ],
-        "count": 33,
+        "count": 36,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, course taught by professors with EM context, professor history."
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
       },
       "ALGEBRA": {
         "raw_examples": [
@@ -1308,12 +1335,13 @@
           816,
           506,
           490,
-          501
+          501,
+          479
         ],
-        "count": 79,
+        "count": 86,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, course taught by professors with EM context, professor history."
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
       },
       "LINEAL": {
         "raw_examples": [
@@ -1330,12 +1358,13 @@
           493,
           525,
           490,
-          501
+          501,
+          479
         ],
-        "count": 35,
+        "count": 38,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, course taught by professors with EM context, professor history."
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix MA, course taught by professors with MA context, professor history."
       },
       "ALGEBRAL LINEAL": {
         "raw_examples": [
@@ -1574,10 +1603,10 @@
           523,
           490
         ],
-        "count": 119,
+        "count": 120,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 151.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, dominant prefix MA, course taught by professors with MA context, professor history."
+        "last_reason": "Contextual score 146.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, course taught by professors with EM context, professor history."
       },
       "ADMINISTRACION": {
         "raw_examples": [
@@ -1628,10 +1657,10 @@
           513,
           490
         ],
-        "count": 19,
+        "count": 20,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 151.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, dominant prefix MA, course taught by professors with MA context, professor history."
+        "last_reason": "Contextual score 146.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, course taught by professors with EM context, professor history."
       },
       "CALCULO PARA ADMI": {
         "raw_examples": [
@@ -1852,12 +1881,14 @@
           122,
           123,
           109,
-          838
+          838,
+          108,
+          119
         ],
-        "count": 72,
-        "last_method": "deterministic",
+        "count": 90,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 140.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
       },
       "COMERCIAL": {
         "raw_examples": [
@@ -1868,12 +1899,14 @@
           122,
           123,
           109,
-          838
+          838,
+          108,
+          119
         ],
-        "count": 82,
-        "last_method": "deterministic",
+        "count": 100,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 140.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
       }
     }
   },
@@ -1889,12 +1922,14 @@
         "professor_ids": [
           122,
           123,
-          109
+          109,
+          108,
+          119
         ],
-        "count": 134,
-        "last_method": "deterministic",
+        "count": 144,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 143.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
       },
       "LABORALES": {
         "raw_examples": [
@@ -1903,12 +1938,14 @@
         "professor_ids": [
           122,
           123,
-          109
+          109,
+          108,
+          119
         ],
-        "count": 131,
-        "last_method": "deterministic",
+        "count": 141,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 143.0 vs 0.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, has active offerings."
       },
       "RELACIONES LABORALEA": {
         "raw_examples": [
@@ -1996,9 +2033,10 @@
         "professor_ids": [
           122,
           123,
-          838
+          838,
+          108
         ],
-        "count": 75,
+        "count": 77,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2010,9 +2048,10 @@
         "professor_ids": [
           122,
           123,
-          838
+          838,
+          108
         ],
-        "count": 75,
+        "count": 77,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2097,9 +2136,10 @@
           159,
           155,
           164,
-          157
+          157,
+          154
         ],
-        "count": 99,
+        "count": 105,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2119,9 +2159,10 @@
           159,
           155,
           164,
-          157
+          157,
+          154
         ],
-        "count": 98,
+        "count": 104,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2218,9 +2259,10 @@
           158,
           162,
           159,
-          164
+          164,
+          154
         ],
-        "count": 19,
+        "count": 21,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2236,9 +2278,10 @@
           158,
           162,
           159,
-          164
+          164,
+          154
         ],
-        "count": 14,
+        "count": 16,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2363,12 +2406,13 @@
         ],
         "professor_ids": [
           142,
-          141
+          141,
+          154
         ],
-        "count": 3,
+        "count": 4,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 153.0 vs 86.6: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, has active offerings."
+        "last_reason": "Contextual score 154.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
       },
       "BIOTECNOLOGIA": {
         "raw_examples": [
@@ -2394,6 +2438,30 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 153.0 vs 86.6: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, has active offerings."
+      },
+      "INGLES PARA BIOTEC II": {
+        "raw_examples": [
+          "Ingl\u00e9s para biotec II"
+        ],
+        "professor_ids": [
+          154
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 154.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
+      },
+      "BIOTEC": {
+        "raw_examples": [
+          "BIOTEC"
+        ],
+        "professor_ids": [
+          154
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 154.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
       }
     }
   },
@@ -2468,12 +2536,13 @@
         ],
         "professor_ids": [
           312,
-          311
+          311,
+          310
         ],
-        "count": 29,
+        "count": 31,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (50.0)."
+        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (42.3)."
       },
       "FUNDAMENTOS": {
         "raw_examples": [
@@ -2487,12 +2556,13 @@
           300,
           267,
           328,
-          327
+          327,
+          310
         ],
-        "count": 126,
-        "last_method": "contextual_deterministic",
+        "count": 136,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Very high fuzzy match (96.6) with clear separation from second candidate (37.8)."
       },
       "ORGANIZACION": {
         "raw_examples": [
@@ -2505,12 +2575,13 @@
           300,
           267,
           328,
-          327
+          327,
+          310
         ],
-        "count": 90,
+        "count": 98,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (96.6) with clear separation from second candidate (37.8)."
       },
       "COMPUTADORES": {
         "raw_examples": [
@@ -2518,12 +2589,13 @@
         ],
         "professor_ids": [
           312,
-          311
+          311,
+          310
         ],
-        "count": 33,
+        "count": 35,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (50.0)."
+        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (42.3)."
       },
       "FUNDAMENTO DE ORGANIZACION DE COMPUTADORES": {
         "raw_examples": [
@@ -2561,12 +2633,13 @@
           300,
           267,
           328,
-          327
+          327,
+          310
         ],
-        "count": 63,
+        "count": 69,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (96.6) with clear separation from second candidate (37.8)."
       },
       "FUNDAMENTOS DE ORGANIZACIONES DE COMPUTADORAS": {
         "raw_examples": [
@@ -2622,12 +2695,13 @@
           "Fundamentos de la Organizaci\u00f3n de Computadoras"
         ],
         "professor_ids": [
-          312
+          312,
+          310
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (96.6) with clear separation from second candidate (47.9)."
+        "last_reason": "Very high fuzzy match (96.6) with clear separation from second candidate (37.8)."
       },
       "FOC": {
         "raw_examples": [
@@ -2640,9 +2714,10 @@
           266,
           300,
           328,
-          327
+          327,
+          310
         ],
-        "count": 170,
+        "count": 178,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
@@ -2751,9 +2826,10 @@
           342,
           297,
           327,
-          416
+          416,
+          310
         ],
-        "count": 85,
+        "count": 87,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -2770,9 +2846,10 @@
           342,
           297,
           327,
-          416
+          416,
+          310
         ],
-        "count": 72,
+        "count": 74,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -3179,12 +3256,13 @@
           723,
           540,
           96,
-          527
+          527,
+          552
         ],
-        "count": 11,
-        "last_method": "deterministic",
+        "count": 17,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 135.1 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "BASICA": {
         "raw_examples": [
@@ -3194,36 +3272,53 @@
           723,
           540,
           96,
-          527
+          527,
+          552
         ],
-        "count": 10,
-        "last_method": "deterministic",
+        "count": 13,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "QUIMICA 2": {
         "raw_examples": [
-          "quimica 2"
+          "quimica 2",
+          "Qu\u00edmica 2"
         ],
         "professor_ids": [
-          96
+          96,
+          552
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 135.1 vs 129.9: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+        "last_reason": "Contextual score 135.1 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "QUIMICA BASICA 2": {
         "raw_examples": [
-          "Qu\u00edmica B\u00e1sica 2"
+          "Qu\u00edmica B\u00e1sica 2",
+          "Qu\u00edmica b\u00e1sica 2"
         ],
         "professor_ids": [
-          96
+          96,
+          552
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 134.8: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
+      },
+      "QUIMICA II": {
+        "raw_examples": [
+          "Qu\u00edmica II"
+        ],
+        "professor_ids": [
+          552
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 129.9 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix QU, course taught by professors with QU context, professor history."
       }
     }
   },
@@ -3247,9 +3342,12 @@
           161,
           155,
           164,
-          157
+          157,
+          154,
+          156,
+          160
         ],
-        "count": 151,
+        "count": 166,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -3260,7 +3358,8 @@
           "Ingles 1",
           "Ingl\u00e9s 1",
           "ingles 1",
-          "Ingl\u00e9s 1 virtual"
+          "Ingl\u00e9s 1 virtual",
+          "ingl\u00e9s 1"
         ],
         "professor_ids": [
           142,
@@ -3270,9 +3369,11 @@
           162,
           165,
           164,
-          157
+          157,
+          156,
+          160
         ],
-        "count": 47,
+        "count": 52,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 142.3: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix CI, course taught by professors with CI context, professor history."
@@ -3336,9 +3437,12 @@
           162,
           165,
           161,
-          157
+          157,
+          154,
+          156,
+          160
         ],
-        "count": 105,
+        "count": 124,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -3363,12 +3467,13 @@
           159,
           162,
           161,
-          157
+          157,
+          156
         ],
-        "count": 34,
+        "count": 36,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 142.3: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
       },
       "INGLES LL": {
         "raw_examples": [
@@ -3383,10 +3488,10 @@
           159,
           157
         ],
-        "count": 8,
+        "count": 9,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 137.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix CI, course taught by professors with CI context, professor history."
       },
       "INGLES II ADMINISTRACION": {
         "raw_examples": [
@@ -3490,7 +3595,7 @@
           311,
           336
         ],
-        "count": 91,
+        "count": 92,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -3580,9 +3685,10 @@
         ],
         "professor_ids": [
           723,
-          535
+          535,
+          539
         ],
-        "count": 36,
+        "count": 37,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 138.9 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
@@ -3596,12 +3702,13 @@
           542,
           535,
           540,
-          527
+          527,
+          539
         ],
-        "count": 139,
+        "count": 146,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 113.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "QUIMICA": {
         "raw_examples": [
@@ -3614,12 +3721,13 @@
           542,
           535,
           540,
-          527
+          527,
+          539
         ],
-        "count": 145,
+        "count": 152,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 113.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "LABORATORIO DE QUIMICA": {
         "raw_examples": [
@@ -3672,12 +3780,13 @@
         "professor_ids": [
           723,
           535,
-          527
+          527,
+          539
         ],
-        "count": 38,
+        "count": 40,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 113.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+        "last_reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "LABORATORIO DE QUIMICA 1": {
         "raw_examples": [
@@ -3687,9 +3796,10 @@
         ],
         "professor_ids": [
           723,
-          535
+          535,
+          539
         ],
-        "count": 21,
+        "count": 22,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 138.9 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
@@ -3715,12 +3825,13 @@
           542,
           535,
           540,
-          527
+          527,
+          539
         ],
-        "count": 24,
-        "last_method": "deterministic",
+        "count": 27,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "QUIMICA BASICA I": {
         "raw_examples": [
@@ -3769,6 +3880,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
+      },
+      "LABORATORIO DE QUIMICA BASICA": {
+        "raw_examples": [
+          "Laboratorio de qu\u00edmica basica"
+        ],
+        "professor_ids": [
+          539
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix QU, course taught by professors with QU context, professor history."
       }
     }
   },
@@ -3887,12 +4010,13 @@
           336,
           626,
           291,
-          332
+          332,
+          306
         ],
-        "count": 126,
-        "last_method": "contextual_deterministic",
+        "count": 140,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 134.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "ALGORITMOS": {
         "raw_examples": [
@@ -3908,9 +4032,10 @@
           319,
           336,
           626,
-          291
+          291,
+          306
         ],
-        "count": 118,
+        "count": 130,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -3941,15 +4066,20 @@
       },
       "ANALISIS ALGORITMOS": {
         "raw_examples": [
-          "Analisis Algoritmos"
+          "Analisis Algoritmos",
+          "Analisis de Algoritmos",
+          "ANALISIS ALGORITMOS",
+          "Analisis algoritmos"
         ],
         "professor_ids": [
-          317
+          317,
+          304,
+          306
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "ANALISIS DE ALGORITOS": {
         "raw_examples": [
@@ -3974,6 +4104,54 @@
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (43.2)."
+      },
+      "ANALISIS DE ALGORIRMOS": {
+        "raw_examples": [
+          "Analisis de Algorirmos"
+        ],
+        "professor_ids": [
+          306
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+      },
+      "ALGORIRMOS": {
+        "raw_examples": [
+          "ALGORIRMOS"
+        ],
+        "professor_ids": [
+          306
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+      },
+      "ANALISIS DE ALGORTMOS": {
+        "raw_examples": [
+          "An\u00e1lisis de Algortmos"
+        ],
+        "professor_ids": [
+          316
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (24.5)."
+      },
+      "ALGORTMOS": {
+        "raw_examples": [
+          "ALGORTMOS"
+        ],
+        "professor_ids": [
+          316
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.7) with clear separation from second candidate (24.5)."
       }
     }
   },
@@ -4389,12 +4567,14 @@
           224,
           210,
           206,
-          1217
+          1217,
+          207,
+          202
         ],
-        "count": 281,
+        "count": 289,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 144.0 vs 72.5: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with IF context, professor history."
+        "last_reason": "Contextual score 156.0 vs 141.8: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
       },
       "GENERAL": {
         "raw_examples": [
@@ -4416,12 +4596,13 @@
           224,
           210,
           206,
-          1217
+          1217,
+          207
         ],
-        "count": 118,
+        "count": 125,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 144.0 vs 72.5: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with IF context, professor history."
+        "last_reason": "Contextual score 156.0 vs 141.8: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
       },
       "FISICA I": {
         "raw_examples": [
@@ -4444,9 +4625,10 @@
           205,
           203,
           210,
-          206
+          206,
+          202
         ],
-        "count": 67,
+        "count": 68,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 134.3 vs 129.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -4504,12 +4686,13 @@
           211,
           210,
           206,
-          1217
+          1217,
+          207
         ],
-        "count": 28,
+        "count": 29,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 144.0 vs 72.5: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with IF context, professor history."
+        "last_reason": "Contextual score 156.0 vs 141.8: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
       },
       "FISICA I INTERACTIVO": {
         "raw_examples": [
@@ -4668,12 +4851,14 @@
           216,
           779,
           210,
-          206
+          206,
+          202,
+          207
         ],
-        "count": 205,
+        "count": 213,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA": {
         "raw_examples": [
@@ -4695,12 +4880,14 @@
           216,
           779,
           210,
-          206
+          206,
+          202,
+          207
         ],
-        "count": 240,
+        "count": 248,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "GENERAL": {
         "raw_examples": [
@@ -4715,12 +4902,13 @@
           216,
           221,
           779,
-          206
+          206,
+          202
         ],
-        "count": 52,
+        "count": 56,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LABORATORIO FISICA I": {
         "raw_examples": [
@@ -4749,12 +4937,13 @@
           216,
           221,
           779,
-          210
+          210,
+          207
         ],
-        "count": 49,
+        "count": 51,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 145.4 vs 114.7: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, has active offerings."
       },
       "LABORATORIO DE FISICA I": {
         "raw_examples": [
@@ -4798,9 +4987,10 @@
           211,
           219,
           216,
-          221
+          221,
+          202
         ],
-        "count": 17,
+        "count": 18,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -4831,10 +5021,10 @@
           216,
           206
         ],
-        "count": 28,
+        "count": 29,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 131.5 vs 99.3: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 131.5 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LANORATORIO FISICA I": {
         "raw_examples": [
@@ -4869,7 +5059,7 @@
           213,
           221
         ],
-        "count": 3,
+        "count": 4,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -4902,10 +5092,10 @@
           210,
           206
         ],
-        "count": 48,
+        "count": 49,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 99.3: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 1, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LABORATORIO FISICA GENERAL 1": {
         "raw_examples": [
@@ -5211,12 +5401,14 @@
           208,
           221,
           259,
-          210
+          210,
+          207,
+          202
         ],
-        "count": 63,
-        "last_method": "deterministic",
+        "count": 102,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 129.0 vs 108.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "GENERAL": {
         "raw_examples": [
@@ -5229,9 +5421,10 @@
           205,
           208,
           221,
-          259
+          259,
+          207
         ],
-        "count": 37,
+        "count": 47,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -5258,7 +5451,8 @@
           "F\u00edsica 2",
           "FIsica 2",
           "Fisica 2",
-          "F\u00edsica 2 virtual"
+          "F\u00edsica 2 virtual",
+          "FISICA 2"
         ],
         "professor_ids": [
           212,
@@ -5266,27 +5460,57 @@
           203,
           205,
           221,
-          210
+          210,
+          202,
+          207
         ],
-        "count": 24,
+        "count": 35,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 134.3 vs 129.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 134.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA II": {
         "raw_examples": [
           "Fisica II",
           "Fisoca II",
-          "F\u00edsica II"
+          "F\u00edsica II",
+          "F\u00edsica ii",
+          "f\u00edsica ii"
         ],
         "professor_ids": [
           204,
-          203
+          203,
+          207
         ],
-        "count": 3,
-        "last_method": "openrouter",
-        "last_confidence": "medium",
-        "last_reason": "'Fisoca II' es un typo probable de 'F\u00edsica II'; se elige F\u00cdSICA GENERAL II por ser una opci\u00f3n plausible del historial de la profesora y coincidir en nivel II."
+        "count": 18,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 129.0 vs 108.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+      },
+      "LABORATORIO FISICA II": {
+        "raw_examples": [
+          "Lab. F\u00edsica II",
+          "Lab f\u00edsica II"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 110.2 vs 0.0: class tokens mention course, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+      },
+      "FISICA LL": {
+        "raw_examples": [
+          "Fisica ll"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       }
     }
   },
@@ -5313,10 +5537,10 @@
           221,
           779
         ],
-        "count": 10,
+        "count": 11,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 131.5 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 131.5 vs 97.6: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LABORATORIO": {
         "raw_examples": [
@@ -5336,12 +5560,13 @@
           221,
           259,
           779,
-          210
+          210,
+          202
         ],
-        "count": 91,
+        "count": 96,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA": {
         "raw_examples": [
@@ -5361,12 +5586,13 @@
           221,
           259,
           779,
-          210
+          210,
+          202
         ],
-        "count": 120,
+        "count": 125,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA II": {
         "raw_examples": [
@@ -5410,7 +5636,7 @@
           221,
           210
         ],
-        "count": 17,
+        "count": 18,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -5485,7 +5711,7 @@
           221,
           210
         ],
-        "count": 7,
+        "count": 8,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 141.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -5524,10 +5750,10 @@
           779,
           210
         ],
-        "count": 30,
+        "count": 31,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 136.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 136.0 vs 110.2: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LABORATORIO DE FISICA GENERAL 2": {
         "raw_examples": [
@@ -5567,12 +5793,13 @@
           211,
           203,
           216,
-          779
+          779,
+          202
         ],
-        "count": 13,
+        "count": 15,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.4 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
+        "last_reason": "Contextual score 138.4 vs 97.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "LABORATORIO DE FISICA II PRESENCIAL": {
         "raw_examples": [
@@ -5666,7 +5893,8 @@
           "f\u00edsica III",
           "F\u00edsica  III",
           "Fisica III (semipresencial)",
-          "Fisica III Virtual"
+          "Fisica III Virtual",
+          "fisica III"
         ],
         "professor_ids": [
           213,
@@ -5681,9 +5909,10 @@
           219,
           216,
           224,
-          210
+          210,
+          207
         ],
-        "count": 70,
+        "count": 105,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -5711,9 +5940,10 @@
           221,
           259,
           224,
-          210
+          210,
+          207
         ],
-        "count": 162,
+        "count": 232,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 134.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -5726,7 +5956,8 @@
           "Fisica 3 virtual",
           "f\u00edsica 3",
           "fisica 3",
-          "F\u00edsica 3 (Verano virtual)"
+          "F\u00edsica 3 (Verano virtual)",
+          "FISICA 3"
         ],
         "professor_ids": [
           213,
@@ -5742,9 +5973,10 @@
           216,
           221,
           224,
-          210
+          210,
+          207
         ],
-        "count": 50,
+        "count": 69,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 134.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
@@ -5784,9 +6016,10 @@
           203,
           216,
           259,
-          224
+          224,
+          207
         ],
-        "count": 40,
+        "count": 56,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -5851,6 +6084,31 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 131.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix FI, course taught by professors with FI context, professor history."
+      },
+      "F3 COMO ABREVIATURA DE FISICA GENERAL III": {
+        "raw_examples": [
+          "F3",
+          "F3 como abreviatura de F\u00edsica General III"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 2,
+        "last_method": "openrouter",
+        "last_confidence": "high",
+        "last_reason": "El c\u00f3digo F3 corresponde com\u00fanmente a F\u00edsica General III; el profesor tiene en su historial el curso FI2103 (F\u00cdSICA GENERAL III) con dominant_prefix_match."
+      },
+      "FG 3": {
+        "raw_examples": [
+          "FG 3"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 3, dominant prefix FI, course taught by professors with FI context, professor history."
       }
     }
   },
@@ -5870,12 +6128,13 @@
           820,
           96,
           551,
-          527
+          527,
+          552
         ],
-        "count": 47,
-        "last_method": "deterministic",
+        "count": 54,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 135.1 vs 129.9: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
       },
       "BASICA": {
         "raw_examples": [
@@ -5886,9 +6145,10 @@
           540,
           543,
           820,
-          551
+          551,
+          552
         ],
-        "count": 33,
+        "count": 37,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -6019,9 +6279,10 @@
         ],
         "professor_ids": [
           96,
-          527
+          527,
+          552
         ],
-        "count": 5,
+        "count": 8,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 135.1 vs 129.9: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix QU, course taught by professors with QU context, professor history."
@@ -6750,12 +7011,13 @@
         "professor_ids": [
           398,
           238,
-          395
+          395,
+          705
         ],
-        "count": 68,
+        "count": 77,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 107.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, course taught by professors with EL context, has active offerings."
+        "last_reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
       },
       "CIRCUITOS ELECTRICOS EN CA": {
         "raw_examples": [
@@ -6778,12 +7040,13 @@
           398,
           238,
           241,
-          393
+          393,
+          705
         ],
-        "count": 25,
+        "count": 27,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 107.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, course taught by professors with EL context, has active offerings."
+        "last_reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
       },
       "ELECTRICOS": {
         "raw_examples": [
@@ -6883,12 +7146,13 @@
         ],
         "professor_ids": [
           238,
-          393
+          393,
+          705
         ],
-        "count": 11,
+        "count": 20,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 107.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, course taught by professors with EL context, has active offerings."
+        "last_reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
       },
       "CIRCUITOS CC": {
         "raw_examples": [
@@ -6913,6 +7177,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 107.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, course taught by professors with EL context, has active offerings."
+      },
+      "CIRCUITOS CC CA": {
+        "raw_examples": [
+          "Circuitos CC CA"
+        ],
+        "professor_ids": [
+          705
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 114.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix MT, course taught by professors with MT context, professor history."
       }
     }
   },
@@ -7103,7 +7379,7 @@
           9,
           68
         ],
-        "count": 27,
+        "count": 37,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -7119,10 +7395,22 @@
           9,
           68
         ],
-        "count": 27,
+        "count": 37,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
+      },
+      "CO": {
+        "raw_examples": [
+          "CO"
+        ],
+        "professor_ids": [
+          44
+        ],
+        "count": 4,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix AE, course taught by professors with AE context, professor history."
       }
     }
   },
@@ -7146,7 +7434,7 @@
           72,
           10
         ],
-        "count": 169,
+        "count": 182,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -7168,10 +7456,10 @@
           72,
           10
         ],
-        "count": 201,
-        "last_method": "deterministic",
+        "count": 216,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, learned professor variation, dominant prefix AE, course taught by professors with AE context, professor history."
       },
       "DESARROLLO DE EMPRENDEDORES VERNAO": {
         "raw_examples": [
@@ -7193,7 +7481,7 @@
           58,
           68
         ],
-        "count": 2,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -7473,9 +7761,10 @@
         "professor_ids": [
           600,
           23,
-          9
+          9,
+          44
         ],
-        "count": 43,
+        "count": 44,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -7487,12 +7776,26 @@
         "professor_ids": [
           600,
           23,
-          9
+          9,
+          44
         ],
-        "count": 31,
+        "count": 32,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
+      },
+      "A A COMO ABREVIATURA DE ANALISIS ADMINISTRATIVO": {
+        "raw_examples": [
+          "A.A",
+          "A.A como abreviatura de AN\u00c1LISIS ADMINISTRATIVO"
+        ],
+        "professor_ids": [
+          44
+        ],
+        "count": 1,
+        "last_method": "openrouter",
+        "last_confidence": "high",
+        "last_reason": "La abreviatura 'A.A' coincide con 'AN\u00c1LISIS ADMINISTRATIVO' (AE2220) en el historial del profesor."
       }
     }
   },
@@ -7822,10 +8125,10 @@
           433,
           427
         ],
-        "count": 65,
-        "last_method": "deterministic",
+        "count": 68,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 146.0 vs 88.1: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
       },
       "TRABAJO": {
         "raw_examples": [
@@ -7837,10 +8140,10 @@
           433,
           427
         ],
-        "count": 45,
-        "last_method": "deterministic",
+        "count": 48,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 146.0 vs 88.1: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
       },
       "ESTUDIO 1": {
         "raw_examples": [
@@ -7907,7 +8210,7 @@
           433,
           427
         ],
-        "count": 16,
+        "count": 18,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 146.0 vs 88.1: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -7940,7 +8243,7 @@
           434,
           435
         ],
-        "count": 25,
+        "count": 31,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -7953,7 +8256,7 @@
           434,
           435
         ],
-        "count": 17,
+        "count": 19,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -8139,9 +8442,10 @@
           997,
           1067,
           1135,
-          147
+          147,
+          145
         ],
-        "count": 649,
+        "count": 777,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -8166,21 +8470,24 @@
           997,
           1067,
           1135,
-          147
+          147,
+          145
         ],
-        "count": 695,
+        "count": 848,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
       },
       "COMUNICAION ESCRITA": {
         "raw_examples": [
-          "Comunicaion escrita"
+          "Comunicaion escrita",
+          "Comunicai\u00f3n Escrita"
         ],
         "professor_ids": [
-          143
+          143,
+          145
         ],
-        "count": 2,
+        "count": 6,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (77.8)."
@@ -8190,9 +8497,10 @@
           "COMUNICAION"
         ],
         "professor_ids": [
-          143
+          143,
+          145
         ],
-        "count": 2,
+        "count": 6,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (77.8)."
@@ -8200,16 +8508,20 @@
       "COMU ESCRITA": {
         "raw_examples": [
           "Comu escrita",
-          "Comu Escrita"
+          "Comu Escrita",
+          "Comu escrita (virtual)",
+          "comu escrita"
         ],
         "professor_ids": [
           143,
           144,
           150,
           947,
-          147
+          147,
+          145,
+          1135
         ],
-        "count": 34,
+        "count": 55,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
@@ -8287,9 +8599,11 @@
           965,
           997,
           1067,
-          147
+          147,
+          145,
+          1135
         ],
-        "count": 259,
+        "count": 321,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -8300,19 +8614,21 @@
           "Comu Oral",
           "Comu oral",
           "comu oral",
-          "Comu Oral virtual"
+          "Comu Oral virtual",
+          "Comu Oral (virtual)"
         ],
         "professor_ids": [
           143,
           150,
           153,
           166,
-          147
+          147,
+          145
         ],
-        "count": 68,
+        "count": 74,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, professor history."
       },
       "COMUNICACIONES ORAL": {
         "raw_examples": [
@@ -8421,6 +8737,30 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 119.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CI, course taught by professors with CI context, professor history."
+      },
+      "COUNICACION ORAL": {
+        "raw_examples": [
+          "Counicaci\u00f3n Oral"
+        ],
+        "professor_ids": [
+          145
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.0) with clear separation from second candidate (77.8)."
+      },
+      "COUNICACION": {
+        "raw_examples": [
+          "COUNICACION"
+        ],
+        "professor_ids": [
+          145
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.0) with clear separation from second candidate (77.8)."
       }
     }
   },
@@ -8442,9 +8782,11 @@
           149,
           997,
           1067,
-          147
+          147,
+          145,
+          1135
         ],
-        "count": 92,
+        "count": 133,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -8462,9 +8804,11 @@
           149,
           997,
           1067,
-          147
+          147,
+          145,
+          1135
         ],
-        "count": 95,
+        "count": 137,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -8506,6 +8850,30 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 146.0 vs 88.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI/FH context, has active offerings."
+      },
+      "COMUNICAION TECNICA": {
+        "raw_examples": [
+          "Comunicai\u00f3n t\u00e9cnica"
+        ],
+        "professor_ids": [
+          145
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (82.1)."
+      },
+      "COMUNICAION": {
+        "raw_examples": [
+          "COMUNICAION"
+        ],
+        "professor_ids": [
+          145
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (82.1)."
       }
     }
   },
@@ -9177,9 +9545,10 @@
         "professor_ids": [
           666,
           296,
-          308
+          308,
+          305
         ],
-        "count": 8,
+        "count": 9,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -9622,7 +9991,8 @@
       "DIBUJO": {
         "raw_examples": [
           "DIBUJO",
-          "Dibujo"
+          "Dibujo",
+          "dibujo"
         ],
         "professor_ids": [
           226,
@@ -9640,12 +10010,13 @@
           254,
           371,
           242,
-          233
+          233,
+          232
         ],
-        "count": 428,
+        "count": 479,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Exact normalized course name match with dominant department prefix (MI)."
       },
       "TECNICO": {
         "raw_examples": [
@@ -9669,12 +10040,13 @@
           254,
           371,
           242,
-          233
+          233,
+          232
         ],
-        "count": 435,
+        "count": 484,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Exact normalized course name match with dominant department prefix (MI)."
       },
       "DT": {
         "raw_examples": [
@@ -9686,9 +10058,10 @@
           228,
           231,
           258,
-          230
+          230,
+          232
         ],
-        "count": 39,
+        "count": 49,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MI, course taught by professors with MI context, professor history."
@@ -9806,12 +10179,13 @@
           226,
           234,
           225,
-          233
+          233,
+          232
         ],
-        "count": 75,
-        "last_method": "deterministic",
+        "count": 81,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 142.0 vs 118.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, has active offerings."
       },
       "INDUSTRIAL": {
         "raw_examples": [
@@ -9821,12 +10195,13 @@
           226,
           234,
           225,
-          233
+          233,
+          232
         ],
-        "count": 70,
-        "last_method": "deterministic",
+        "count": 76,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 142.0 vs 118.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, has active offerings."
       },
       "DIBUJO INDSUTRIAL": {
         "raw_examples": [
@@ -9998,9 +10373,10 @@
           479,
           485,
           519,
-          520
+          520,
+          497
         ],
-        "count": 376,
+        "count": 382,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -10038,12 +10414,13 @@
           479,
           485,
           519,
-          520
+          520,
+          497
         ],
-        "count": 589,
-        "last_method": "contextual_deterministic",
+        "count": 596,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "MATEMATICAS": {
         "raw_examples": [
@@ -10094,7 +10471,7 @@
           479,
           485
         ],
-        "count": 224,
+        "count": 227,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
@@ -10780,10 +11157,10 @@
         "professor_ids": [
           239
         ],
-        "count": 140,
-        "last_method": "deterministic",
+        "count": 143,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
       },
       "ELECTRICAS": {
         "raw_examples": [
@@ -10792,10 +11169,10 @@
         "professor_ids": [
           239
         ],
-        "count": 130,
-        "last_method": "deterministic",
+        "count": 133,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
       },
       "MAQUINAS ELECTRICAS MANTE": {
         "raw_examples": [
@@ -10804,7 +11181,7 @@
         "professor_ids": [
           239
         ],
-        "count": 5,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
@@ -10872,7 +11249,7 @@
         "professor_ids": [
           239
         ],
-        "count": 15,
+        "count": 18,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 136.0 vs 62.0: class tokens mention course, all class tokens are explained by course name, candidate has compatible extra descriptor tokens, learned professor variation, course taught by professors with MI context, professor history."
@@ -10888,7 +11265,7 @@
           93,
           254
         ],
-        "count": 122,
+        "count": 133,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -10902,7 +11279,7 @@
           238,
           254
         ],
-        "count": 71,
+        "count": 82,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -10917,10 +11294,10 @@
           93,
           254
         ],
-        "count": 98,
-        "last_method": "contextual_deterministic",
+        "count": 106,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 120.4 vs 117.4: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with MI context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "MAUINAS ELECTRICAS": {
         "raw_examples": [
@@ -11384,10 +11761,10 @@
           246,
           242
         ],
-        "count": 80,
-        "last_method": "contextual_deterministic",
+        "count": 81,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 141.0 vs 128.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, has active offerings."
+        "last_reason": "Exact normalized course name match."
       },
       "MATERIALES": {
         "raw_examples": [
@@ -11397,7 +11774,7 @@
           234,
           246
         ],
-        "count": 46,
+        "count": 47,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -11422,7 +11799,7 @@
           117,
           131
         ],
-        "count": 392,
+        "count": 566,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -11439,7 +11816,7 @@
           117,
           131
         ],
-        "count": 388,
+        "count": 553,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -11475,10 +11852,46 @@
         "professor_ids": [
           119
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 125.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+      },
+      "AMBIENTE HUMANO MODALIDAD PRESENCIAL": {
+        "raw_examples": [
+          "Ambiente Humano (Modalidad Presencial)"
+        ],
+        "professor_ids": [
+          119
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 137.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+      },
+      "AMBIENTE HUMANA": {
+        "raw_examples": [
+          "Ambiente Humana"
+        ],
+        "professor_ids": [
+          119
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 137.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+      },
+      "HUMANA": {
+        "raw_examples": [
+          "HUMANA"
+        ],
+        "professor_ids": [
+          119
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 137.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
       }
     }
   },
@@ -11555,10 +11968,10 @@
           256,
           390
         ],
-        "count": 23,
-        "last_method": "contextual_deterministic",
+        "count": 24,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.0 vs 130.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with EL context, has active offerings."
+        "last_reason": "Exact normalized course name match."
       },
       "ELECTRICIDAD": {
         "raw_examples": [
@@ -11573,10 +11986,10 @@
           256,
           390
         ],
-        "count": 23,
-        "last_method": "contextual_deterministic",
+        "count": 24,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 138.0 vs 130.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, course taught by professors with EL context, has active offerings."
+        "last_reason": "Exact normalized course name match."
       },
       "LABORATORIO ELECTRICIDAD I": {
         "raw_examples": [
@@ -11679,10 +12092,10 @@
           130,
           131
         ],
-        "count": 211,
-        "last_method": "contextual_deterministic",
+        "count": 219,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "COSTARRICENSES": {
         "raw_examples": [
@@ -11699,10 +12112,10 @@
           130,
           131
         ],
-        "count": 216,
-        "last_method": "contextual_deterministic",
+        "count": 224,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "ESTUDIOS COSTARRICENSES": {
         "raw_examples": [
@@ -11788,7 +12201,7 @@
           117,
           115
         ],
-        "count": 6,
+        "count": 10,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -13183,7 +13596,7 @@
           247,
           371
         ],
-        "count": 20,
+        "count": 26,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -13196,7 +13609,7 @@
           247,
           371
         ],
-        "count": 20,
+        "count": 26,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -13223,7 +13636,7 @@
         "professor_ids": [
           371
         ],
-        "count": 2,
+        "count": 4,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 106.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, course taught by professors with MI context, professor history."
@@ -13955,9 +14368,10 @@
           127,
           129,
           126,
-          114
+          114,
+          125
         ],
-        "count": 177,
+        "count": 182,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -14176,7 +14590,7 @@
           112,
           114
         ],
-        "count": 4,
+        "count": 5,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 151.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -14486,9 +14900,10 @@
           "Intro al bostezo"
         ],
         "professor_ids": [
-          111
+          111,
+          114
         ],
-        "count": 10,
+        "count": 12,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, learned professor variation, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -14779,10 +15194,10 @@
           135,
           125
         ],
-        "count": 235,
+        "count": 264,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.8) with clear separation from second candidate (50.6)."
+        "last_reason": "Exact normalized course name match."
       },
       "SEMINARIO DE ESTUDIOS FILOSOFICOS": {
         "raw_examples": [
@@ -14806,7 +15221,7 @@
           117,
           125
         ],
-        "count": 85,
+        "count": 88,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -14826,10 +15241,10 @@
           135,
           125
         ],
-        "count": 216,
+        "count": 243,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.8) with clear separation from second candidate (50.6)."
+        "last_reason": "Exact normalized course name match."
       },
       "SEMINARIO DE ESTUDIOS FILOSOFICOS E HISTORICOS": {
         "raw_examples": [
@@ -14870,10 +15285,10 @@
           135,
           125
         ],
-        "count": 116,
+        "count": 141,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.8) with clear separation from second candidate (50.6)."
+        "last_reason": "Exact normalized course name match."
       },
       "SEMINARIO DE FILOSOFICOS": {
         "raw_examples": [
@@ -14890,15 +15305,17 @@
       "SEMINARIO ESTUDIOS FILOSOFICOS HISTORICOS": {
         "raw_examples": [
           "Seminario Estudios Filos\u00f3ficos Hist\u00f3ricos",
-          "Seminario estudios filos\u00f3ficos historicos"
+          "Seminario estudios filos\u00f3ficos historicos",
+          "Seminario Estudios filos\u00f3ficos hist\u00f3ricos"
         ],
         "professor_ids": [
           111,
           127,
           129,
-          126
+          126,
+          125
         ],
-        "count": 10,
+        "count": 14,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (96.5) with clear separation from second candidate (0.0)."
@@ -14923,10 +15340,10 @@
           111,
           126
         ],
-        "count": 8,
-        "last_method": "contextual_deterministic",
+        "count": 10,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 119.1 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
+        "last_reason": "Very high fuzzy match (98.9) with clear separation from second candidate (0.0)."
       },
       "SEMINARIO ESTUDIOS FILOSOFICOS6": {
         "raw_examples": [
@@ -15150,7 +15567,7 @@
           126,
           135
         ],
-        "count": 6,
+        "count": 7,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 119.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -15162,7 +15579,7 @@
         "professor_ids": [
           126
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (98.9) with clear separation from second candidate (0.0)."
@@ -15283,9 +15700,10 @@
         ],
         "professor_ids": [
           126,
-          135
+          135,
+          125
         ],
-        "count": 12,
+        "count": 14,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
@@ -15303,6 +15721,18 @@
         "last_method": "openrouter",
         "last_confidence": "high",
         "last_reason": "EFH corresponde a Estudios Filos\u00f3ficos Hist\u00f3ricos y coincide con el curso de historial del profesor."
+      },
+      "FILOSOFICOS HISTORICOS": {
+        "raw_examples": [
+          "Filosoficos Historicos"
+        ],
+        "professor_ids": [
+          125
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix CS, course taught by professors with CS context, professor history."
       }
     }
   },
@@ -15364,9 +15794,11 @@
           314,
           301,
           579,
-          296
+          296,
+          304,
+          306
         ],
-        "count": 601,
+        "count": 689,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -15391,9 +15823,11 @@
           314,
           301,
           579,
-          296
+          296,
+          304,
+          306
         ],
-        "count": 432,
+        "count": 495,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -15436,9 +15870,10 @@
           302,
           303,
           328,
-          314
+          314,
+          304
         ],
-        "count": 28,
+        "count": 32,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 134.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with IC context, professor history."
@@ -15558,15 +15993,17 @@
       },
       "ELEMENTOS DE COMPU": {
         "raw_examples": [
-          "Elementos de Compu"
+          "Elementos de Compu",
+          "Elementos de compu"
         ],
         "professor_ids": [
-          278
+          278,
+          304
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 134.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
       },
       "ELEMENTOS COMPUTACI ON": {
         "raw_examples": [
@@ -15675,6 +16112,30 @@
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (97.9) with clear separation from second candidate (37.0)."
+      },
+      "ELEMENTOS COMPUTACIONALES": {
+        "raw_examples": [
+          "Elementos computacionales (Virtual)"
+        ],
+        "professor_ids": [
+          306
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
+      },
+      "COMPUTACIONALES": {
+        "raw_examples": [
+          "COMPUTACIONALES"
+        ],
+        "professor_ids": [
+          306
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CA, course taught by professors with CA/IC context, professor history."
       }
     }
   },
@@ -15695,12 +16156,13 @@
           327,
           338,
           339,
-          626
+          626,
+          304
         ],
-        "count": 127,
+        "count": 135,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, class token matches course acronym, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "ORIENTADA": {
         "raw_examples": [
@@ -15712,12 +16174,13 @@
           327,
           339,
           626,
-          296
+          296,
+          304
         ],
-        "count": 25,
-        "last_method": "deterministic",
+        "count": 30,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match with dominant department prefix (IC)."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, class token matches course acronym, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "OBJETOS": {
         "raw_examples": [
@@ -15729,12 +16192,13 @@
           327,
           339,
           626,
-          296
+          296,
+          304
         ],
-        "count": 25,
-        "last_method": "deterministic",
+        "count": 30,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match with dominant department prefix (IC)."
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, class token matches course acronym, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "PROGRA": {
         "raw_examples": [
@@ -15764,6 +16228,18 @@
         "last_method": "openrouter",
         "last_confidence": "high",
         "last_reason": "La sigla POO corresponde claramente a Programaci\u00f3n Orientada a Objetos, disponible en el cat\u00e1logo global y requiere backfill de oferta."
+      },
+      "PROGRAMACION ORIENTADA A OBJETOS POO": {
+        "raw_examples": [
+          "Programaci\u00f3n Orientada a Objetos (POO)"
+        ],
+        "professor_ids": [
+          304
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, class token matches course acronym, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       }
     }
   },
@@ -15785,7 +16261,7 @@
           334,
           317
         ],
-        "count": 21,
+        "count": 22,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix IC, course taught by professors with IC context, professor history."
@@ -15936,7 +16412,7 @@
         "professor_ids": [
           264
         ],
-        "count": 12,
+        "count": 13,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 125.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with IC context, professor history."
@@ -15950,7 +16426,7 @@
           264,
           702
         ],
-        "count": 26,
+        "count": 29,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -15963,7 +16439,7 @@
           264,
           702
         ],
-        "count": 20,
+        "count": 23,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -15976,7 +16452,7 @@
           264,
           702
         ],
-        "count": 12,
+        "count": 14,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -16114,10 +16590,10 @@
           296,
           332
         ],
-        "count": 173,
-        "last_method": "contextual_deterministic",
+        "count": 177,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "ED": {
         "raw_examples": [
@@ -16130,10 +16606,10 @@
           317,
           308
         ],
-        "count": 40,
+        "count": 43,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with CA/IC context, professor history."
+        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
       },
       "ESTRUCTURA DE DATOS": {
         "raw_examples": [
@@ -16147,10 +16623,10 @@
           331,
           308
         ],
-        "count": 25,
+        "count": 26,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (36.0)."
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (38.3)."
       },
       "ESTRUCTURA": {
         "raw_examples": [
@@ -16162,12 +16638,13 @@
           318,
           317,
           331,
-          308
+          308,
+          304
         ],
-        "count": 27,
+        "count": 29,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (36.0)."
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (38.3)."
       },
       "ESTRUCTURA DE DATOS L": {
         "raw_examples": [
@@ -16192,6 +16669,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+      },
+      "ESTRUCTURA DE DATOS 2": {
+        "raw_examples": [
+          "Estructura de Datos 2"
+        ],
+        "professor_ids": [
+          304
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 143.4 vs 124.2: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix IC, course taught by professors with CA/IC context, has active offerings."
       }
     }
   },
@@ -16225,7 +16714,7 @@
           305,
           314
         ],
-        "count": 3,
+        "count": 4,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
@@ -16452,15 +16941,18 @@
       },
       "DISENO SOFTWARE": {
         "raw_examples": [
-          "Dise\u00f1o Software"
+          "Dise\u00f1o Software",
+          "Dise\u00f1o de Software",
+          "DISENO SOFTWARE"
         ],
         "professor_ids": [
-          273
+          273,
+          304
         ],
-        "count": 1,
-        "last_method": "contextual_deterministic",
+        "count": 2,
+        "last_method": "openrouter_family",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "El nombre de la clase coincide exactamente con el curso IC6821, que tiene dominant_prefix_match y alta afinidad por el prefijo IC en el cat\u00e1logo global, siendo la opci\u00f3n principal para esta familia."
       }
     }
   },
@@ -16496,9 +16988,10 @@
           264,
           335,
           341,
-          296
+          296,
+          575
         ],
-        "count": 38,
+        "count": 66,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -16511,9 +17004,10 @@
           264,
           335,
           341,
-          296
+          296,
+          575
         ],
-        "count": 38,
+        "count": 66,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -16533,15 +17027,17 @@
       "AP": {
         "raw_examples": [
           "AP",
-          "Ap"
+          "Ap",
+          "AP (Semipresencial)"
         ],
         "professor_ids": [
-          296
+          296,
+          575
         ],
-        "count": 17,
+        "count": 25,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 126.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 112.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, course taught by professors with MC context, professor history."
       }
     }
   },
@@ -16564,10 +17060,10 @@
           317,
           296
         ],
-        "count": 34,
+        "count": 36,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "BASES 1": {
         "raw_examples": [
@@ -16578,10 +17074,10 @@
           303,
           296
         ],
-        "count": 5,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 133.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 133.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "BASES DE DATOS L": {
         "raw_examples": [
@@ -16592,10 +17088,10 @@
           303,
           296
         ],
-        "count": 7,
+        "count": 8,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "BASES I": {
         "raw_examples": [
@@ -16606,20 +17102,22 @@
           317,
           296
         ],
-        "count": 9,
+        "count": 10,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 133.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Contextual score 133.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix IC, course taught by professors with CA/IC context, professor history."
       },
       "BD1": {
         "raw_examples": [
-          "BD1"
+          "BD1",
+          "Bd1"
         ],
         "professor_ids": [
           303,
-          296
+          296,
+          264
         ],
-        "count": 5,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 119.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix IC, course taught by professors with IC context, professor history."
@@ -16817,9 +17315,10 @@
           391,
           390,
           379,
-          396
+          396,
+          1335
         ],
-        "count": 81,
+        "count": 83,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -16839,12 +17338,13 @@
           390,
           400,
           412,
-          396
+          396,
+          1335
         ],
-        "count": 106,
-        "last_method": "contextual_deterministic",
+        "count": 108,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, learned professor variation, dominant prefix EL, course taught by professors with EL/MP context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "ELEMENTOS ACTIVOS PRESENCIAL": {
         "raw_examples": [
@@ -17222,12 +17722,14 @@
           273,
           317,
           299,
-          339
+          339,
+          304,
+          575
         ],
-        "count": 77,
-        "last_method": "contextual_deterministic",
+        "count": 105,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix IC, course taught by professors with IC context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "SOFTWARE": {
         "raw_examples": [
@@ -17241,9 +17743,11 @@
           273,
           317,
           299,
-          339
+          339,
+          304,
+          575
         ],
-        "count": 45,
+        "count": 69,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -17302,6 +17806,54 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix IC, course taught by professors with IC context, professor history."
+      },
+      "REQUERIMEINTOS DE SOFTWARE": {
+        "raw_examples": [
+          "Requerimeintos de Software"
+        ],
+        "professor_ids": [
+          315
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (96.2) with clear separation from second candidate (50.0)."
+      },
+      "REQUERIMEINTOS": {
+        "raw_examples": [
+          "REQUERIMEINTOS"
+        ],
+        "professor_ids": [
+          315
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (96.2) with clear separation from second candidate (50.0)."
+      },
+      "REQUERIMIENTOS DE SOFTWARES": {
+        "raw_examples": [
+          "Requerimientos de Softwares"
+        ],
+        "professor_ids": [
+          575
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.1) with clear separation from second candidate (44.9)."
+      },
+      "SOFTWARES": {
+        "raw_examples": [
+          "SOFTWARES"
+        ],
+        "professor_ids": [
+          575
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.1) with clear separation from second candidate (44.9)."
       }
     }
   },
@@ -17509,9 +18061,10 @@
           486,
           506,
           501,
-          514
+          514,
+          497
         ],
-        "count": 89,
+        "count": 90,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -17539,12 +18092,13 @@
           486,
           506,
           501,
-          514
+          514,
+          497
         ],
-        "count": 161,
-        "last_method": "contextual_deterministic",
+        "count": 162,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MA, course taught by professors with MA context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "MATE DISCRETA": {
         "raw_examples": [
@@ -17766,12 +18320,14 @@
     "variations": {
       "INTRO A ADMI": {
         "raw_examples": [
-          "Intro a Admi"
+          "Intro a Admi",
+          "Intro a admi"
         ],
         "professor_ids": [
-          23
+          23,
+          44
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -17784,7 +18340,7 @@
           23,
           9
         ],
-        "count": 5,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -17796,12 +18352,13 @@
         "professor_ids": [
           23,
           10,
-          9
+          9,
+          44
         ],
-        "count": 11,
+        "count": 22,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (96.5) with clear separation from second candidate (58.0)."
       },
       "ADMINISTRACION": {
         "raw_examples": [
@@ -17811,12 +18368,13 @@
         "professor_ids": [
           23,
           10,
-          9
+          9,
+          44
         ],
-        "count": 13,
+        "count": 26,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (96.5) with clear separation from second candidate (58.0)."
       },
       "EMPRESAS": {
         "raw_examples": [
@@ -17824,21 +18382,47 @@
         ],
         "professor_ids": [
           10,
-          9
+          9,
+          44
         ],
-        "count": 6,
+        "count": 16,
         "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Very high fuzzy match (96.5) with clear separation from second candidate (58.0)."
       },
       "INTRO": {
         "raw_examples": [
           "Intro"
         ],
         "professor_ids": [
-          9
+          9,
+          44
+        ],
+        "count": 3,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+      },
+      "INTRODUCCION A ADMINISTRACION DE EMPRESAS": {
+        "raw_examples": [
+          "Introducci\u00f3n a Administraci\u00f3n de Empresas"
+        ],
+        "professor_ids": [
+          44
         ],
         "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (96.5) with clear separation from second candidate (58.0)."
+      },
+      "INTRO A ADMIN": {
+        "raw_examples": [
+          "Intro a admin"
+        ],
+        "professor_ids": [
+          10
+        ],
+        "count": 1,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 127.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -17957,12 +18541,13 @@
           212,
           199,
           221,
-          779
+          779,
+          207
         ],
-        "count": 10,
+        "count": 14,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 118.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, has active offerings."
+        "last_reason": "Contextual score 122.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA": {
         "raw_examples": [
@@ -17972,12 +18557,13 @@
           212,
           199,
           221,
-          779
+          779,
+          207
         ],
-        "count": 18,
+        "count": 26,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 118.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, has active offerings."
+        "last_reason": "Contextual score 122.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "FISICA 4": {
         "raw_examples": [
@@ -17986,12 +18572,13 @@
         ],
         "professor_ids": [
           199,
-          779
+          779,
+          207
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 134.3 vs 118.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, has active offerings."
+        "last_reason": "Contextual score 127.3 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 4, dominant prefix FI, course taught by professors with FI context, professor history."
       },
       "GENERAL": {
         "raw_examples": [
@@ -18000,9 +18587,10 @@
         "professor_ids": [
           199,
           221,
-          779
+          779,
+          207
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -18092,12 +18680,15 @@
           42,
           63,
           967,
-          490
+          490,
+          44,
+          47,
+          1022
         ],
-        "count": 11,
-        "last_method": "openrouter",
-        "last_confidence": "medium",
-        "last_reason": "Se interpreta como Metodolog\u00eda de la Investigaci\u00f3n; entre las opciones globales, AE3505 es la m\u00e1s plausible por afinidad con el prefijo AE y el historial del profesor, y requerir\u00e1 backfill de oferta."
+        "count": 30,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
       },
       "INVESTIGACION": {
         "raw_examples": [
@@ -18106,12 +18697,14 @@
         "professor_ids": [
           49,
           21,
-          47
+          47,
+          44,
+          1022
         ],
-        "count": 5,
-        "last_method": "contextual_deterministic",
+        "count": 20,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "METADOLOGIAS DE LA INVESTIGACION": {
         "raw_examples": [
@@ -18139,12 +18732,15 @@
       },
       "METODOLOGIA DE INVESTIGACION": {
         "raw_examples": [
-          "Metodolog\u00eda de investigaci\u00f3n"
+          "Metodolog\u00eda de investigaci\u00f3n",
+          "Metodolog\u00eda de Investigaci\u00f3n"
         ],
         "professor_ids": [
-          21
+          21,
+          47,
+          1022
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -18156,7 +18752,7 @@
         "professor_ids": [
           47
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -18168,7 +18764,7 @@
         "professor_ids": [
           47
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -18196,6 +18792,30 @@
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Very high fuzzy match (96.8) with clear separation from second candidate (50.7)."
+      },
+      "METODOLOGIA DE LA INVETIGACION": {
+        "raw_examples": [
+          "Metodologia de la Invetigacion"
+        ],
+        "professor_ids": [
+          1022
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.4) with clear separation from second candidate (52.2)."
+      },
+      "INVETIGACION": {
+        "raw_examples": [
+          "INVETIGACION"
+        ],
+        "professor_ids": [
+          1022
+        ],
+        "count": 1,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.4) with clear separation from second candidate (52.2)."
       }
     }
   },
@@ -18389,7 +19009,8 @@
           "Superior (Virtual)",
           "Superior virtual",
           "Superior Virtual",
-          "Superior Verano"
+          "Superior Verano",
+          "superior"
         ],
         "professor_ids": [
           36,
@@ -18407,10 +19028,10 @@
           496,
           520
         ],
-        "count": 94,
-        "last_method": "deterministic",
+        "count": 98,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, learned professor variation, dominant prefix MA, course taught by professors with MA context, professor history."
       },
       "CALCULOS SUPERIOR": {
         "raw_examples": [
@@ -18470,15 +19091,17 @@
       "FISICA LLL": {
         "raw_examples": [
           "Fisica lll",
-          "F\u00edsica lll"
+          "F\u00edsica lll",
+          "Fisica lll (virtual)"
         ],
         "professor_ids": [
           217,
           807,
           211,
-          216
+          216,
+          207
         ],
-        "count": 5,
+        "count": 8,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 118.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI."
@@ -18494,6 +19117,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 108.0 vs 89.6: class tokens mention course, strong partial name match, class name is a course-name prefix."
+      },
+      "FISICA GENERAL LLL": {
+        "raw_examples": [
+          "Fisica General lll"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 118.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix FI."
       }
     }
   },
@@ -19085,7 +19720,7 @@
           296,
           17
         ],
-        "count": 65,
+        "count": 68,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -19101,7 +19736,7 @@
           296,
           17
         ],
-        "count": 65,
+        "count": 68,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -19215,12 +19850,13 @@
         ],
         "professor_ids": [
           228,
-          242
+          242,
+          232
         ],
-        "count": 42,
+        "count": 50,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 142.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, learned professor variation, dominant prefix MI, course taught by professors with MI context, professor history."
+        "last_reason": "Contextual score 132.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
       },
       "MANUFACTURA": {
         "raw_examples": [
@@ -19228,22 +19864,27 @@
         ],
         "professor_ids": [
           228,
-          242
+          242,
+          232
         ],
-        "count": 39,
+        "count": 47,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 142.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, learned professor variation, dominant prefix MI, course taught by professors with MI context, professor history."
+        "last_reason": "Contextual score 132.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
       },
       "PROCESOS DE MANUFACTURA SOLDADURA": {
         "raw_examples": [
           "Procesos de Manufactura. Soldadura",
-          "Procesos de Manufactura (Soldadura)"
+          "Procesos de Manufactura (Soldadura)",
+          "Procesos de manufactura (soldadura)",
+          "Procesos de manufactura (Soldadura)",
+          "Procesos de Manufactura (soldadura)"
         ],
         "professor_ids": [
-          228
+          228,
+          232
         ],
-        "count": 2,
+        "count": 7,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 132.0 vs 0.0: class tokens mention course, strong partial name match, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
@@ -19813,25 +20454,27 @@
           446,
           452
         ],
-        "count": 10,
+        "count": 12,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 129.0 vs 84.2: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
       },
       "PROBA 1": {
         "raw_examples": [
-          "Proba 1"
+          "Proba 1",
+          "proba 1 verano"
         ],
         "professor_ids": [
           435,
           433,
           436,
-          446
+          446,
+          447
         ],
-        "count": 16,
+        "count": 18,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 129.0 vs 80.9: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
+        "last_reason": "Contextual score 129.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 1, dominant prefix PI, course taught by professors with PI context, professor history."
       },
       "PROBABILIDAD I": {
         "raw_examples": [
@@ -19957,7 +20600,7 @@
           438,
           435
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 131.0 vs 117.9: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -20215,9 +20858,10 @@
         "professor_ids": [
           436,
           433,
-          446
+          446,
+          435
         ],
-        "count": 21,
+        "count": 22,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -20229,9 +20873,10 @@
         "professor_ids": [
           436,
           433,
-          446
+          446,
+          435
         ],
-        "count": 19,
+        "count": 20,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -21313,7 +21958,7 @@
         "professor_ids": [
           427
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 136.3 vs 83.5: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -21325,7 +21970,7 @@
         "professor_ids": [
           427
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 136.3 vs 83.5: class tokens mention course, strong partial name match, all class tokens are explained by course name, matching level 2, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -21344,12 +21989,14 @@
       },
       "PROBA II": {
         "raw_examples": [
-          "Proba II"
+          "Proba II",
+          "Proba II (Verano)"
         ],
         "professor_ids": [
-          446
+          446,
+          447
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 128.0 vs 125.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix PI, course taught by professors with PI context, professor history."
@@ -21964,7 +22611,7 @@
           664,
           576
         ],
-        "count": 58,
+        "count": 76,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -21977,7 +22624,7 @@
           664,
           576
         ],
-        "count": 58,
+        "count": 76,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -22308,7 +22955,7 @@
         "professor_ids": [
           664
         ],
-        "count": 12,
+        "count": 14,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 118.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix TI, course taught by professors with TI context, professor history."
@@ -23800,7 +24447,7 @@
         "professor_ids": [
           10
         ],
-        "count": 8,
+        "count": 12,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 147.0 vs 128.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, learned professor variation, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -23812,7 +24459,7 @@
         "professor_ids": [
           10
         ],
-        "count": 4,
+        "count": 6,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 137.0 vs 128.0: exact normalized name, equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -25039,9 +25686,10 @@
         ],
         "professor_ids": [
           153,
-          1067
+          1067,
+          1135
         ],
-        "count": 2,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 135.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
@@ -25052,12 +25700,13 @@
         ],
         "professor_ids": [
           153,
-          1067
+          1067,
+          1135
         ],
-        "count": 3,
-        "last_method": "deterministic",
+        "count": 4,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 135.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
       },
       "EDUCATIVA": {
         "raw_examples": [
@@ -25065,12 +25714,25 @@
         ],
         "professor_ids": [
           153,
-          1067
+          1067,
+          1135
         ],
-        "count": 3,
-        "last_method": "deterministic",
+        "count": 5,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 135.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix CI, course taught by professors with CI context, professor history."
+      },
+      "COMU EDUCATIVA L": {
+        "raw_examples": [
+          "Comu educativa l"
+        ],
+        "professor_ids": [
+          1135
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 145.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix CI, course taught by professors with CI context, professor history."
       }
     }
   },
@@ -25088,7 +25750,7 @@
         "professor_ids": [
           159
         ],
-        "count": 3,
+        "count": 4,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 3, dominant prefix CI, course taught by professors with CI context, professor history."
@@ -25102,10 +25764,10 @@
           158,
           164
         ],
-        "count": 10,
+        "count": 11,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 161.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, candidate preserves class-name modifier, matching level 3, dominant prefix CI, course taught by professors with CI context, professor history."
+        "last_reason": "Contextual score 149.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 3, dominant prefix CI, course taught by professors with CI context, professor history."
       },
       "INGLES 3 PARA ADMI": {
         "raw_examples": [
@@ -25193,9 +25855,10 @@
           "INGLES"
         ],
         "professor_ids": [
-          158
+          158,
+          159
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -25327,9 +25990,10 @@
         ],
         "professor_ids": [
           177,
-          175
+          175,
+          176
         ],
-        "count": 3,
+        "count": 19,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -25373,7 +26037,7 @@
           173,
           174
         ],
-        "count": 63,
+        "count": 79,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -25397,10 +26061,10 @@
           174,
           178
         ],
-        "count": 26,
-        "last_method": "openrouter",
+        "count": 28,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Coincide con APRECIACI\u00d3N DE CINE; 'dine' parece error tipogr\u00e1fico por 'cine'."
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (37.8)."
       },
       "APRECIACION": {
         "raw_examples": [
@@ -25412,10 +26076,10 @@
           178,
           1161
         ],
-        "count": 71,
-        "last_method": "contextual_deterministic",
+        "count": 75,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 136.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix SE, course taught by professors with SE context, professor history."
+        "last_reason": "Very high fuzzy match (97.4) with clear separation from second candidate (37.8)."
       },
       "A CINE": {
         "raw_examples": [
@@ -26166,12 +26830,13 @@
           42,
           48,
           45,
-          751
+          751,
+          599
         ],
-        "count": 18,
-        "last_method": "deterministic",
+        "count": 20,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 156.0 vs 144.3: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE/LA context, has active offerings."
       },
       "COSTOS I": {
         "raw_examples": [
@@ -26198,6 +26863,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 139.0 vs 126.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+      },
+      "CONTABILIDAD DE COSTOS L": {
+        "raw_examples": [
+          "Contabilidad de Costos l"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 156.0 vs 144.3: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 1, dominant prefix AE, course taught by professors with AE/LA context, has active offerings."
       }
     }
   },
@@ -26306,9 +26983,10 @@
           970,
           34,
           42,
-          46
+          46,
+          40
         ],
-        "count": 6,
+        "count": 8,
         "last_method": "deterministic",
         "last_confidence": "high",
         "last_reason": "Exact normalized course name match."
@@ -26324,12 +27002,13 @@
           42,
           46,
           967,
-          45
+          45,
+          40
         ],
-        "count": 10,
-        "last_method": "contextual_deterministic",
+        "count": 12,
+        "last_method": "deterministic",
         "last_confidence": "high",
-        "last_reason": "Contextual score 139.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix AE, course taught by professors with AE context, professor history."
+        "last_reason": "Exact normalized course name match."
       },
       "MATEMATICAS FINANCIERAS": {
         "raw_examples": [
@@ -26397,7 +27076,7 @@
           47,
           41
         ],
-        "count": 7,
+        "count": 9,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -26410,9 +27089,10 @@
           66,
           71,
           41,
-          42
+          42,
+          47
         ],
-        "count": 9,
+        "count": 12,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -26425,9 +27105,10 @@
         "professor_ids": [
           71,
           41,
-          42
+          42,
+          40
         ],
-        "count": 4,
+        "count": 5,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 149.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -26716,12 +27397,14 @@
       },
       "GTH II": {
         "raw_examples": [
-          "GTH II"
+          "GTH II",
+          "Gth II"
         ],
         "professor_ids": [
-          60
+          60,
+          9
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 128.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix AE, course taught by professors with AE context, professor history."
@@ -27656,12 +28339,13 @@
         "professor_ids": [
           219,
           417,
-          452
+          452,
+          207
         ],
-        "count": 17,
-        "last_method": "deterministic",
+        "count": 20,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 128.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with FI context, professor history."
       },
       "INGENIERIA": {
         "raw_examples": [
@@ -27670,12 +28354,13 @@
         "professor_ids": [
           219,
           417,
-          452
+          452,
+          207
         ],
-        "count": 19,
-        "last_method": "deterministic",
+        "count": 22,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 128.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with FI context, professor history."
       },
       "FISICA": {
         "raw_examples": [
@@ -27684,12 +28369,13 @@
         "professor_ids": [
           219,
           417,
-          452
+          452,
+          207
         ],
-        "count": 19,
-        "last_method": "deterministic",
+        "count": 22,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 128.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with FI context, professor history."
       },
       "INTRO A INGENIERIA FISICA": {
         "raw_examples": [
@@ -27715,6 +28401,18 @@
         "last_method": "openrouter_family",
         "last_confidence": "high",
         "last_reason": "El nombre de la clase y la familia coinciden exactamente con \u00abIntroducci\u00f3n a la Ingenier\u00eda F\u00edsica\u00bb (IF1101), por lo que es un match sem\u00e1ntico m\u00e1s preciso que el curso gen\u00e9rico de introducci\u00f3n a la ingenier\u00eda."
+      },
+      "INTRODUCCION A INGENIERIA FISICA": {
+        "raw_examples": [
+          "Introducci\u00f3n a Ingenier\u00eda F\u00edsica"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 128.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, course taught by professors with FI context, professor history."
       }
     }
   },
@@ -27997,10 +28695,10 @@
           246,
           257
         ],
-        "count": 10,
-        "last_method": "deterministic",
+        "count": 12,
+        "last_method": "contextual_deterministic",
         "last_confidence": "high",
-        "last_reason": "Exact normalized course name match."
+        "last_reason": "Contextual score 132.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MI, course taught by professors with MI context, professor history."
       },
       "MODELOS CUANTITATIVOS": {
         "raw_examples": [
@@ -28767,7 +29465,7 @@
         "professor_ids": [
           419
         ],
-        "count": 1,
+        "count": 2,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix EL, course taught by professors with EL context, professor history."
@@ -28779,7 +29477,7 @@
         "professor_ids": [
           419
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix EL, course taught by professors with EL context, professor history."
@@ -28791,10 +29489,22 @@
         "professor_ids": [
           419
         ],
-        "count": 1,
+        "count": 3,
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix EL, course taught by professors with EL context, professor history."
+      },
+      "COMPUTACION HETEROGENEA": {
+        "raw_examples": [
+          "Computaci\u00f3n Heterog\u00e9nea"
+        ],
+        "professor_ids": [
+          419
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 122.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, dominant prefix EL, course taught by professors with EL context, professor history."
       }
     }
   },
@@ -34347,6 +35057,18 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 136.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix PI, course taught by professors with PI context, professor history."
+      },
+      "METRO": {
+        "raw_examples": [
+          "Metro"
+        ],
+        "professor_ids": [
+          447
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 124.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix PI, course taught by professors with PI context, professor history."
       }
     }
   },
@@ -36632,6 +37354,648 @@
         "last_method": "contextual_deterministic",
         "last_confidence": "high",
         "last_reason": "Contextual score 131.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix IB, course taught by professors with IB context, professor history."
+      }
+    }
+  },
+  "3419": {
+    "course_id": 3419,
+    "course_code": "BL1201",
+    "course_name": "METODOLOG\u00cdAS DE INVESTIGACI\u00d3N",
+    "variations": {
+      "METODOLOGIA DE INVESTIGACION": {
+        "raw_examples": [
+          "Metodolog\u00eda de investigaci\u00f3n",
+          "Metodolog\u00eda de Investigaci\u00f3n"
+        ],
+        "professor_ids": [
+          47,
+          1022
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.2) with clear separation from second candidate (94.9)."
+      },
+      "METODOLOGIA": {
+        "raw_examples": [
+          "METODOLOGIA"
+        ],
+        "professor_ids": [
+          47,
+          1022
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.2) with clear separation from second candidate (94.9)."
+      },
+      "INVESTIGACION": {
+        "raw_examples": [
+          "INVESTIGACION"
+        ],
+        "professor_ids": [
+          47,
+          1022
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (98.2) with clear separation from second candidate (94.9)."
+      }
+    }
+  },
+  "4144": {
+    "course_id": 4144,
+    "course_code": "IF4801",
+    "course_name": "MEC\u00c1NICA CU\u00c1NTICA PARA INGENIER\u00cdA",
+    "variations": {
+      "MECANICA": {
+        "raw_examples": [
+          "MECANICA"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "CUANTICA": {
+        "raw_examples": [
+          "CUANTICA"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "INGENIERIA": {
+        "raw_examples": [
+          "INGENIERIA"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "1848": {
+    "course_id": 1848,
+    "course_code": "ID1104",
+    "course_name": "AN\u00c1LISIS DE PRODUCTO II",
+    "variations": {
+      "ANALISIS": {
+        "raw_examples": [
+          "ANALISIS"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 7,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 126.0 vs 103.4: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+      },
+      "PRODUCTO": {
+        "raw_examples": [
+          "PRODUCTO"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 6,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "ANALISIS II": {
+        "raw_examples": [
+          "An\u00e1lisis II"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 126.0 vs 103.4: class tokens mention course, all class tokens are explained by course name, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+      }
+    }
+  },
+  "1860": {
+    "course_id": 1860,
+    "course_code": "ID2108",
+    "course_name": "DISE\u00d1O II",
+    "variations": {
+      "DISENO": {
+        "raw_examples": [
+          "DISENO"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 8,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 140.0 vs 86.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+      },
+      "DISENO 2": {
+        "raw_examples": [
+          "Dise\u00f1o 2"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 140.0 vs 86.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, matching level 2, dominant prefix ID, course taught by professors with ID context, professor history."
+      }
+    }
+  },
+  "1870": {
+    "course_id": 1870,
+    "course_code": "DI3208",
+    "course_name": "DISE\u00d1O 2",
+    "variations": {
+      "DISENO": {
+        "raw_examples": [
+          "DISENO"
+        ],
+        "professor_ids": [
+          613
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "1850": {
+    "course_id": 1850,
+    "course_code": "ID1119",
+    "course_name": "PRINCIPIOS DEL DISE\u00d1O",
+    "variations": {
+      "PRINCIPIOS": {
+        "raw_examples": [
+          "PRINCIPIOS"
+        ],
+        "professor_ids": [
+          614
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "DISENO": {
+        "raw_examples": [
+          "DISENO"
+        ],
+        "professor_ids": [
+          614
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "1880": {
+    "course_id": 1880,
+    "course_code": "ID3205",
+    "course_name": "CULTURA MATERIAL",
+    "variations": {
+      "CULTURA": {
+        "raw_examples": [
+          "CULTURA"
+        ],
+        "professor_ids": [
+          614
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "MATERIAL": {
+        "raw_examples": [
+          "MATERIAL"
+        ],
+        "professor_ids": [
+          614
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "1847": {
+    "course_id": 1847,
+    "course_code": "ID1205",
+    "course_name": "TALLER DE DIBUJO",
+    "variations": {
+      "DIBUJO": {
+        "raw_examples": [
+          "DIBUJO"
+        ],
+        "professor_ids": [
+          614
+        ],
+        "count": 14,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "2532": {
+    "course_id": 2532,
+    "course_code": "TI3501",
+    "course_name": "FUNDAMENTOS DE SISTEMAS OPERATIVOS",
+    "variations": {
+      "FUNDAMENTOS": {
+        "raw_examples": [
+          "FUNDAMENTOS"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "SISTEMAS": {
+        "raw_examples": [
+          "SISTEMAS"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "OPERATIVOS": {
+        "raw_examples": [
+          "OPERATIVOS"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "2541": {
+    "course_id": 2541,
+    "course_code": "TI3604",
+    "course_name": "FUNDAMENTOS DE REDES",
+    "variations": {
+      "FUNDAMENTOS": {
+        "raw_examples": [
+          "FUNDAMENTOS"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 4,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "REDES": {
+        "raw_examples": [
+          "Redes"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 110.0 vs 0.0: class tokens mention course, all class tokens are explained by course name, dominant prefix TI, course taught by professors with TI context, professor history."
+      },
+      "FUNDAMENTO REDES": {
+        "raw_examples": [
+          "Fundamento redes"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix TI, course taught by professors with TI context, professor history."
+      },
+      "FUNDAMENTO": {
+        "raw_examples": [
+          "FUNDAMENTO"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 130.0 vs 0.0: equivalent course tokens, class tokens mention course, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix TI, course taught by professors with TI context, professor history."
+      }
+    }
+  },
+  "2548": {
+    "course_id": 2548,
+    "course_code": "TI4701",
+    "course_name": "SEGURIDAD EN SISTEMAS DE INFORMACI\u00d3N",
+    "variations": {
+      "SEGURIDAD": {
+        "raw_examples": [
+          "SEGURIDAD"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "SISTEMAS": {
+        "raw_examples": [
+          "SISTEMAS"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "INFORMACION": {
+        "raw_examples": [
+          "INFORMACION"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "894": {
+    "course_id": 894,
+    "course_code": "FH0246",
+    "course_name": "LA M\u00daSICA NOS DEFINE: VISI\u00d3N DESDE LA ETNOMUSICOLOG\u00cdA",
+    "variations": {
+      "LA MUSICA NOS DEFINE": {
+        "raw_examples": [
+          "la musica nos define"
+        ],
+        "professor_ids": [
+          176
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix FH, course taught by professors with FH context, professor history."
+      },
+      "MUSICA": {
+        "raw_examples": [
+          "MUSICA"
+        ],
+        "professor_ids": [
+          176
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix FH, course taught by professors with FH context, professor history."
+      },
+      "DEFINE": {
+        "raw_examples": [
+          "DEFINE"
+        ],
+        "professor_ids": [
+          176
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 130.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix FH, course taught by professors with FH context, professor history."
+      }
+    }
+  },
+  "901": {
+    "course_id": 901,
+    "course_code": "FH0253",
+    "course_name": "CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA",
+    "variations": {
+      "CFH ASTRONOMIA MODERNA": {
+        "raw_examples": [
+          "CFH Astronom\u00eda moderna",
+          "CFH",
+          "ASTRONOMIA",
+          "MODERNA"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 4,
+        "last_method": "openrouter",
+        "last_confidence": "high",
+        "last_reason": "El nombre de la clase 'CFH Astronom\u00eda moderna' corresponde al curso 'CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA' (FH0253) del historial del profesor, que es un curso de formaci\u00f3n human\u00edstica (CFH) sobre astronom\u00eda moderna."
+      },
+      "CFH COMO VARIACION DEL PREFIJO FH": {
+        "raw_examples": [
+          "CFH Construcci\u00f3n de la astronom\u00eda moderna",
+          "CFH como variaci\u00f3n del prefijo FH",
+          "CFH",
+          "CONSTRUCCION",
+          "ASTRONOMIA",
+          "MODERNA"
+        ],
+        "professor_ids": [
+          207
+        ],
+        "count": 5,
+        "last_method": "openrouter",
+        "last_confidence": "high",
+        "last_reason": "El nombre coincide exactamente con el curso FH0253 'CONSTRUCCI\u00d3N DE LA ASTRONOM\u00cdA MODERNA' en el historial del profesor; 'CFH' es una variaci\u00f3n del prefijo FH."
+      }
+    }
+  },
+  "21": {
+    "course_id": 21,
+    "course_code": "MC2301",
+    "course_name": "PLANIFICACI\u00d3N ESTRAT\u00c9GICA DE TECNOLOG\u00cdAS DE INFORMACI\u00d3N",
+    "variations": {
+      "PETI": {
+        "raw_examples": [
+          "PETI"
+        ],
+        "professor_ids": [
+          575
+        ],
+        "count": 2,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 117.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix MC, course taught by professors with MC context, professor history."
+      }
+    }
+  },
+  "3429": {
+    "course_id": 3429,
+    "course_code": "LA8008",
+    "course_name": "GESTI\u00d3N DEL RIESGO",
+    "variations": {
+      "GESTION DE RIESGO": {
+        "raw_examples": [
+          "Gesti\u00f3n de Riesgo"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.1) with clear separation from second candidate (40.8)."
+      },
+      "GESTION": {
+        "raw_examples": [
+          "GESTION"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.1) with clear separation from second candidate (40.8)."
+      },
+      "RIESGO": {
+        "raw_examples": [
+          "RIESGO"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 2,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Very high fuzzy match (97.1) with clear separation from second candidate (40.8)."
+      }
+    }
+  },
+  "212": {
+    "course_id": 212,
+    "course_code": "AM1102",
+    "course_name": "GERENCIA FINANCIERA",
+    "variations": {
+      "GERENCIA": {
+        "raw_examples": [
+          "GERENCIA"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 3,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      },
+      "FINANCIERA": {
+        "raw_examples": [
+          "FINANCIERA"
+        ],
+        "professor_ids": [
+          599
+        ],
+        "count": 3,
+        "last_method": "deterministic",
+        "last_confidence": "high",
+        "last_reason": "Exact normalized course name match."
+      }
+    }
+  },
+  "2518": {
+    "course_id": 2518,
+    "course_code": "TI2404",
+    "course_name": "ORGANIZACI\u00d3N Y ARQUITECTURA DE COMPUTADORAS",
+    "variations": {
+      "OAC": {
+        "raw_examples": [
+          "OAC"
+        ],
+        "professor_ids": [
+          671
+        ],
+        "count": 4,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 117.0 vs 0.0: class tokens mention course, class token matches course acronym, all class tokens are explained by course name, dominant prefix TI, course taught by professors with TI context, professor history."
+      }
+    }
+  },
+  "3069": {
+    "course_id": 3069,
+    "course_code": "MT8001",
+    "course_name": "TEOR\u00cdA DE COMUNICACI\u00d3N Y PROCESAMIENTO DE SE\u00d1ALES",
+    "variations": {
+      "TEORIA DE COMUNICACION": {
+        "raw_examples": [
+          "Teor\u00eda de comunicaci\u00f3n"
+        ],
+        "professor_ids": [
+          705
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MT, course taught by professors with MT context, professor history."
+      },
+      "TEORIA": {
+        "raw_examples": [
+          "TEORIA"
+        ],
+        "professor_ids": [
+          705
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MT, course taught by professors with MT context, professor history."
+      },
+      "COMUNICACION": {
+        "raw_examples": [
+          "COMUNICACION"
+        ],
+        "professor_ids": [
+          705
+        ],
+        "count": 1,
+        "last_method": "contextual_deterministic",
+        "last_confidence": "high",
+        "last_reason": "Contextual score 131.0 vs 0.0: class tokens mention course, strong partial name match, all class tokens are explained by course name, class name is a course-name prefix, dominant prefix MT, course taught by professors with MT context, professor history."
       }
     }
   }

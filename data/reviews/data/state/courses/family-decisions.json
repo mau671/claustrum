@@ -1458,5 +1458,93 @@
     "prompt_version": 3,
     "recognized_variation": "ADMINISTRACI\u00d3N FINANCIERA",
     "reason": "El profesor ha impartido Administraci\u00f3n Financiera I (AE3127) y II (AE3128); la rese\u00f1a no especifica nivel, por lo que se incluyen ambos cursos nivelados del historial del profesor."
+  },
+  "145:COMUNICACION TECNICA:generic:COMUNICACION TECNICA": {
+    "family": "COMUNICACION TECNICA",
+    "preferred_course_ids": [
+      556
+    ],
+    "confidence": "high",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACION TECNICA",
+    "reason": "El nombre de la clase coincide exactamente con el curso CI1403 'COMUNICACI\u00d3N T\u00c9CNICA' del cat\u00e1logo global, mientras que la otra opci\u00f3n no corresponde a la familia indicada."
+  },
+  "145:COMU TECNICA:generic:COMU TECNICA": {
+    "family": "COMU TECNICA",
+    "preferred_course_ids": [
+      556
+    ],
+    "confidence": "high",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "reason": "El nombre abreviado 'Comu Tecnica' coincide exactamente con el curso 'COMUNICACI\u00d3N T\u00c9CNICA' (CI1403) del cat\u00e1logo global, mientras que la otra opci\u00f3n trata sobre teor\u00eda de medios de comunicaci\u00f3n masiva, sin relaci\u00f3n directa."
+  },
+  "145:COMUNICAION TECNICA:generic:COMUNICAION TECNICA": {
+    "family": "COMUNICAION TECNICA",
+    "preferred_course_ids": [
+      556
+    ],
+    "confidence": "high",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "COMUNICACI\u00d3N T\u00c9CNICA",
+    "reason": "El nombre de la clase coincide exactamente con el curso CI1403 'COMUNICACI\u00d3N T\u00c9CNICA' del cat\u00e1logo global, mientras que la otra opci\u00f3n trata sobre teor\u00eda de medios de comunicaci\u00f3n masiva."
+  },
+  "232:DIBUJO INDUSTRIAL:generic:DIBUJO INDUSTRIAL": {
+    "family": "DIBUJO INDUSTRIAL",
+    "preferred_course_ids": [
+      934,
+      933
+    ],
+    "confidence": "low",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "DIBUJO INDUSTRIAL",
+    "reason": "La rese\u00f1a no especifica el c\u00f3digo de la materia y existen dos cursos con el mismo nombre en el cat\u00e1logo global (MI3114 y MI3124), por lo que no es posible determinar cu\u00e1l corresponde al profesor."
+  },
+  "304:ANALISIS ALGORITMOS:generic:ANALISIS ALGORITMOS": {
+    "family": "ANALISIS ALGORITMOS",
+    "preferred_course_ids": [
+      1035
+    ],
+    "confidence": "high",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "ANALISIS ALGORITMOS",
+    "reason": "El nombre de la clase coincide exactamente con 'AN\u00c1LISIS DE ALGORITMOS' y el curso IC3002 tiene mayor afinidad de prefijo IC y dominant_prefix_match, siendo el curso principal de la familia."
+  },
+  "304:DISENO SOFTWARE:generic:DISENO SOFTWARE": {
+    "family": "DISENO SOFTWARE",
+    "preferred_course_ids": [
+      1047
+    ],
+    "confidence": "high",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "DISENO SOFTWARE",
+    "reason": "El nombre de la clase coincide exactamente con el curso IC6821, que tiene dominant_prefix_match y alta afinidad por el prefijo IC en el cat\u00e1logo global, siendo la opci\u00f3n principal para esta familia."
+  },
+  "522:MA1103:acronym:MA1103": {
+    "family": "MA1103",
+    "preferred_course_ids": [],
+    "confidence": "none",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "MA1103",
+    "reason": "No se encuentra el curso MA1103 en las opciones; no hay coincidencia exacta ni variante clara."
+  },
+  "599:CONTABILIDAD COSTOS:generic:CONTABILIDAD COSTOS": {
+    "family": "CONTABILIDAD COSTOS",
+    "preferred_course_ids": [
+      2394,
+      2429
+    ],
+    "confidence": "medium",
+    "method": "openrouter_family",
+    "prompt_version": 3,
+    "recognized_variation": "CONTABILIDAD COSTOS",
+    "reason": "El nombre de la clase es gen\u00e9rico sin nivel; existen variantes niveladas I y II bajo el prefijo AE (dominante en contabilidad). Se seleccionan los cursos nivelados con mayor afinidad de prefijo (AE2126 nivel 1 y AE5110 nivel 2) para cubrir ambos posibles niveles."
   }
 }

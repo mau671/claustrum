@@ -13242,5 +13242,93 @@
     "name_score": 100.0,
     "course_match_ratio": 0,
     "matched_review_count": 0
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Benavides-Carlos_13333",
+    "professor_id": 310,
+    "site_name": "Benavides Carlos",
+    "db_full_name": "BENAVIDES CESPEDES CARLOS",
+    "match_reason": "strong_course_evidence",
+    "match_score": 94,
+    "name_score": 78.0,
+    "course_match_ratio": 0.9,
+    "matched_review_count": 9
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Brenes-Ronald_35249",
+    "professor_id": 44,
+    "site_name": "Brenes Ronald",
+    "db_full_name": "BRENES SANCHEZ RONALD",
+    "match_reason": "strong_course_evidence",
+    "match_score": 90,
+    "name_score": 76.5,
+    "course_match_ratio": 0.4,
+    "matched_review_count": 4
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Fallas-Fabrizio_35583",
+    "professor_id": 125,
+    "site_name": "Fallas Fabrizio",
+    "db_full_name": "FALLAS VARGAS FABRICIO",
+    "match_reason": "strong_course_evidence",
+    "match_score": 94,
+    "name_score": 75.7,
+    "course_match_ratio": 0.7,
+    "matched_review_count": 7
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Gomez-Carlos_52549",
+    "professor_id": 160,
+    "site_name": "G\u00f3mez Carlos",
+    "db_full_name": "GOMEZ MONTOYA CARLOS ANDRES",
+    "match_reason": "strong_course_evidence",
+    "match_score": 90,
+    "name_score": 61.5,
+    "course_match_ratio": 1.0,
+    "matched_review_count": 4
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Gonzalez-Leon_36279",
+    "professor_id": 599,
+    "site_name": "Gonz\u00e1lez Le\u00f3n Jonnathan",
+    "db_full_name": "GONZALEZ LEON JONATHAN",
+    "match_reason": "strong_course_evidence",
+    "match_score": 92,
+    "name_score": 97.8,
+    "course_match_ratio": 0.556,
+    "matched_review_count": 5
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Petgrave-Lyanette_35845",
+    "professor_id": 108,
+    "site_name": "Petgrave Lyanette",
+    "db_full_name": "PETGRAVE BROWN LYANNETTE",
+    "match_reason": "strong_course_evidence",
+    "match_score": 94,
+    "name_score": 82.9,
+    "course_match_ratio": 1.0,
+    "matched_review_count": 10
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Pinnock-Chacon_55127",
+    "professor_id": 1335,
+    "site_name": "Pinnock Chac\u00f3n Mac",
+    "db_full_name": "PINNOCK CHACON MAC ALFRED",
+    "match_reason": "strong_course_evidence",
+    "match_score": 86,
+    "name_score": 83.7,
+    "course_match_ratio": 1.0,
+    "matched_review_count": 2
+  },
+  {
+    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Vega-Cristopher_35360",
+    "professor_id": 229,
+    "site_name": "Vega Cristopher",
+    "db_full_name": "VEGA SANCHEZ CHRISTOPHER",
+    "match_reason": "strong_course_evidence",
+    "match_score": 94,
+    "name_score": 76.9,
+    "course_match_ratio": 0.9,
+    "matched_review_count": 9
   }
 ]

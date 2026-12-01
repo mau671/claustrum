@@ -2604,52 +2604,6 @@
     ]
   },
   {
-    "site_name": "Benavides Carlos",
-    "normalized_site_name": "BENAVIDES CARLOS",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Carlos-Benavides_13333",
-    "department": "Ingenier\u00eda en Computaci\u00f3n",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 417,
-        "full_name": "MEZA BENAVIDES CARLOS",
-        "name_score": 92.0,
-        "needs_course_evidence": true,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 310,
-        "full_name": "BENAVIDES CESPEDES CARLOS",
-        "name_score": 92.0,
-        "needs_course_evidence": false,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 3,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
     "site_name": "Benito Came Elgorro",
     "normalized_site_name": "BENITO CAME ELGORRO",
     "misprofesores_url": "https://costarica.misprofesores.com/profesores/Came-Elgorro-Benito_36661",
@@ -3073,52 +3027,6 @@
         "high_match_review_count": 0,
         "course_match_ratio": 0,
         "available_course_count": 11,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
-    "site_name": "Brenes Ronald",
-    "normalized_site_name": "BRENES RONALD",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Ronald-Brenes_35249",
-    "department": "Administraci\u00f3n de Empresas",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 99,
-        "full_name": "BRENES BRENES RONALD",
-        "name_score": 92.0,
-        "needs_course_evidence": true,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 13,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 44,
-        "full_name": "BRENES SANCHEZ RONALD",
-        "name_score": 92.0,
-        "needs_course_evidence": false,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 7,
         "top_matches": [],
         "top_unmatched": [],
         "top_raw_classes": []
@@ -5862,34 +5770,6 @@
     ]
   },
   {
-    "site_name": "Fallas Fabrizio",
-    "normalized_site_name": "FALLAS FABRIZIO",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Fabrizio-Fallas_35583",
-    "department": "Ciencias Sociales",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 125,
-        "full_name": "FALLAS VARGAS FABRICIO",
-        "name_score": 75.7,
-        "needs_course_evidence": false,
-        "token_overlap": 1,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 41.64,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
     "site_name": "Fallas Arias Ana Isabel",
     "normalized_site_name": "FALLAS ARIAS ANA ISABEL",
     "misprofesores_url": "https://costarica.misprofesores.com/profesores/Ana-Isabel-Fallas-Arias_35971",
@@ -6812,52 +6692,6 @@
     "best_candidates": []
   },
   {
-    "site_name": "G\u00f3mez Carlos",
-    "normalized_site_name": "GOMEZ CARLOS",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Carlos-Gomez_52549",
-    "department": "Ciencias del lenguaje",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 160,
-        "full_name": "GOMEZ MONTOYA CARLOS ANDRES",
-        "name_score": 92.0,
-        "needs_course_evidence": true,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 7,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 682,
-        "full_name": "GOMEZ CORDOBA CARLOS EDUARDO",
-        "name_score": 92.0,
-        "needs_course_evidence": false,
-        "token_overlap": 2,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
     "site_name": "Gomez Gustavo",
     "normalized_site_name": "GOMEZ GUSTAVO",
     "misprofesores_url": "https://costarica.misprofesores.com/profesores/Gustavo-Gomez_35428",
@@ -7163,52 +6997,6 @@
         "high_match_review_count": 0,
         "course_match_ratio": 0,
         "available_course_count": 5,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
-    "site_name": "Gonz\u00e1lez Le\u00f3n Jonnathan",
-    "normalized_site_name": "GONZALEZ LEON JONNATHAN",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Jonnathan-Gonzalez-Leon_36279",
-    "department": "Escuela de Administraci\u00f3n de Empresas",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 599,
-        "full_name": "GONZALEZ LEON JONATHAN",
-        "name_score": 97.8,
-        "needs_course_evidence": true,
-        "token_overlap": 2,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 53.79,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 5,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 1122,
-        "full_name": "GONZALEZ LEON BERNAL",
-        "name_score": 60.5,
-        "needs_course_evidence": true,
-        "token_overlap": 2,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 33.28,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 3,
         "top_matches": [],
         "top_unmatched": [],
         "top_raw_classes": []
@@ -13454,34 +13242,6 @@
     "best_candidates": []
   },
   {
-    "site_name": "Petgrave Lyanette",
-    "normalized_site_name": "PETGRAVE LYANETTE",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Lyanette-Petgrave_35845",
-    "department": "Derecho Comercial",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 108,
-        "full_name": "PETGRAVE BROWN LYANNETTE",
-        "name_score": 82.9,
-        "needs_course_evidence": false,
-        "token_overlap": 1,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 45.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 4,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
     "site_name": "Picado Jose Juli\u00e1n",
     "normalized_site_name": "PICADO JOSE JULIAN",
     "misprofesores_url": "https://costarica.misprofesores.com/profesores/Jose-Julian-Picado_37115",
@@ -13641,52 +13401,6 @@
         "high_match_review_count": 0,
         "course_match_ratio": 0,
         "available_course_count": 1,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
-    "site_name": "Pinnock Chac\u00f3n Mac",
-    "normalized_site_name": "PINNOCK CHACON MAC",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Mac-Pinnock-Chacon_55127",
-    "department": "Ingenier\u00eda Electr\u00f3nica",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 1322,
-        "full_name": "PINNOCK CHACON MAC",
-        "name_score": 100.0,
-        "needs_course_evidence": true,
-        "token_overlap": 3,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 55.0,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 1335,
-        "full_name": "PINNOCK CHACON MAC ALFRED",
-        "name_score": 92.0,
-        "needs_course_evidence": false,
-        "token_overlap": 3,
-        "is_subset": true,
-        "course_score": 0.0,
-        "composite_score": 50.6,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
         "top_matches": [],
         "top_unmatched": [],
         "top_raw_classes": []
@@ -18792,52 +18506,6 @@
         "high_match_review_count": 0,
         "course_match_ratio": 0,
         "available_course_count": 3,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      }
-    ]
-  },
-  {
-    "site_name": "Vega Cristopher",
-    "normalized_site_name": "VEGA CRISTOPHER",
-    "misprofesores_url": "https://costarica.misprofesores.com/profesores/Cristopher-Vega_35360",
-    "department": "Escuela de Electromec\u00e1nica",
-    "reason": "unmatched",
-    "raw_review_count": 0,
-    "best_candidates": [
-      {
-        "professor_id": 229,
-        "full_name": "VEGA SANCHEZ CHRISTOPHER",
-        "name_score": 76.9,
-        "needs_course_evidence": false,
-        "token_overlap": 1,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 42.3,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 3,
-        "top_matches": [],
-        "top_unmatched": [],
-        "top_raw_classes": []
-      },
-      {
-        "professor_id": 1051,
-        "full_name": "CHANTO VARGAS CRISTOPHER",
-        "name_score": 71.8,
-        "needs_course_evidence": false,
-        "token_overlap": 1,
-        "is_subset": false,
-        "course_score": 0.0,
-        "composite_score": 39.49,
-        "valid_review_count": 0,
-        "matched_review_count": 0,
-        "high_match_review_count": 0,
-        "course_match_ratio": 0,
-        "available_course_count": 2,
         "top_matches": [],
         "top_unmatched": [],
         "top_raw_classes": []

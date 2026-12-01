@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "last_synced_at": "2026-11-23T02:27:31.681417+00:00",
+  "last_synced_at": "2026-12-01T14:44:26.981987+00:00",
   "school_url": "https://costarica.misprofesores.com/escuelas/ITCR-Instituto-Tecnologico-de-Costa-Rica_1135",
-  "total_professors": 1836,
-  "total_reviews": 41050,
+  "total_professors": 1838,
+  "total_reviews": 41138,
   "professors": {
     "53860": {
       "review_count": 0,
@@ -156,8 +156,8 @@
       "department": "Administración de Empresas"
     },
     "13248": {
-      "review_count": 276,
-      "score": "7.4529",
+      "review_count": 277,
+      "score": "7.4477",
       "display_name": "Acuña Luis",
       "department": "Matemáticas"
     },
@@ -288,8 +288,8 @@
       "department": "Ciencias del Lenguaje"
     },
     "50165": {
-      "review_count": 27,
-      "score": "8.7037",
+      "review_count": 28,
+      "score": "8.5714",
       "display_name": "Alegría Granados Melissa de los Ángeles",
       "department": "Probabilidad y estadística"
     },
@@ -605,17 +605,17 @@
       "display_name": "Araya Fabio",
       "department": "Química"
     },
-    "13379": {
-      "review_count": 46,
-      "score": "5.4783",
-      "display_name": "Araya Alonso",
-      "department": "Escuela de Fisica"
-    },
     "35242": {
       "review_count": 68,
       "score": "4.3088",
       "display_name": "Araya Ivan",
       "department": "Mantenimiento industrial"
+    },
+    "13379": {
+      "review_count": 46,
+      "score": "5.4783",
+      "display_name": "Araya Alonso",
+      "department": "Escuela de Fisica"
     },
     "36259": {
       "review_count": 19,
@@ -678,7 +678,7 @@
       "department": "Electromecánica"
     },
     "48779": {
-      "review_count": 2,
+      "review_count": 3,
       "score": "10.0000",
       "display_name": "Araya Obando José Andrés",
       "department": "Escuela de Construcción"
@@ -726,8 +726,8 @@
       "department": "Comunicación Escrita"
     },
     "51282": {
-      "review_count": 29,
-      "score": "9.4828",
+      "review_count": 31,
+      "score": "9.4516",
       "display_name": "Arce Rojas Heilen",
       "department": "Escuela de Química"
     },
@@ -828,8 +828,8 @@
       "department": "Escuela de Ingeniería Electrónica"
     },
     "13460": {
-      "review_count": 54,
-      "score": "8.9630",
+      "review_count": 55,
+      "score": "8.9455",
       "display_name": "Arroyo Herrera Mauricio",
       "department": "Escuela de Ingeniería en Computación"
     },
@@ -851,17 +851,17 @@
       "display_name": "Arroyo Jiménez Mario",
       "department": "Administración de Empresas"
     },
-    "35332": {
-      "review_count": 55,
-      "score": "8.5818",
-      "display_name": "Artavia María José",
-      "department": "ATI"
-    },
     "49153": {
       "review_count": 3,
       "score": "6.3333",
       "display_name": "Artavia Miguel",
       "department": "Escuela de Ingeniería en Construcción"
+    },
+    "35332": {
+      "review_count": 55,
+      "score": "8.5818",
+      "display_name": "Artavia María José",
+      "department": "ATI"
     },
     "54023": {
       "review_count": 2,
@@ -1049,6 +1049,12 @@
       "display_name": "Barquero Villalobos Shirley",
       "department": "Ciencias del lenguaje"
     },
+    "55594": {
+      "review_count": 0,
+      "score": "",
+      "display_name": "Barrantes Massiel",
+      "department": "Español gramática"
+    },
     "53143": {
       "review_count": 5,
       "score": "9.2000",
@@ -1098,8 +1104,8 @@
       "department": "Escuela de Administración de Empresas"
     },
     "13333": {
-      "review_count": 137,
-      "score": "4.5036",
+      "review_count": 138,
+      "score": "4.5435",
       "display_name": "Benavides Carlos",
       "department": "Ingeniería en Computación"
     },
@@ -1206,8 +1212,8 @@
       "department": "Elementos de computación"
     },
     "35863": {
-      "review_count": 106,
-      "score": "5.3868",
+      "review_count": 107,
+      "score": "5.3645",
       "display_name": "Bojorge Alexander",
       "department": "Ciencias Sociales"
     },
@@ -1272,8 +1278,8 @@
       "department": "Escuela de Matemática"
     },
     "35249": {
-      "review_count": 106,
-      "score": "7.3019",
+      "review_count": 109,
+      "score": "7.2844",
       "display_name": "Brenes Ronald",
       "department": "Administración de Empresas"
     },
@@ -1356,8 +1362,8 @@
       "department": "Escuela de Seguridad Laboral e Higiene Ambiental"
     },
     "35950": {
-      "review_count": 11,
-      "score": "7.4545",
+      "review_count": 12,
+      "score": "7.5833",
       "display_name": "Brenes Cervantes Ivannia",
       "department": "Escuela de Administración de Empresas"
     },
@@ -1368,8 +1374,8 @@
       "department": "Cálculo"
     },
     "35342": {
-      "review_count": 79,
-      "score": "9.4937",
+      "review_count": 80,
+      "score": "9.4500",
       "display_name": "Brenes Gomez Randall",
       "department": "Escuela de Matematica"
     },
@@ -1590,8 +1596,8 @@
       "department": "Escuela de Computación"
     },
     "13380": {
-      "review_count": 95,
-      "score": "4.0737",
+      "review_count": 96,
+      "score": "4.0938",
       "display_name": "Calderón Solano Manuel",
       "department": "Matematica"
     },
@@ -1619,17 +1625,17 @@
       "display_name": "Calleja Amador Carlos",
       "department": "Quimica"
     },
-    "35325": {
-      "review_count": 5,
-      "score": "8.6000",
-      "display_name": "Calvo Jorge",
-      "department": "Ambiental"
-    },
     "35281": {
       "review_count": 55,
       "score": "8.9636",
       "display_name": "Calvo Luis Alexander",
       "department": "Escuela de Computación"
+    },
+    "35325": {
+      "review_count": 5,
+      "score": "8.6000",
+      "display_name": "Calvo Jorge",
+      "department": "Ambiental"
     },
     "35417": {
       "review_count": 21,
@@ -1728,8 +1734,8 @@
       "department": "Electricidad"
     },
     "35297": {
-      "review_count": 84,
-      "score": "7.8929",
+      "review_count": 85,
+      "score": "7.9176",
       "display_name": "Campos Ivan",
       "department": "Escuela de Computación"
     },
@@ -1980,8 +1986,8 @@
       "department": "Colegio claretiano"
     },
     "49327": {
-      "review_count": 23,
-      "score": "9.5217",
+      "review_count": 24,
+      "score": "9.4583",
       "display_name": "Castillo Rodriguez Larissa",
       "department": "escuela de ciensias del Lenguaj"
     },
@@ -2124,8 +2130,8 @@
       "department": "Ingenieria en Produccion Industrial"
     },
     "13269": {
-      "review_count": 141,
-      "score": "6.1135",
+      "review_count": 142,
+      "score": "6.1197",
       "display_name": "Cerdas Quesada Ivannia",
       "department": "Ingenieria en Computación"
     },
@@ -2634,8 +2640,8 @@
       "department": "Dibujo Técnico"
     },
     "36941": {
-      "review_count": 76,
-      "score": "8.4474",
+      "review_count": 78,
+      "score": "8.4487",
       "display_name": "Córdoba Ramirez Luis Felipe",
       "department": "Electromecánica"
     },
@@ -2868,14 +2874,14 @@
       "department": "Escuela de Ingeniería en Computación"
     },
     "48884": {
-      "review_count": 11,
-      "score": "7.3636",
+      "review_count": 13,
+      "score": "6.9231",
       "display_name": "De la o cordero Dyala",
       "department": "Administración de empresas"
     },
     "35582": {
-      "review_count": 45,
-      "score": "6.0667",
+      "review_count": 46,
+      "score": "6.0000",
       "display_name": "De La O Cordero Dyalá",
       "department": "Escuela de Administración de Empresas"
     },
@@ -2952,8 +2958,8 @@
       "department": "Contabilidad"
     },
     "35562": {
-      "review_count": 63,
-      "score": "8.3651",
+      "review_count": 64,
+      "score": "8.3750",
       "display_name": "Diaz Nelson",
       "department": "Escuela de Cultura y Deporte"
     },
@@ -3180,8 +3186,8 @@
       "department": "Matemática"
     },
     "35583": {
-      "review_count": 61,
-      "score": "5.5574",
+      "review_count": 62,
+      "score": "5.5000",
       "display_name": "Fallas Fabrizio",
       "department": "Ciencias Sociales"
     },
@@ -3420,8 +3426,8 @@
       "department": "Escuela de Ciencias Sociales"
     },
     "35559": {
-      "review_count": 73,
-      "score": "8.2877",
+      "review_count": 74,
+      "score": "8.3108",
       "display_name": "Franseschi Sojo Katia",
       "department": "Escuela de Ciencias Sociales"
     },
@@ -3702,8 +3708,8 @@
       "department": "Electromecanica"
     },
     "13485": {
-      "review_count": 57,
-      "score": "9.9123",
+      "review_count": 58,
+      "score": "9.9138",
       "display_name": "Gomez Carolina",
       "department": "Escuela de ciencias del Lenguaje"
     },
@@ -3732,8 +3738,8 @@
       "department": "Forestal"
     },
     "52549": {
-      "review_count": 3,
-      "score": "10.0000",
+      "review_count": 4,
+      "score": "9.0000",
       "display_name": "Gómez Carlos",
       "department": "Ciencias del lenguaje"
     },
@@ -3792,7 +3798,7 @@
       "department": "Comunicación escrita"
     },
     "54619": {
-      "review_count": 4,
+      "review_count": 5,
       "score": "10.0000",
       "display_name": "Gomez Montoya Carlos Andrés",
       "department": "Escuela de Ciencias del Lenguaje"
@@ -3864,7 +3870,7 @@
       "department": "Matemática"
     },
     "36279": {
-      "review_count": 8,
+      "review_count": 9,
       "score": "5.0000",
       "display_name": "González León Jonnathan",
       "department": "Escuela de Administración de Empresas"
@@ -3948,14 +3954,14 @@
       "department": "Escuela de Electromecanica"
     },
     "35592": {
-      "review_count": 58,
-      "score": "7.1034",
+      "review_count": 59,
+      "score": "7.1356",
       "display_name": "Guerrero Osvaldo",
       "department": "Electromecánica"
     },
     "51563": {
-      "review_count": 7,
-      "score": "7.0000",
+      "review_count": 8,
+      "score": "6.7500",
       "display_name": "Guerrero Juan Luis",
       "department": "Electromecánica"
     },
@@ -4002,8 +4008,8 @@
       "department": "Biotecnología"
     },
     "36116": {
-      "review_count": 7,
-      "score": "6.8571",
+      "review_count": 8,
+      "score": "7.2500",
       "display_name": "Guillén Erick",
       "department": "Administración de Empresas"
     },
@@ -4037,17 +4043,17 @@
       "display_name": "Guillén Pérez Carlos Enrique",
       "department": "Matemáticas"
     },
-    "49936": {
-      "review_count": 2,
-      "score": "6.0000",
-      "display_name": "Gutierrez Lida",
-      "department": "Liceo samuel saenz flores"
-    },
     "13295": {
       "review_count": 56,
       "score": "9.0714",
       "display_name": "Gutierrez Dionisio",
       "department": "Escuela de Fisica"
+    },
+    "49936": {
+      "review_count": 2,
+      "score": "6.0000",
+      "display_name": "Gutierrez Lida",
+      "department": "Liceo samuel saenz flores"
     },
     "35898": {
       "review_count": 3,
@@ -4086,8 +4092,8 @@
       "department": "Escuela de Ingeniería en Computación"
     },
     "35339": {
-      "review_count": 78,
-      "score": "8.0897",
+      "review_count": 79,
+      "score": "8.0759",
       "display_name": "Gutierrez Chaves Carlos Roberto",
       "department": "Escuela de Física"
     },
@@ -4164,8 +4170,8 @@
       "department": "Producción Industrial"
     },
     "35284": {
-      "review_count": 104,
-      "score": "9.6442",
+      "review_count": 105,
+      "score": "9.6190",
       "display_name": "Helo Guzmán José Elías",
       "department": "Ingeniería en Computación"
     },
@@ -4175,17 +4181,17 @@
       "display_name": "Henderson García Alan",
       "department": "Administración de Empresas"
     },
-    "13340": {
-      "review_count": 18,
-      "score": "4.5000",
-      "display_name": "Hernandez Juan",
-      "department": "Ciencias Sociales"
-    },
     "35865": {
       "review_count": 55,
       "score": "5.2909",
       "display_name": "Hernandez Nestor",
       "department": "Escuela de Ing. en Electronica"
+    },
+    "13340": {
+      "review_count": 18,
+      "score": "4.5000",
+      "display_name": "Hernandez Juan",
+      "department": "Ciencias Sociales"
     },
     "37111": {
       "review_count": 2,
@@ -4199,18 +4205,6 @@
       "display_name": "Hernandez Franklin",
       "department": "IDI"
     },
-    "35313": {
-      "review_count": 96,
-      "score": "5.6562",
-      "display_name": "Hernández Víctor Julio",
-      "department": "Escuela de Electromecánica"
-    },
-    "49629": {
-      "review_count": 11,
-      "score": "8.0909",
-      "display_name": "Hernández Erick",
-      "department": "Escuela de biología"
-    },
     "37117": {
       "review_count": 0,
       "score": "",
@@ -4222,6 +4216,18 @@
       "score": "9.5556",
       "display_name": "Hernández Alejandro",
       "department": "Escuela de Biología"
+    },
+    "35313": {
+      "review_count": 96,
+      "score": "5.6562",
+      "display_name": "Hernández Víctor Julio",
+      "department": "Escuela de Electromecánica"
+    },
+    "49629": {
+      "review_count": 11,
+      "score": "8.0909",
+      "display_name": "Hernández Erick",
+      "department": "Escuela de biología"
     },
     "35650": {
       "review_count": 8,
@@ -4356,8 +4362,8 @@
       "department": "Escuela de Idiomas"
     },
     "53074": {
-      "review_count": 32,
-      "score": "9.6875",
+      "review_count": 34,
+      "score": "9.7059",
       "display_name": "Hernández Sibaja Bryan",
       "department": "Escuela Ingeniería en Computación"
     },
@@ -4380,8 +4386,8 @@
       "department": "Ingeniería en Construcción"
     },
     "35407": {
-      "review_count": 22,
-      "score": "6.2727",
+      "review_count": 23,
+      "score": "6.3043",
       "display_name": "Herrera Ingrid",
       "department": "Ciencias del Lenguaje"
     },
@@ -4638,8 +4644,8 @@
       "department": "Ingeniería Ambiental"
     },
     "36311": {
-      "review_count": 9,
-      "score": "9.2222",
+      "review_count": 10,
+      "score": "8.8000",
       "display_name": "JIMENEZ ROMERO ALEJANDRA",
       "department": "matematica"
     },
@@ -4692,8 +4698,8 @@
       "department": "Estática"
     },
     "35245": {
-      "review_count": 70,
-      "score": "4.4714",
+      "review_count": 71,
+      "score": "4.4507",
       "display_name": "Kennedy Ana",
       "department": "Ciencias del Lenguaje"
     },
@@ -4854,8 +4860,8 @@
       "department": "Escuela de Matemática"
     },
     "35400": {
-      "review_count": 39,
-      "score": "9.9744",
+      "review_count": 40,
+      "score": "9.9750",
       "display_name": "Leiva Bonilla Juan Carlos",
       "department": "Administración de empresas"
     },
@@ -4866,8 +4872,8 @@
       "department": "Producción industrial"
     },
     "13251": {
-      "review_count": 96,
-      "score": "9.3021",
+      "review_count": 97,
+      "score": "9.3093",
       "display_name": "Leon María Elena",
       "department": "Ciencias-sociales"
     },
@@ -4878,8 +4884,8 @@
       "department": "Ing en Materiales"
     },
     "54454": {
-      "review_count": 1,
-      "score": "8.0000",
+      "review_count": 3,
+      "score": "8.3333",
       "display_name": "Leon Vega Luis",
       "department": "Electronica"
     },
@@ -4926,8 +4932,8 @@
       "department": "Escuela de Cultura y Deporte"
     },
     "15324": {
-      "review_count": 145,
-      "score": "7.8621",
+      "review_count": 146,
+      "score": "7.8356",
       "display_name": "lobo juan carlos",
       "department": "fisica"
     },
@@ -5058,8 +5064,8 @@
       "department": "Escuela Ingeniería en Diseño Industrial"
     },
     "55022": {
-      "review_count": 2,
-      "score": "9.5000",
+      "review_count": 3,
+      "score": "9.6667",
       "display_name": "Madrigal Sánchez Johanna",
       "department": "Producción Industrial / Electrónica"
     },
@@ -5124,8 +5130,8 @@
       "department": "Matematica"
     },
     "35921": {
-      "review_count": 87,
-      "score": "8.9195",
+      "review_count": 88,
+      "score": "8.9318",
       "display_name": "Marín Frank",
       "department": "Ingeniería en mantenimiento"
     },
@@ -5178,8 +5184,8 @@
       "department": "Escuela de Computación"
     },
     "51286": {
-      "review_count": 16,
-      "score": "9.0625",
+      "review_count": 17,
+      "score": "8.7647",
       "display_name": "Maroto Calvo Oscar leonardo",
       "department": "Administración de empresas"
     },
@@ -5261,12 +5267,6 @@
       "display_name": "Martínez Villavicencio jose",
       "department": "Escuela de administración"
     },
-    "54128": {
-      "review_count": 2,
-      "score": "4.5000",
-      "display_name": "Masis David",
-      "department": "Motel"
-    },
     "54227": {
       "review_count": 7,
       "score": "8.4286",
@@ -5285,11 +5285,11 @@
       "display_name": "Masis David",
       "department": "Abusador"
     },
-    "54131": {
-      "review_count": 6,
-      "score": "8.6667",
+    "54128": {
+      "review_count": 2,
+      "score": "4.5000",
       "display_name": "Masis David",
-      "department": "El tu y yo"
+      "department": "Motel"
     },
     "54230": {
       "review_count": 4,
@@ -5316,8 +5316,8 @@
       "department": "Matemática"
     },
     "54656": {
-      "review_count": 2,
-      "score": "3.0000",
+      "review_count": 4,
+      "score": "5.2500",
       "display_name": "Masis David",
       "department": "Experimento amoroso"
     },
@@ -5339,11 +5339,11 @@
       "display_name": "Masis David",
       "department": "Chupetazo"
     },
-    "54135": {
-      "review_count": 1,
-      "score": "10.0000",
+    "54131": {
+      "review_count": 6,
+      "score": "8.6667",
       "display_name": "Masis David",
-      "department": "Mi crush"
+      "department": "El tu y yo"
     },
     "54233": {
       "review_count": 8,
@@ -5382,16 +5382,16 @@
       "department": "Infiel"
     },
     "55416": {
-      "review_count": 3,
-      "score": "5.0000",
+      "review_count": 4,
+      "score": "6.2500",
       "display_name": "Masis David",
       "department": "Curriculum de infidelidades"
     },
-    "54138": {
-      "review_count": 3,
-      "score": "9.0000",
+    "54135": {
+      "review_count": 1,
+      "score": "10.0000",
       "display_name": "Masis David",
-      "department": "Carro salado"
+      "department": "Mi crush"
     },
     "54220": {
       "review_count": 0,
@@ -5429,6 +5429,12 @@
       "display_name": "Masis David",
       "department": "El títere"
     },
+    "54138": {
+      "review_count": 3,
+      "score": "9.0000",
+      "display_name": "Masis David",
+      "department": "Carro salado"
+    },
     "54223": {
       "review_count": 1,
       "score": "2.0000",
@@ -5458,18 +5464,6 @@
       "score": "7.5000",
       "display_name": "Masis David",
       "department": "Dejen de hacerme bullying"
-    },
-    "54100": {
-      "review_count": 3,
-      "score": "7.3333",
-      "display_name": "Masis David",
-      "department": "Mate extra"
-    },
-    "54177": {
-      "review_count": 3,
-      "score": "10.0000",
-      "display_name": "Masis David",
-      "department": "Club de fans"
     },
     "54226": {
       "review_count": 2,
@@ -5507,11 +5501,17 @@
       "display_name": "Masis David",
       "department": "Virgen a los 40"
     },
-    "54130": {
-      "review_count": 4,
-      "score": "6.7500",
+    "54100": {
+      "review_count": 3,
+      "score": "7.3333",
       "display_name": "Masis David",
-      "department": "Desde el desconocimiento"
+      "department": "Mate extra"
+    },
+    "54177": {
+      "review_count": 4,
+      "score": "9.0000",
+      "display_name": "Masis David",
+      "department": "Club de fans"
     },
     "54229": {
       "review_count": 7,
@@ -5549,11 +5549,11 @@
       "display_name": "Masis Alejandro",
       "department": "Administración de Empresas"
     },
-    "54134": {
-      "review_count": 2,
-      "score": "8.0000",
+    "54130": {
+      "review_count": 4,
+      "score": "6.7500",
       "display_name": "Masis David",
-      "department": "Puente ferroviario"
+      "department": "Desde el desconocimiento"
     },
     "54232": {
       "review_count": 3,
@@ -5609,11 +5609,11 @@
       "display_name": "Masís Manuel",
       "department": "Administración de Empresas"
     },
-    "54137": {
-      "review_count": 5,
-      "score": "9.2000",
+    "54134": {
+      "review_count": 2,
+      "score": "8.0000",
       "display_name": "Masis David",
-      "department": "Jovencitas"
+      "department": "Puente ferroviario"
     },
     "54219": {
       "review_count": 2,
@@ -5663,6 +5663,12 @@
       "display_name": "Masis Laura",
       "department": "Lenguaje"
     },
+    "54137": {
+      "review_count": 5,
+      "score": "9.2000",
+      "display_name": "Masis David",
+      "department": "Jovencitas"
+    },
     "54222": {
       "review_count": 1,
       "score": "10.0000",
@@ -5676,8 +5682,8 @@
       "department": "Labios compartidos"
     },
     "54262": {
-      "review_count": 1,
-      "score": "5.0000",
+      "review_count": 2,
+      "score": "4.0000",
       "display_name": "Masis David",
       "department": "Iluso"
     },
@@ -5698,12 +5704,6 @@
       "score": "6.9286",
       "display_name": "Masis David",
       "department": "¿Y en carro blanco?"
-    },
-    "54176": {
-      "review_count": 5,
-      "score": "9.4000",
-      "display_name": "Masis David A.",
-      "department": "Bubble Tea"
     },
     "54225": {
       "review_count": 2,
@@ -5735,15 +5735,15 @@
       "display_name": "Masis David",
       "department": "A veces la meto, otras me la trago"
     },
-    "54129": {
-      "review_count": 4,
-      "score": "7.2500",
-      "display_name": "Masis David",
-      "department": "Carro motel"
+    "54176": {
+      "review_count": 6,
+      "score": "8.8333",
+      "display_name": "Masis David A.",
+      "department": "Bubble Tea"
     },
     "54228": {
-      "review_count": 5,
-      "score": "8.4000",
+      "review_count": 6,
+      "score": "8.6667",
       "display_name": "Masis David",
       "department": "Sediento de mi"
     },
@@ -5771,11 +5771,11 @@
       "display_name": "Masis David",
       "department": "Ojos que no ven"
     },
-    "54133": {
-      "review_count": 2,
-      "score": "10.0000",
+    "54129": {
+      "review_count": 4,
+      "score": "7.2500",
       "display_name": "Masis David",
-      "department": "Prueba aplicada"
+      "department": "Carro motel"
     },
     "54231": {
       "review_count": 8,
@@ -5807,17 +5807,11 @@
       "display_name": "Masis David",
       "department": "Afectado psicológicamente"
     },
-    "54136": {
-      "review_count": 7,
-      "score": "7.2857",
-      "display_name": "Masis David",
-      "department": "Sin etica"
-    },
-    "54218": {
+    "54133": {
       "review_count": 2,
-      "score": "6.0000",
+      "score": "10.0000",
       "display_name": "Masis David",
-      "department": "Porno"
+      "department": "Prueba aplicada"
     },
     "54234": {
       "review_count": 0,
@@ -5855,11 +5849,17 @@
       "display_name": "Masis David",
       "department": "Vende patrias"
     },
-    "54139": {
-      "review_count": 3,
-      "score": "9.6667",
+    "54136": {
+      "review_count": 7,
+      "score": "7.2857",
       "display_name": "Masis David",
-      "department": "Chats privados por telegram"
+      "department": "Sin etica"
+    },
+    "54218": {
+      "review_count": 2,
+      "score": "6.0000",
+      "display_name": "Masis David",
+      "department": "Porno"
     },
     "54221": {
       "review_count": 3,
@@ -5891,17 +5891,11 @@
       "display_name": "Masis David",
       "department": "En carro azul, rojo y en moto"
     },
-    "54098": {
-      "review_count": 7,
-      "score": "6.2857",
+    "54139": {
+      "review_count": 3,
+      "score": "9.6667",
       "display_name": "Masis David",
-      "department": "Tutorias"
-    },
-    "54160": {
-      "review_count": 2,
-      "score": "10.0000",
-      "display_name": "Masís David",
-      "department": "Sushi"
+      "department": "Chats privados por telegram"
     },
     "54224": {
       "review_count": 1,
@@ -5951,6 +5945,18 @@
       "display_name": "Masis David",
       "department": "Matematicas"
     },
+    "54098": {
+      "review_count": 7,
+      "score": "6.2857",
+      "display_name": "Masis David",
+      "department": "Tutorias"
+    },
+    "54160": {
+      "review_count": 2,
+      "score": "10.0000",
+      "display_name": "Masís David",
+      "department": "Sushi"
+    },
     "51156": {
       "review_count": 8,
       "score": "5.5000",
@@ -5958,8 +5964,8 @@
       "department": "Matemática"
     },
     "54620": {
-      "review_count": 5,
-      "score": "6.0000",
+      "review_count": 6,
+      "score": "6.6667",
       "display_name": "Masís F. David",
       "department": "Eros"
     },
@@ -6072,8 +6078,8 @@
       "department": "Ciencias del lenguaje"
     },
     "53752": {
-      "review_count": 5,
-      "score": "9.6000",
+      "review_count": 6,
+      "score": "9.6667",
       "display_name": "Mata Mata Alejandra",
       "department": "Química"
     },
@@ -6203,17 +6209,17 @@
       "display_name": "Mena Jorge",
       "department": "Administración Empresas"
     },
-    "53816": {
-      "review_count": 3,
-      "score": "4.6667",
-      "display_name": "Mena Esteban",
-      "department": "Arquitectura"
-    },
     "36020": {
       "review_count": 4,
       "score": "8.5000",
       "display_name": "Mena Steve",
       "department": "Tutorías Tec"
+    },
+    "53816": {
+      "review_count": 3,
+      "score": "4.6667",
+      "display_name": "Mena Esteban",
+      "department": "Arquitectura"
     },
     "49308": {
       "review_count": 6,
@@ -6305,17 +6311,17 @@
       "display_name": "Mendoza Ponce Pablo",
       "department": "Escuela Ing. Electronica"
     },
-    "54153": {
-      "review_count": 1,
-      "score": "10.0000",
-      "display_name": "Meneses Esteban",
-      "department": "Computacion"
-    },
     "35448": {
       "review_count": 12,
       "score": "6.5000",
       "display_name": "Meneses Juan",
       "department": "Rimola"
+    },
+    "54153": {
+      "review_count": 1,
+      "score": "10.0000",
+      "display_name": "Meneses Esteban",
+      "department": "Computacion"
     },
     "13371": {
       "review_count": 42,
@@ -6390,8 +6396,8 @@
       "department": "Escuela Matemática"
     },
     "49318": {
-      "review_count": 40,
-      "score": "8.2000",
+      "review_count": 41,
+      "score": "8.2439",
       "display_name": "Meza Obando Felipe",
       "department": "Mecatrónica"
     },
@@ -6522,8 +6528,8 @@
       "department": "Administración de Empresas"
     },
     "35571": {
-      "review_count": 29,
-      "score": "7.6552",
+      "review_count": 31,
+      "score": "7.6129",
       "display_name": "Monge Pérez Luis Diego",
       "department": "Cultura y Deporte"
     },
@@ -6582,8 +6588,8 @@
       "department": "Ingeniería Ambiental"
     },
     "35456": {
-      "review_count": 31,
-      "score": "6.7097",
+      "review_count": 32,
+      "score": "6.7813",
       "display_name": "Montero Jimenez Juan Jose",
       "department": "Dibujo"
     },
@@ -6840,8 +6846,8 @@
       "department": "Escuela de Administración de empresas"
     },
     "35318": {
-      "review_count": 114,
-      "score": "8.8070",
+      "review_count": 115,
+      "score": "8.7913",
       "display_name": "Mora Rojas Diego",
       "department": "Escuela de Computacion"
     },
@@ -6960,8 +6966,8 @@
       "department": "Escuela de Biología"
     },
     "35435": {
-      "review_count": 42,
-      "score": "5.8333",
+      "review_count": 43,
+      "score": "5.8140",
       "display_name": "Moreira Acuña Silvia",
       "department": "Escuela de Ingeniería en Diseño industrial"
     },
@@ -7128,8 +7134,8 @@
       "department": "Laboratorio Biologia"
     },
     "36275": {
-      "review_count": 56,
-      "score": "6.7500",
+      "review_count": 57,
+      "score": "6.8070",
       "display_name": "Murillo Zumbado Gustavo",
       "department": "Escuela de física"
     },
@@ -7194,8 +7200,8 @@
       "department": "Elementos de computaciom"
     },
     "36037": {
-      "review_count": 59,
-      "score": "5.1864",
+      "review_count": 61,
+      "score": "5.2623",
       "display_name": "Navas Su José Dolores",
       "department": "Escuela de Computación"
     },
@@ -7248,8 +7254,8 @@
       "department": "Escuela de Matemática"
     },
     "35833": {
-      "review_count": 26,
-      "score": "6.9615",
+      "review_count": 27,
+      "score": "6.7778",
       "display_name": "Núñez Evelyn",
       "department": "Administración de empresas"
     },
@@ -7326,8 +7332,8 @@
       "department": "Escuela de Cultura y Deporte"
     },
     "35530": {
-      "review_count": 103,
-      "score": "9.8350",
+      "review_count": 104,
+      "score": "9.8365",
       "display_name": "Ortiz Jorge",
       "department": "Escuela de Ciencias Sociales"
     },
@@ -7680,8 +7686,8 @@
       "department": "Ing Electrónica"
     },
     "36047": {
-      "review_count": 103,
-      "score": "9.7184",
+      "review_count": 105,
+      "score": "9.7238",
       "display_name": "Perez Rojas Nelson",
       "department": "Ciencias del lenguaje"
     },
@@ -7692,8 +7698,8 @@
       "department": "Ambiental"
     },
     "35845": {
-      "review_count": 78,
-      "score": "5.8205",
+      "review_count": 79,
+      "score": "5.8354",
       "display_name": "Petgrave Lyanette",
       "department": "Derecho Comercial"
     },
@@ -7764,8 +7770,8 @@
       "department": "Escuela Ingeniería Electromecanica"
     },
     "35445": {
-      "review_count": 14,
-      "score": "6.4286",
+      "review_count": 15,
+      "score": "6.2667",
       "display_name": "Piedra Segura Juan Francisco",
       "department": "Electromecánica"
     },
@@ -7788,8 +7794,8 @@
       "department": "Seminario de estudios costarricenses"
     },
     "55127": {
-      "review_count": 2,
-      "score": "7.5000",
+      "review_count": 3,
+      "score": "8.3333",
       "display_name": "Pinnock Chacón Mac",
       "department": "Ingeniería Electrónica"
     },
@@ -7818,8 +7824,8 @@
       "department": "Calvicie"
     },
     "35326": {
-      "review_count": 97,
-      "score": "8.4021",
+      "review_count": 98,
+      "score": "8.3673",
       "display_name": "Porras María",
       "department": "Escuela Química"
     },
@@ -7920,8 +7926,8 @@
       "department": "Matemática"
     },
     "35723": {
-      "review_count": 33,
-      "score": "5.1212",
+      "review_count": 34,
+      "score": "5.1765",
       "display_name": "Prendas rojas Juan Pablo",
       "department": "Matemáticas"
     },
@@ -7991,12 +7997,6 @@
       "display_name": "Quesada Adrián",
       "department": "Martinez"
     },
-    "36710": {
-      "review_count": 6,
-      "score": "9.3333",
-      "display_name": "Quesada Andrea",
-      "department": "Escuela dd Biología"
-    },
     "37431": {
       "review_count": 4,
       "score": "2.0000",
@@ -8008,6 +8008,12 @@
       "score": "4.4000",
       "display_name": "Quesada Jaime",
       "department": "Escuela de quimica"
+    },
+    "36710": {
+      "review_count": 6,
+      "score": "9.3333",
+      "display_name": "Quesada Andrea",
+      "department": "Escuela dd Biología"
     },
     "35473": {
       "review_count": 26,
@@ -8034,8 +8040,8 @@
       "department": "Cartago"
     },
     "13268": {
-      "review_count": 130,
-      "score": "8.6923",
+      "review_count": 131,
+      "score": "8.6794",
       "display_name": "Quesada Villalobos Lourdes",
       "department": "Escuela de Matemática"
     },
@@ -8076,8 +8082,8 @@
       "department": "Computación"
     },
     "35367": {
-      "review_count": 60,
-      "score": "4.9000",
+      "review_count": 62,
+      "score": "4.8065",
       "display_name": "Quirós Ramírez Franco",
       "department": "Escuela de Ingeniería en Computación"
     },
@@ -8442,7 +8448,7 @@
       "department": "Computadores"
     },
     "53209": {
-      "review_count": 4,
+      "review_count": 5,
       "score": "10.0000",
       "display_name": "Rivera Vega Katerine",
       "department": "Escuela Ciencias del Lenguaje"
@@ -8538,8 +8544,8 @@
       "department": "Materiales"
     },
     "49329": {
-      "review_count": 12,
-      "score": "4.7500",
+      "review_count": 13,
+      "score": "4.6154",
       "display_name": "Rodriguez Luis Eladio",
       "department": "Gonzales"
     },
@@ -8873,17 +8879,17 @@
       "display_name": "Rojas Vega Diego",
       "department": "Departamento de computacion"
     },
-    "13312": {
-      "review_count": 174,
-      "score": "9.6494",
-      "display_name": "Roldán Carlos",
-      "department": "Escuela de Química"
-    },
     "37005": {
       "review_count": 0,
       "score": "",
       "display_name": "Roldan Gabriela",
       "department": "Matemática"
+    },
+    "13312": {
+      "review_count": 174,
+      "score": "9.6494",
+      "display_name": "Roldán Carlos",
+      "department": "Escuela de Química"
     },
     "49815": {
       "review_count": 2,
@@ -8916,8 +8922,8 @@
       "department": "Escuela ciencias del lenguaje"
     },
     "35578": {
-      "review_count": 91,
-      "score": "9.3297",
+      "review_count": 92,
+      "score": "9.3043",
       "display_name": "Romero Ericka",
       "department": "Ciencias del Lenguaje"
     },
@@ -9179,17 +9185,17 @@
       "display_name": "Sánchez Andrés",
       "department": "Química"
     },
-    "36702": {
-      "review_count": 34,
-      "score": "8.3824",
-      "display_name": "Sánchez Magaly",
-      "department": "Escuela de Producción Industrial"
-    },
     "36204": {
       "review_count": 8,
       "score": "5.3750",
       "display_name": "Sánchez Katherine",
       "department": "Escuela de Biotecnología"
+    },
+    "36702": {
+      "review_count": 34,
+      "score": "8.3824",
+      "display_name": "Sánchez Magaly",
+      "department": "Escuela de Producción Industrial"
     },
     "53741": {
       "review_count": 2,
@@ -9270,7 +9276,7 @@
       "department": "Escuela de Cultura y Deporte"
     },
     "55488": {
-      "review_count": 1,
+      "review_count": 2,
       "score": "8.0000",
       "display_name": "Sanchez Ramirez Vanessa",
       "department": "Administración de empresas"
@@ -9414,8 +9420,8 @@
       "department": "Facultad de filosofia"
     },
     "35315": {
-      "review_count": 98,
-      "score": "6.5000",
+      "review_count": 99,
+      "score": "6.4545",
       "display_name": "Segreda Juan Andres",
       "department": "Escuela de Computacion"
     },
@@ -9581,17 +9587,17 @@
       "display_name": "Solano Cristian",
       "department": "CONARE"
     },
-    "36701": {
-      "review_count": 2,
-      "score": "4.5000",
-      "display_name": "Solano Marilyn",
-      "department": "Auditoría AE"
-    },
     "49550": {
       "review_count": 1,
       "score": "9.0000",
       "display_name": "Solano Jose Daniel",
       "department": "Matemática"
+    },
+    "36701": {
+      "review_count": 2,
+      "score": "4.5000",
+      "display_name": "Solano Marilyn",
+      "department": "Auditoría AE"
     },
     "35250": {
       "review_count": 32,
@@ -9684,8 +9690,8 @@
       "department": "Comunicación escrita"
     },
     "36418": {
-      "review_count": 44,
-      "score": "7.2955",
+      "review_count": 45,
+      "score": "7.1778",
       "display_name": "Solano Leandro Paula",
       "department": "Escuela de Producción Industrial"
     },
@@ -9702,8 +9708,8 @@
       "department": "Escuela de ciencias del lenguaje"
     },
     "35395": {
-      "review_count": 72,
-      "score": "9.6389",
+      "review_count": 73,
+      "score": "9.6438",
       "display_name": "Solano Obando Mabel",
       "department": "Ciencias de Lenguaje"
     },
@@ -9755,17 +9761,17 @@
       "display_name": "Solera steller Paola María",
       "department": "Ciencias"
     },
-    "13378": {
-      "review_count": 112,
-      "score": "8.8125",
-      "display_name": "Solís Adriana",
-      "department": "Escuela de Matemáticas"
-    },
     "48814": {
       "review_count": 2,
       "score": "3.5000",
       "display_name": "Solis Angie",
       "department": "Matemática"
+    },
+    "13378": {
+      "review_count": 112,
+      "score": "8.8125",
+      "display_name": "Solís Adriana",
+      "department": "Escuela de Matemáticas"
     },
     "48833": {
       "review_count": 14,
@@ -10104,8 +10110,8 @@
       "department": "Ing. construcción"
     },
     "50550": {
-      "review_count": 51,
-      "score": "8.5098",
+      "review_count": 52,
+      "score": "8.5192",
       "display_name": "Umaña Gabriel",
       "department": "ATI"
     },
@@ -10241,6 +10247,12 @@
       "display_name": "Valverde Gardela Heberth",
       "department": "Ingeniería Electrónica"
     },
+    "55587": {
+      "review_count": 1,
+      "score": "4.0000",
+      "display_name": "Valverde Gardela Heberth",
+      "department": "Electro"
+    },
     "51565": {
       "review_count": 7,
       "score": "8.7143",
@@ -10272,8 +10284,8 @@
       "department": "Escuela de Matemática"
     },
     "35906": {
-      "review_count": 16,
-      "score": "7.8750",
+      "review_count": 17,
+      "score": "7.8824",
       "display_name": "Valverde Solano María del Carmen",
       "department": "Escuela de Ing. en Diseño Industrial"
     },
@@ -10548,8 +10560,8 @@
       "department": "Escuela de Administración"
     },
     "35360": {
-      "review_count": 48,
-      "score": "7.8750",
+      "review_count": 49,
+      "score": "7.8571",
       "display_name": "Vega Cristopher",
       "department": "Escuela de Electromecánica"
     },

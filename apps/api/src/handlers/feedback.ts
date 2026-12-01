@@ -190,13 +190,13 @@ export const FeedbackHandlers = HttpApiBuilder.group(ClaustrumApi, "feedback", (
           const isReviewed = payload.isReviewed !== undefined ? payload.isReviewed : null;
           const adminNotes = payload.adminNotes !== undefined ? payload.adminNotes : null;
 
-          const rows = yield* sql<Record<string, unknown>>`
+          const rows = yield* sql<FeedbackDbRow>`
               UPDATE public.user_feedback
               SET is_reviewed = COALESCE(${isReviewed}, is_reviewed),
                   admin_notes = COALESCE(${adminNotes}, admin_notes),
                   updated_at = NOW()
               WHERE id = ${params.id}
-              RETURNING *
+              RETURNING id, type, content, is_reviewed, created_at, user_id, admin_notes
             `.pipe(
             Effect.mapError(
               (e) =>
@@ -210,9 +210,18 @@ export const FeedbackHandlers = HttpApiBuilder.group(ClaustrumApi, "feedback", (
             return yield* new NotFoundError({ error: "Feedback not found" });
           }
 
+          const r = rows[0];
           return {
             success: true,
-            feedback: rows[0],
+            feedback: {
+              id: Number(r.id),
+              type: r.type,
+              content: r.content,
+              is_reviewed: Boolean(r.is_reviewed),
+              created_at: toIsoString(r.created_at) ?? "",
+              user_id: r.user_id ? String(r.user_id) : null,
+              admin_notes: r.admin_notes ?? null,
+            },
           };
         }),
       )

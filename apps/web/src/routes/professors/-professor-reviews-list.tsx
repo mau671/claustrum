@@ -95,9 +95,12 @@ type ReactionValue = "like" | "dislike";
 
 function ReviewCourses({ review }: { review: ProfessorReviewPublicRow }) {
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       {review.courses.map((course) => (
-        <p key={`${review.review_id}-${course.id}`} className="font-semibold break-words">
+        <p
+          key={`${review.review_id}-${course.id}`}
+          className="min-w-0 font-semibold wrap-anywhere break-all"
+        >
           {course.code}: {course.name}
         </p>
       ))}
@@ -272,8 +275,8 @@ function getColumns(
       id: "tags-comment",
       header: "Comentario",
       cell: ({ row }) => (
-        <div className="h-full px-4 pb-12">
-          <div className="space-y-2">
+        <div className="h-full max-w-full min-w-0 px-4 pb-12">
+          <div className="min-w-0 space-y-2">
             {row.original.tags.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {row.original.tags.map((tag) => (
@@ -283,7 +286,7 @@ function getColumns(
                 ))}
               </div>
             )}
-            <p className="min-w-0 break-words">
+            <p className="max-w-full min-w-0 overflow-hidden wrap-anywhere break-all">
               <ReviewComment comment={row.original.comment} />
             </p>
           </div>
@@ -456,8 +459,8 @@ export function ProfessorReviewsList({
 
                   <div className="border-border border-t" />
 
-                  <section className="p-4">
-                    <div className="space-y-2">
+                  <section className="min-w-0 p-4">
+                    <div className="min-w-0 space-y-2">
                       {review.tags.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {review.tags.map((tag) => (
@@ -467,7 +470,7 @@ export function ProfessorReviewsList({
                           ))}
                         </div>
                       ) : null}
-                      <p className="min-w-0 break-words">
+                      <p className="max-w-full min-w-0 overflow-hidden wrap-anywhere break-all">
                         <ReviewComment comment={review.comment} />
                       </p>
                     </div>
@@ -492,7 +495,7 @@ export function ProfessorReviewsList({
                 : "bg-card hidden overflow-hidden rounded-xl border md:block"
             }
           >
-            <table className="w-full">
+            <table className="w-full table-fixed">
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>

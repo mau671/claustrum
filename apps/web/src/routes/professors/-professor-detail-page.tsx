@@ -395,7 +395,7 @@ export function ProfessorDetailPage() {
               <Icon icon={ArrowLeft02Icon} size={16} className="size-4" />
             </Button>
             <h1
-              className="min-w-0 text-xl font-semibold break-words md:text-2xl md:leading-tight"
+              className="min-w-0 text-xl font-semibold wrap-anywhere break-all md:text-2xl md:leading-tight"
               style={{ viewTransitionName: getProfessorNameTransitionName(params.professorId) }}
             >
               {headingProfessorName}

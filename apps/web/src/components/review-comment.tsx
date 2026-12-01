@@ -57,11 +57,15 @@ export function ReviewComment({ comment }: { comment: string }) {
   const segments = parseReviewText(comment);
 
   if (segments.every((segment) => segment.type === "text")) {
-    return <span className="whitespace-pre-wrap">{comment}</span>;
+    return (
+      <span className="max-w-full min-w-0 wrap-anywhere break-all whitespace-pre-wrap">
+        {comment}
+      </span>
+    );
   }
 
   return (
-    <span className="whitespace-pre-wrap">
+    <span className="max-w-full min-w-0 wrap-anywhere break-all whitespace-pre-wrap">
       {segments.map((segment, index) => {
         if (segment.type === "text") {
           return <span key={`text-${index}`}>{segment.value}</span>;

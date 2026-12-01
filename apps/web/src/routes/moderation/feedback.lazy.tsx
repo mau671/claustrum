@@ -27,7 +27,7 @@ export const Route = createLazyFileRoute("/moderation/feedback")({
 
 function FeedbackModerationPage() {
   const navigate = useNavigate();
-  const search = Route.useSearch() as { page?: number; feedbackId?: number };
+  const search = Route.useSearch();
   const page = search.page ?? 1;
   const queryPage = Math.max(page - 1, 0);
   const selectedFeedbackId = search.feedbackId ?? null;
@@ -200,7 +200,7 @@ function FeedbackModerationPage() {
             <CardPanel className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
               <div className="space-y-1.5">
                 <h4 className="text-foreground text-sm font-medium">Comentario</h4>
-                <blockquote className="border-primary/50 bg-muted/20 text-foreground rounded-r-lg border-l-2 py-2.5 pr-4 pl-3.5 text-sm leading-relaxed whitespace-pre-wrap">
+                <blockquote className="border-primary/50 bg-muted/20 text-foreground min-w-0 rounded-r-lg border-l-2 py-2.5 pr-4 pl-3.5 text-sm leading-relaxed wrap-anywhere break-all whitespace-pre-wrap">
                   {selectedFeedback.content}
                 </blockquote>
               </div>
@@ -279,7 +279,11 @@ function FeedbackModerationPage() {
                     replyMessage: replyMessage[selectedFeedback.id] ?? "",
                   });
                 }}
-                disabled={replyToFeedback.isPending || !selectedFeedback.user_id}
+                disabled={
+                  replyToFeedback.isPending ||
+                  !selectedFeedback.user_id ||
+                  (replyMessage[selectedFeedback.id] ?? "").trim().length === 0
+                }
                 className="w-full sm:w-auto"
               >
                 {replyToFeedback.isPending ? <Spinner className="mr-1.5 size-4" /> : null}

@@ -52,7 +52,7 @@ export const UpdateFeedbackResponse = Schema.Struct({
 export type UpdateFeedbackResponse = typeof UpdateFeedbackResponse.Type;
 
 export const ReplyFeedbackPayload = Schema.Struct({
-  message: Schema.String.check(Schema.isNonEmpty()),
-  notes: Schema.optional(Schema.String),
+  message: Schema.String.check(Schema.isMaxLength(2000)),
+  notes: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 });
 export type ReplyFeedbackPayload = typeof ReplyFeedbackPayload.Type;

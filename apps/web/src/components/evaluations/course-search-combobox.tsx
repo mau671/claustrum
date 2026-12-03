@@ -40,20 +40,27 @@ export function CourseSearchCombobox({
   useEffect(() => {
     const restored = lastQueryRef.current || query;
     if (!restored) return;
-    const raf = requestAnimationFrame(() => {
-      const el = document.querySelector(
-        'input[placeholder="Buscar curso..."]',
-      ) as HTMLInputElement | null;
-      if (el) {
-        const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
-          window.HTMLInputElement.prototype,
-          "value",
-        )?.set;
-        nativeInputValueSetter?.call(el, restored);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    });
-    return () => cancelAnimationFrame(raf);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const attempt = (delay: number) => {
+      const t = setTimeout(() => {
+        const el = document.querySelector(
+          'input[placeholder="Buscar curso..."]',
+        ) as HTMLInputElement | null;
+        if (el) {
+          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype,
+            "value",
+          )?.set;
+          nativeInputValueSetter?.call(el, restored);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        } else {
+          attempt(delay + 100);
+        }
+      }, delay);
+      timers.push(t);
+    };
+    attempt(200);
+    return () => timers.forEach(clearTimeout);
   });
 
   const emptyText = !hasQuery

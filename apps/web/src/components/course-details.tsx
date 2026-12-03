@@ -1597,6 +1597,7 @@ export function CourseDetails({
         )}
 
         <EvaluationUploadDialog
+          key={course.id}
           courseId={parseInt(course.id)}
           courseCode={course.code}
           courseName={course.name}

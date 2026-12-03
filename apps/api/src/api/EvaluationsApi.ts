@@ -57,7 +57,7 @@ export class EvaluationsApiGroup extends HttpApiGroup.make("evaluations")
     }),
     HttpApiEndpoint.post("upload", "/", {
       success: UploadEvaluationResponse,
-      error: [BadRequestError, UnauthorizedError, ForbiddenError, InternalServerError],
+      error: [BadRequestError, InternalServerError],
     }),
     HttpApiEndpoint.get("getById", "/:id", {
       params: { id: Schema.NumberFromString },

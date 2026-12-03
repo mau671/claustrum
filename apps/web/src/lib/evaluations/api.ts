@@ -54,6 +54,21 @@ export interface BrowseEvaluationsParams {
   types?: EvaluationType[];
 }
 
+export type CourseSearchOption = {
+  id: number;
+  code: string;
+  name: string;
+};
+
+export async function searchCourses(query: string): Promise<CourseSearchOption[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const params = new URLSearchParams({ search: trimmed, withOfferings: "true" });
+  const data = await apiClient<CourseSearchOption[]>(`/courses?${params.toString()}`);
+  return data ?? [];
+}
+
 function browseQuery(params: BrowseEvaluationsParams): string {
   const query = new URLSearchParams();
   if (params.q?.trim()) query.set("q", params.q.trim());

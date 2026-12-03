@@ -10,6 +10,7 @@ export type CourseListItem = typeof CourseListItem.Type;
 export class CoursesQuery extends Schema.Class<CoursesQuery>("CoursesQuery")({
   ids: Schema.optional(Schema.String),
   search: Schema.optional(Schema.String),
+  withOfferings: Schema.optional(Schema.String),
 }) {}
 
 export class CourseIdParams extends Schema.Class<CourseIdParams>("CourseIdParams")({

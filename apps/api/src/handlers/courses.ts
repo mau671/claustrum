@@ -14,6 +14,9 @@ export const coursesHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       list: ({ query }) =>
         Effect.gen(function* () {
+          const search = query.search?.trim() ?? "";
+          const withOfferings = query.withOfferings === "true" || query.withOfferings === "1";
+
           if (query.ids) {
             const parsedIds = query.ids
               .split(",")
@@ -42,16 +45,43 @@ export const coursesHandlers = HttpApiBuilder.group(
             }));
           }
 
-          if (query.search && query.search.trim() !== "") {
-            const term = `%${query.search.trim()}%`;
+          if (search !== "") {
             const res = yield* sql
               .unsafe<{
                 id: string | number;
                 code: string;
                 name: string;
               }>(
-                "SELECT id, code, name FROM public.course WHERE code ILIKE $1 OR name ILIKE $1 ORDER BY code ASC LIMIT 50",
-                [term],
+                `SELECT c.id, c.code, c.name
+                 FROM public.course c
+                 WHERE (
+                   c.code ILIKE '%' || $1 || '%'
+                   OR extensions.unaccent(c.name) ILIKE '%' || extensions.unaccent($1) || '%'
+                 )
+                 AND (
+                   $2::boolean = FALSE
+                   OR EXISTS (
+                     SELECT 1
+                     FROM public.course_offering co
+                     WHERE co.course_id = c.id
+                       AND co.is_active = TRUE
+                       AND EXISTS (
+                         SELECT 1
+                         FROM public.course_offering_group cog
+                         WHERE cog.course_offering_id = co.id
+                       )
+                   )
+                 )
+                 ORDER BY
+                   CASE
+                     WHEN upper(c.code) = upper($1) THEN 0
+                     WHEN c.code ILIKE $1 || '%' THEN 1
+                     WHEN extensions.unaccent(c.name) ILIKE extensions.unaccent($1) || '%' THEN 2
+                     ELSE 3
+                   END,
+                   c.code ASC
+                 LIMIT 50`,
+                [search, withOfferings],
               )
               .pipe(Effect.orDie);
 
@@ -67,7 +97,27 @@ export const coursesHandlers = HttpApiBuilder.group(
               id: string | number;
               code: string;
               name: string;
-            }>("SELECT id, code, name FROM public.course ORDER BY code ASC LIMIT 50")
+            }>(
+              `SELECT c.id, c.code, c.name
+               FROM public.course c
+               WHERE (
+                 $1::boolean = FALSE
+                 OR EXISTS (
+                   SELECT 1
+                   FROM public.course_offering co
+                   WHERE co.course_id = c.id
+                     AND co.is_active = TRUE
+                     AND EXISTS (
+                       SELECT 1
+                       FROM public.course_offering_group cog
+                       WHERE cog.course_offering_id = co.id
+                     )
+                 )
+               )
+               ORDER BY c.code ASC
+               LIMIT 50`,
+              [withOfferings],
+            )
             .pipe(Effect.orDie);
 
           return res.map((row) => ({

@@ -16,6 +16,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  ComboboxStatus,
   ComboboxTrigger,
   ComboboxTriggerClear,
 } from "@/components/ui/combobox";
@@ -51,6 +52,17 @@ type SharedProps<T extends ComboboxItemShape> = {
   /** Replaces the default flat list, e.g. for grouped items. */
   children?: ReactNode | ((item: T, index: number) => ReactNode);
   emptyText?: string;
+  /**
+   * When provided, disables the internal filtering and shows exactly these
+   * items. Use for server-side search.
+   */
+  filteredItems?: T[];
+  /** Controlled search input, for server-side search. */
+  inputValue?: string;
+  onInputValueChange?: (value: string) => void;
+  /** Announced politely by screen readers, e.g. "Buscando cursos...". */
+  status?: string;
+  autoHighlight?: boolean;
 };
 
 export type SearchableComboboxProps<T extends ComboboxItemShape> = SharedProps<T> &
@@ -89,6 +101,11 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
     onItemClick,
     children,
     emptyText = "No se encontraron resultados.",
+    filteredItems,
+    inputValue,
+    onInputValueChange,
+    status,
+    autoHighlight,
   } = props;
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -110,6 +127,10 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
       onValueChange={props.onValueChange as (value: T | T[] | null) => void}
       itemToStringValue={itemToString}
       disabled={disabled}
+      filteredItems={filteredItems}
+      inputValue={inputValue}
+      onInputValueChange={onInputValueChange}
+      autoHighlight={autoHighlight}
     >
       {isMultiple ? (
         <ComboboxChips className={chipsClassName}>
@@ -189,6 +210,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
               </ComboboxItem>
             ))}
         </ComboboxList>
+        <ComboboxStatus>{status}</ComboboxStatus>
       </ComboboxContent>
     </Combobox>
   );

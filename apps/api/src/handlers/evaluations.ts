@@ -399,9 +399,6 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("upload", ({ request }) =>
         Effect.gen(function* () {
-          const userOption = yield* Effect.serviceOption(CurrentUser);
-          yield* checkAuth(Option.getOrNull(userOption));
-
           const webReq = yield* HttpServerRequest.toWeb(request).pipe(
             Effect.mapError(
               (e) =>

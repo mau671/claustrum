@@ -368,11 +368,9 @@ function groupByYear(terms: EvaluationTermItem[]): { year: string; terms: Evalua
 function CourseGroup({
   course,
   params,
-  onUpload,
 }: {
   course: EvaluationCourseItem;
   params: BrowseEvaluationsParams;
-  onUpload: (course: EvaluationCourseItem) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const termsQuery = useEvaluationTerms(expanded ? course.course_id : null, params);
@@ -380,25 +378,12 @@ function CourseGroup({
 
   return (
     <div className="py-2">
-      <div className="flex items-center gap-2">
-        <GroupToggle
-          label={`${course.code}: ${course.name}`}
-          expanded={expanded}
-          onToggle={() => setExpanded((value) => !value)}
-          className="min-w-0 flex-1 py-2 text-sm"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground size-8 shrink-0"
-          onClick={() => onUpload(course)}
-          aria-label={`Subir evaluación para ${course.code}`}
-          title="Subir evaluación"
-        >
-          <Icon icon={FileUpIcon} size={16} className="size-4" />
-        </Button>
-      </div>
+      <GroupToggle
+        label={`${course.code}: ${course.name}`}
+        expanded={expanded}
+        onToggle={() => setExpanded((value) => !value)}
+        className="py-2 text-sm"
+      />
       {expanded && (
         <div className="border-border/60 mt-1 ml-4 space-y-2 border-l pl-3 sm:ml-5">
           {termsQuery.isLoading ? (
@@ -434,7 +419,7 @@ export function EvaluationsPage() {
   const search = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
 
-  const [uploadCourse, setUploadCourse] = useState<EvaluationCourseItem | null>(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState(search.q ?? "");
   const urlQuery = search.q ?? "";
   const lastPushedQuery = useRef(urlQuery);
@@ -471,6 +456,10 @@ export function EvaluationsPage() {
     () => TYPE_OPTIONS.filter((option) => (search.types ?? []).includes(option.value)),
     [search.types],
   );
+
+  const handleOpenUpload = () => {
+    setIsUploadOpen(true);
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-5 px-4 py-6 lg:px-6">
@@ -516,6 +505,15 @@ export function EvaluationsPage() {
             listClassName="max-h-48 scrollbar-none"
           />
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 w-full gap-2 sm:w-auto"
+          onClick={handleOpenUpload}
+        >
+          <Icon icon={FileUpIcon} size={16} className="size-4" />
+          Subir evaluación
+        </Button>
       </div>
 
       {coursesQuery.isLoading ? (
@@ -528,34 +526,30 @@ export function EvaluationsPage() {
           ))}
         </div>
       ) : courses.length === 0 ? (
-        <div className="flex h-24 items-center justify-center">
+        <div className="flex flex-col items-center justify-center gap-3 px-2 py-8 text-center">
           <span className="text-muted-foreground text-sm">
             No hay evaluaciones para los filtros seleccionados.
           </span>
+          <Button variant="outline" size="sm" className="gap-2" onClick={handleOpenUpload}>
+            <Icon icon={FileUpIcon} size={16} className="size-4" />
+            Subir evaluación
+          </Button>
         </div>
       ) : (
         <div className="divide-border/60 divide-y">
           {courses.map((course) => (
-            <CourseGroup
-              key={course.course_id}
-              course={course}
-              params={params}
-              onUpload={setUploadCourse}
-            />
+            <CourseGroup key={course.course_id} course={course} params={params} />
           ))}
         </div>
       )}
 
-      {uploadCourse && (
+      {isUploadOpen && (
         <EvaluationUploadDialog
-          courseId={uploadCourse.course_id}
-          courseCode={uploadCourse.code}
-          courseName={uploadCourse.name}
-          studyPlanId={null}
           open
           onOpenChange={(open) => {
-            if (!open) setUploadCourse(null);
+            if (!open) setIsUploadOpen(false);
           }}
+          initialSearch={courses.length === 1 ? courses[0].code : undefined}
         />
       )}
     </div>

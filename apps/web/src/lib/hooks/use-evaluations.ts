@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { EvaluationStatus, UploadEvaluationPayload } from "@/lib/evaluations/types";
 
@@ -12,6 +12,7 @@ import {
   getCourseTermEvaluations,
   getEvaluationCourses,
   getEvaluationTerms,
+  searchCourses,
   searchEvaluations,
   moderateEvaluation,
   uploadEvaluation,
@@ -60,6 +61,18 @@ export function useEvaluationSearch(params: EvaluationSearchParams) {
   });
 }
 
+export function useCourseSearch(query: string) {
+  const trimmed = query.trim();
+
+  return useQuery({
+    queryKey: ["courseSearch", trimmed],
+    queryFn: () => searchCourses(trimmed),
+    enabled: trimmed.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useUploadEvaluation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -67,6 +80,10 @@ export function useUploadEvaluation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["courseEvaluations"] });
       void queryClient.invalidateQueries({ queryKey: ["evaluationModerationQueue"] });
+      void queryClient.invalidateQueries({ queryKey: ["evaluationCourses"] });
+      void queryClient.invalidateQueries({ queryKey: ["evaluationTerms"] });
+      void queryClient.invalidateQueries({ queryKey: ["courseTermEvaluations"] });
+      void queryClient.invalidateQueries({ queryKey: ["evaluationSearch"] });
     },
   });
 }

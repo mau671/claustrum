@@ -1,8 +1,10 @@
 import { FileUp, X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import type { CourseSearchOption } from "@/lib/evaluations/api";
 import type { AcademicTerm, CourseDetailRelatedCourse, CourseRecentProfessor } from "@/lib/types";
 
+import { CourseSearchCombobox } from "@/components/evaluations/course-search-combobox";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 import {
   AlertDialog,
@@ -62,10 +64,12 @@ import {
 import { cn } from "@/lib/utils";
 
 interface EvaluationUploadDialogProps {
-  courseId: number;
-  courseCode: string;
-  courseName: string;
-  studyPlanId: number | null;
+  /** When provided, the course is fixed and the course picker is hidden. */
+  courseId?: number | null;
+  courseCode?: string;
+  courseName?: string;
+  studyPlanId?: number | null;
+  initialSearch?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -91,7 +95,8 @@ export function EvaluationUploadDialog({
   courseId,
   courseCode,
   courseName,
-  studyPlanId,
+  studyPlanId = null,
+  initialSearch,
   open,
   onOpenChange,
 }: EvaluationUploadDialogProps) {
@@ -100,13 +105,27 @@ export function EvaluationUploadDialog({
   const turnstileSiteKey = getTurnstileSiteKey();
   const comboboxPortalContainerRef = useRef<HTMLDivElement | null>(null);
 
+  const lockedCourse = useMemo<CourseSearchOption | null>(
+    () =>
+      courseId !== null && courseId !== undefined
+        ? {
+            id: courseId,
+            code: courseCode ?? "",
+            name: courseName ?? "",
+          }
+        : null,
+    [courseCode, courseId, courseName],
+  );
+  const isCourseLocked = lockedCourse !== null;
+
   const [evaluationFile, setEvaluationFile] = useState<File | null>(null);
   const [answersFile, setAnswersFile] = useState<File | null>(null);
   const [type, setType] = useState<EvaluationType>(DEFAULT_EVALUATION_TYPE);
   const [numberInput, setNumberInput] = useState("");
   const [name, setName] = useState("");
   const [termId, setTermId] = useState<string>("");
-  const [selectedCourseId, setSelectedCourseId] = useState<string>(String(courseId));
+  const [baseCourse, setBaseCourse] = useState<CourseSearchOption | null>(lockedCourse);
+  const [selectedEquivalentId, setSelectedEquivalentId] = useState<string>("");
   const [professorId, setProfessorId] = useState<string>("");
   const [coordinated, setCoordinated] = useState(false);
   const [answersIncluded, setAnswersIncluded] = useState(false);
@@ -116,51 +135,62 @@ export function EvaluationUploadDialog({
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const relatedCoursesQuery = useCourseDetailRelatedCourses(studyPlanId, courseId, 0, 10000);
-  const isPlaceholderCourse = relatedCoursesQuery.data?.isPlaceholder ?? false;
-  const baseCourseOption = useMemo<CourseDetailRelatedCourse>(
-    () => ({
-      id: courseId,
-      code: courseCode,
-      name: courseName,
+  const relatedCoursesQuery = useCourseDetailRelatedCourses(
+    isCourseLocked ? studyPlanId : null,
+    baseCourse?.id ?? null,
+    0,
+    10000,
+  );
+  const isPlaceholderCourse = isCourseLocked && (relatedCoursesQuery.data?.isPlaceholder ?? false);
+  const baseCourseOption = useMemo<CourseDetailRelatedCourse | null>(() => {
+    if (!baseCourse) return null;
+    return {
+      id: baseCourse.id,
+      code: baseCourse.code,
+      name: baseCourse.name,
       credits: null,
       weeklyHours: null,
       relationKind: "base",
       isPlaceholder: isPlaceholderCourse,
       hasOfferings: false,
       totalEquivalents: relatedCoursesQuery.data?.totalCount ?? 0,
-    }),
-    [courseCode, courseId, courseName, isPlaceholderCourse, relatedCoursesQuery.data?.totalCount],
-  );
+    };
+  }, [baseCourse, isPlaceholderCourse, relatedCoursesQuery.data?.totalCount]);
   const courseOptions = useMemo<CourseDetailRelatedCourse[]>(() => {
+    if (!baseCourseOption) return [];
     if (!isPlaceholderCourse) return [baseCourseOption];
     return (relatedCoursesQuery.data?.data ?? [])
       .filter((option) => option.relationKind === "equivalent")
       .filter((option) => option.hasOfferings)
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [baseCourseOption, isPlaceholderCourse, relatedCoursesQuery.data?.data]);
-  const selectedCourse =
-    courseOptions.find((option) => String(option.id) === selectedCourseId) ?? null;
-  const effectiveCourseId = isPlaceholderCourse ? selectedCourse?.id : courseId;
+  const selectedRelatedCourse = isPlaceholderCourse
+    ? (courseOptions.find((option) => String(option.id) === selectedEquivalentId) ??
+      courseOptions[0] ??
+      null)
+    : baseCourseOption;
+  const effectiveCourseId = selectedRelatedCourse?.id ?? null;
 
-  const offeringTermsQuery = useCourseOfferingTerms(effectiveCourseId ?? null, null, null);
-  const selectedTermNumericId = termId ? Number(termId) : null;
-  const normalizedTermId = Number.isInteger(selectedTermNumericId) ? selectedTermNumericId : null;
-  const recentProfessorsQuery = useCourseRecentProfessors(
-    effectiveCourseId ?? null,
-    null,
-    null,
-    normalizedTermId,
-  );
-
+  const offeringTermsQuery = useCourseOfferingTerms(effectiveCourseId, null, null);
   const academicTerms = useMemo<AcademicTerm[]>(
     () => offeringTermsQuery.data ?? [],
     [offeringTermsQuery.data],
+  );
+  const selectedTerm =
+    academicTerms.find((term) => String(term.id) === termId) ?? academicTerms[0] ?? null;
+  const normalizedTermId = selectedTerm?.id ?? null;
+  const recentProfessorsQuery = useCourseRecentProfessors(
+    effectiveCourseId,
+    null,
+    null,
+    normalizedTermId,
   );
   const recentProfessors = useMemo<CourseRecentProfessor[]>(
     () => (normalizedTermId ? (recentProfessorsQuery.data ?? []) : []),
     [normalizedTermId, recentProfessorsQuery.data],
   );
+  const selectedProfessor =
+    recentProfessors.find((professor) => String(professor.professorId) === professorId) ?? null;
 
   const showNumberInput = EVALUATION_TYPES_WITH_NUMBER.includes(type);
   const showNameInput = type === "otro";
@@ -187,7 +217,8 @@ export function EvaluationUploadDialog({
     setNumberInput("");
     setName("");
     setTermId("");
-    setSelectedCourseId(String(courseId));
+    setBaseCourse(lockedCourse);
+    setSelectedEquivalentId("");
     setProfessorId("");
     setCoordinated(false);
     setAnswersIncluded(false);
@@ -195,19 +226,34 @@ export function EvaluationUploadDialog({
     setExtraordinary(false);
     setVariant("");
     setTurnstileToken(null);
-  }, [courseId]);
+  }, [lockedCourse]);
 
   const isDirty =
     evaluationFile !== null ||
     answersFile !== null ||
     numberInput.trim() !== "" ||
     name.trim() !== "" ||
+    (!isCourseLocked && baseCourse !== null) ||
     professorId !== "" ||
     coordinated ||
     answersIncluded ||
     answersSeparate ||
     extraordinary ||
     variant.trim() !== "";
+
+  const handleCourseChange = useCallback((course: CourseSearchOption | null) => {
+    setBaseCourse(course);
+    setSelectedEquivalentId("");
+    setTermId("");
+    setProfessorId("");
+    setVariant("");
+  }, []);
+
+  const handleRelatedCourseChange = useCallback((option: CourseDetailRelatedCourse | null) => {
+    setSelectedEquivalentId(option ? String(option.id) : "");
+    setTermId("");
+    setProfessorId("");
+  }, []);
 
   const handleRequestClose = useCallback(() => {
     if (isDirty) {
@@ -269,8 +315,8 @@ export function EvaluationUploadDialog({
   const handleSubmit = async () => {
     if (!evaluationFile || !effectiveCourseId) return;
 
-    const parsedTermId = termId ? Number(termId) : null;
-    const parsedProfessorId = professorId ? Number(professorId) : null;
+    const parsedTermId = selectedTerm ? Number(selectedTerm.id) : null;
+    const parsedProfessorId = selectedProfessor ? Number(selectedProfessor.professorId) : null;
     const parsedNumber = numberInput.trim() === "" ? null : Number(numberInput);
     const parsedName = name.trim() === "" ? null : name.trim();
     const parsedVariant = variant.trim() === "" ? null : Number(variant);
@@ -303,30 +349,44 @@ export function EvaluationUploadDialog({
     }
   };
 
-  const selectedTerm = academicTerms.find((t) => String(t.id) === termId) ?? null;
-  const selectedProfessor =
-    recentProfessors.find((p) => String(p.professorId) === professorId) ?? null;
-
-  if (!isPlaceholderCourse) {
-    if (selectedCourseId !== String(courseId)) setSelectedCourseId(String(courseId));
-  } else if (courseOptions.length > 0) {
-    if (!courseOptions.some((option) => String(option.id) === selectedCourseId)) {
-      setSelectedCourseId(String(courseOptions[0].id));
-    }
-  }
-
-  if (!termId && academicTerms.length > 0) {
-    setTermId(String(academicTerms[0].id));
-  } else if (termId && !academicTerms.some((term) => String(term.id) === termId)) {
-    setTermId(academicTerms.length > 0 ? String(academicTerms[0].id) : "");
-  }
-
-  if (professorId && !recentProfessors.some((p) => String(p.professorId) === professorId)) {
-    setProfessorId("");
-  }
+  const courseField = isCourseLocked ? (
+    <div className="space-y-2">
+      <Label>Curso</Label>
+      <SearchableCombobox
+        label="Curso"
+        placeholder="Selecciona un curso"
+        items={courseOptions}
+        value={selectedRelatedCourse}
+        onValueChange={handleRelatedCourseChange}
+        itemToString={formatCourseLabel}
+        disabled={!isPlaceholderCourse || courseOptions.length === 0}
+        emptyText="No se encontraron cursos."
+        container={comboboxPortalContainerRef}
+        listClassName="max-h-48 scrollbar-none"
+        triggerClassName="w-full min-w-0 justify-between overflow-hidden font-normal"
+      />
+    </div>
+  ) : (
+    <div className="space-y-2">
+      <Label htmlFor="evaluation-course">Curso</Label>
+      <CourseSearchCombobox
+        id="evaluation-course"
+        value={baseCourse}
+        onValueChange={handleCourseChange}
+        initialQuery={initialSearch}
+        container={comboboxPortalContainerRef}
+      />
+      {!baseCourse && (
+        <p className="text-muted-foreground text-xs">
+          Buscá por código o nombre. Solo aparecen cursos con oferta registrada.
+        </p>
+      )}
+    </div>
+  );
 
   const formFields = (
     <div className="space-y-5">
+      {!isCourseLocked && courseField}
       {/* Evaluation file drop zone */}
       <div className="space-y-2">
         <Label>Archivo de la evaluación</Label>
@@ -376,22 +436,7 @@ export function EvaluationUploadDialog({
         />
       </div>
 
-      <div className="space-y-2">
-        <Label>Curso</Label>
-        <SearchableCombobox
-          label="Curso"
-          placeholder="Selecciona un curso"
-          items={courseOptions}
-          value={selectedCourse}
-          onValueChange={(option) => setSelectedCourseId(option ? String(option.id) : "")}
-          itemToString={formatCourseLabel}
-          disabled={!isPlaceholderCourse || courseOptions.length === 0}
-          emptyText="No se encontraron cursos."
-          container={comboboxPortalContainerRef}
-          listClassName="max-h-48 scrollbar-none"
-          triggerClassName="w-full min-w-0 justify-between overflow-hidden font-normal"
-        />
-      </div>
+      {isCourseLocked && courseField}
 
       {/* Period + Professor */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

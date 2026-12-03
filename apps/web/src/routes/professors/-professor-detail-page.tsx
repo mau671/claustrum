@@ -96,7 +96,12 @@ function ProfessorCourseFilter({
         items={courses}
         value={selectedCourses}
         onValueChange={(items) => onSelectCourses(items.map((course) => course.id))}
-        itemToString={(course) => `${course.code}: ${course.name}`}
+        itemToString={(course) => course.code}
+        renderItem={(course) => (
+          <span className="block w-full min-w-0 truncate">
+            {course.code}: {course.name}
+          </span>
+        )}
         emptyText="No hay cursos con reseñas para este profesor."
         chipsClassName="w-full sm:w-72"
       />

@@ -42,17 +42,22 @@ export function CourseSearchCombobox({
     if (!isOpen) return;
     const restored = lastQueryRef.current || query;
     if (!restored) return;
-    const attempt = () => {
-      if (inputRef.current) {
-        inputRef.current.value = restored;
-        setQuery(restored);
-      } else {
-        setTimeout(attempt, 50);
-      }
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const attempt = (delay: number) => {
+      const t = setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.value = restored;
+          // Force Base UI to re-sync by blurring and focusing
+          inputRef.current.focus();
+        } else {
+          attempt(delay + 50);
+        }
+      }, delay);
+      timers.push(t);
     };
-    const timer = setTimeout(attempt, 50);
-    return () => clearTimeout(timer);
-  }, [isOpen, query]);
+    attempt(100);
+    return () => timers.forEach(clearTimeout);
+  }, [isOpen]);
 
   const emptyText = !hasQuery
     ? `Escribí al menos ${MIN_QUERY_LENGTH} caracteres.`

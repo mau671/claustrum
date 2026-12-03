@@ -508,7 +508,7 @@ export function EvaluationsPage() {
         <Button
           type="button"
           variant="outline"
-          className="h-9 w-full gap-2 sm:w-auto"
+          className="h-9 w-full gap-2 sm:h-9 sm:w-auto"
           onClick={handleOpenUpload}
         >
           <Icon icon={FileUpIcon} size={16} className="size-4" />

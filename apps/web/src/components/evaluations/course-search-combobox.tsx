@@ -1,5 +1,5 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import type { SearchableComboboxProps } from "@/components/ui/searchable-combobox";
 import type { CourseSearchOption } from "@/lib/evaluations/api";
@@ -31,14 +31,7 @@ export function CourseSearchCombobox({
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
   const hasQuery = normalizedQuery.length >= MIN_QUERY_LENGTH;
-  const options = useMemo(() => {
-    if (!hasQuery) return [];
-    const results = searchQuery.data ?? [];
-    if (value && !results.some((course) => course.id === value.id)) {
-      return [value, ...results];
-    }
-    return results;
-  }, [hasQuery, searchQuery.data, value]);
+  const options = hasQuery ? (searchQuery.data ?? []) : [];
   const isLoading = hasQuery && searchQuery.isFetching;
 
   const emptyText = !hasQuery

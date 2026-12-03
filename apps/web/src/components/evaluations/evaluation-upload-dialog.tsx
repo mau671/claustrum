@@ -388,11 +388,6 @@ export function EvaluationUploadDialog({
         initialQuery={initialSearch}
         container={comboboxPortalContainerRef}
       />
-      {!baseCourse && (
-        <p className="text-muted-foreground text-xs">
-          Buscá por código o nombre. Solo aparecen cursos con oferta registrada.
-        </p>
-      )}
     </div>
   );
 

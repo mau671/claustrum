@@ -39,13 +39,16 @@ export function CourseSearchCombobox({
   const isLoading = hasQuery && searchQuery.isFetching;
 
   useEffect(() => {
-    if (isOpen && inputRef.current) {
-      const restored = lastQueryRef.current || query;
-      if (restored) {
+    if (!isOpen) return;
+    const restored = lastQueryRef.current || query;
+    if (!restored) return;
+    const timer = setTimeout(() => {
+      if (inputRef.current) {
         inputRef.current.value = restored;
         setQuery(restored);
       }
-    }
+    }, 50);
+    return () => clearTimeout(timer);
   }, [isOpen, query]);
 
   const emptyText = !hasQuery

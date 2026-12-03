@@ -1229,13 +1229,13 @@ def generate_minimal_delta_seed(
                 term_ids_sql = ", ".join(str(value) for value in sorted(term_ids))
                 where_clause = ""
                 if table == "course_offering":
-                    where_clause = f"WHERE academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[]) AND is_active = TRUE"
+                    where_clause = f"WHERE academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[])"
                 elif table == "course_offering_group":
-                    where_clause = f"WHERE course_offering_id IN (SELECT id FROM public.course_offering WHERE academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[])) AND is_active = TRUE"
+                    where_clause = f"WHERE course_offering_id IN (SELECT id FROM public.course_offering WHERE academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[]))"
                 elif table == "course_offering_group_professor":
-                    where_clause = f"WHERE course_offering_group_id IN (SELECT g.id FROM public.course_offering_group g JOIN public.course_offering co ON co.id = g.course_offering_id WHERE co.academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[])) AND is_active = TRUE"
+                    where_clause = f"WHERE course_offering_group_id IN (SELECT g.id FROM public.course_offering_group g JOIN public.course_offering co ON co.id = g.course_offering_id WHERE co.academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[]))"
                 elif table == "course_offering_meeting":
-                    where_clause = f"WHERE course_offering_group_id IN (SELECT g.id FROM public.course_offering_group g JOIN public.course_offering co ON co.id = g.course_offering_id WHERE co.academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[])) AND is_active = TRUE"
+                    where_clause = f"WHERE course_offering_group_id IN (SELECT g.id FROM public.course_offering_group g JOIN public.course_offering co ON co.id = g.course_offering_id WHERE co.academic_term_id = ANY(ARRAY[{term_ids_sql}]::BIGINT[]))"
                 
                 existing_rows = load_existing_rows_by_id(db_url, table, columns, column_types, where_clause)
         else:

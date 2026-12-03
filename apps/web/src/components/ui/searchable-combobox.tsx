@@ -59,10 +59,11 @@ type SharedProps<T extends ComboboxItemShape> = {
   filteredItems?: T[];
   /** Controlled search input, for server-side search. */
   inputValue?: string;
-  onInputValueChange?: (value: string) => void;
+  onInputValueChange?: (value: string, eventDetails?: { reason?: string }) => void;
   /** Announced politely by screen readers, e.g. "Buscando cursos...". */
   status?: string;
   autoHighlight?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 export type SearchableComboboxProps<T extends ComboboxItemShape> = SharedProps<T> &
@@ -106,6 +107,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
     onInputValueChange,
     status,
     autoHighlight,
+    onOpenChange,
   } = props;
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -130,6 +132,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
       filteredItems={filteredItems}
       inputValue={inputValue}
       onInputValueChange={onInputValueChange}
+      onOpenChange={onOpenChange}
       autoHighlight={autoHighlight}
     >
       {isMultiple ? (

@@ -1,5 +1,5 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { SearchableComboboxProps } from "@/components/ui/searchable-combobox";
 import type { CourseSearchOption } from "@/lib/evaluations/api";
@@ -27,6 +27,7 @@ export function CourseSearchCombobox({
   disabled = false,
 }: CourseSearchComboboxProps) {
   const [query, setQuery] = useState(initialQuery);
+  const isOpenRef = useRef(false);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
@@ -49,7 +50,16 @@ export function CourseSearchCombobox({
       items={options}
       filteredItems={options}
       inputValue={query}
-      onInputValueChange={setQuery}
+      onInputValueChange={(next, eventDetails) => {
+        // Base UI clears the input on close (inputClear). Ignore that so the
+        // typed search survives selection and reopening, but only when the
+        // popup is closing (isOpenRef is false). While open, allow clears.
+        if (eventDetails?.reason === "inputClear" && !isOpenRef.current) return;
+        setQuery(next);
+      }}
+      onOpenChange={(open) => {
+        isOpenRef.current = open;
+      }}
       value={value}
       onValueChange={onValueChange}
       itemToString={(course) => `${course.code}: ${course.name}`}

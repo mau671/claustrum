@@ -43,10 +43,9 @@ export function CourseSearchCombobox({
     const el = document.querySelector(
       'input[placeholder="Buscar curso..."]',
     ) as HTMLInputElement | null;
-    if (el && el.value === "") {
+    if (el) {
       el.value = restored;
-      // Trigger input event so Base UI picks up the change
-      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: restored }));
     }
   });
 

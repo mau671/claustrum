@@ -19,6 +19,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  ComboboxCollection,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxSeparator,
+} from "@/components/ui/combobox";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -48,7 +55,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { toast } from "@/components/ui/toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { formatClosedTermLabel } from "@/lib/academic-terms";
+import {
+  formatClosedTermLabel,
+  formatTermNameWithoutYear,
+  groupTermsByYear,
+} from "@/lib/academic-terms";
 import { getTurnstileSiteKey } from "@/lib/env/public";
 import {
   EVALUATION_TYPE_LABELS,
@@ -176,6 +187,7 @@ export function EvaluationUploadDialog({
     () => offeringTermsQuery.data ?? [],
     [offeringTermsQuery.data],
   );
+  const academicTermGroups = useMemo(() => groupTermsByYear(academicTerms), [academicTerms]);
   const selectedTerm =
     academicTerms.find((term) => String(term.id) === termId) ?? academicTerms[0] ?? null;
   const normalizedTermId = selectedTerm?.id ?? null;
@@ -452,19 +464,37 @@ export function EvaluationUploadDialog({
                   ? "Selecciona un curso"
                   : "Sin períodos con oferta"
             }
-            items={academicTerms}
-            value={selectedTerm}
+            items={academicTermGroups}
+            value={selectedTerm as unknown as (typeof academicTermGroups)[number] | null}
             onValueChange={(term) => {
-              setTermId(term ? String(term.id) : "");
+              const selected = term as unknown as AcademicTerm | null;
+              setTermId(selected ? String(selected.id) : "");
               setProfessorId("");
             }}
-            itemToString={(term) => formatClosedTermLabel(term)}
+            itemToString={(group) => group.value}
+            valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
             disabled={!effectiveCourseId || academicTerms.length === 0}
             showSearch={false}
             emptyText="No se encontraron períodos."
             container={comboboxPortalContainerRef}
             listClassName="max-h-48 scrollbar-none"
-          />
+          >
+            {(group, index) => (
+              <ComboboxGroup key={group.value} items={group.items}>
+                <ComboboxLabel className="text-xs font-semibold">{group.value}</ComboboxLabel>
+                <ComboboxCollection>
+                  {(term: AcademicTerm) => (
+                    <ComboboxItem key={term.id} value={term}>
+                      <span className="block min-w-0 flex-1 truncate text-xs">
+                        {formatTermNameWithoutYear(term.display_name)}
+                      </span>
+                    </ComboboxItem>
+                  )}
+                </ComboboxCollection>
+                {index < academicTermGroups.length - 1 && <ComboboxSeparator />}
+              </ComboboxGroup>
+            )}
+          </SearchableCombobox>
         </div>
 
         <div className="space-y-2">

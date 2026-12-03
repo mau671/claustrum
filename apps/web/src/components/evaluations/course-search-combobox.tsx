@@ -1,5 +1,5 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { SearchableComboboxProps } from "@/components/ui/searchable-combobox";
 import type { CourseSearchOption } from "@/lib/evaluations/api";
@@ -31,7 +31,14 @@ export function CourseSearchCombobox({
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
   const hasQuery = normalizedQuery.length >= MIN_QUERY_LENGTH;
-  const options = hasQuery ? (searchQuery.data ?? []) : [];
+  const options = useMemo(() => {
+    if (!hasQuery) return [];
+    const results = searchQuery.data ?? [];
+    if (value && !results.some((course) => course.id === value.id)) {
+      return [value, ...results];
+    }
+    return results;
+  }, [hasQuery, searchQuery.data, value]);
   const isLoading = hasQuery && searchQuery.isFetching;
 
   const emptyText = !hasQuery
@@ -53,6 +60,7 @@ export function CourseSearchCombobox({
       value={value}
       onValueChange={onValueChange}
       itemToString={(course) => `${course.code}: ${course.name}`}
+      valueToString={(course) => `${course.code}: ${course.name}`}
       renderItem={(course) => (
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="text-muted-foreground shrink-0 font-mono text-[11px]">

@@ -1,5 +1,5 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { SearchableComboboxProps } from "@/components/ui/searchable-combobox";
 import type { CourseSearchOption } from "@/lib/evaluations/api";
@@ -29,12 +29,24 @@ export function CourseSearchCombobox({
   const [query, setQuery] = useState(initialQuery);
   const isOpenRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastQueryRef = useRef(initialQuery);
+  const [isOpen, setIsOpen] = useState(false);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
   const hasQuery = normalizedQuery.length >= MIN_QUERY_LENGTH;
   const options = hasQuery ? (searchQuery.data ?? []) : [];
   const isLoading = hasQuery && searchQuery.isFetching;
+
+  useEffect(() => {
+    if (isOpen && inputRef.current) {
+      const restored = lastQueryRef.current || query;
+      if (restored) {
+        inputRef.current.value = restored;
+        setQuery(restored);
+      }
+    }
+  }, [isOpen, query]);
 
   const emptyText = !hasQuery
     ? `Escribí al menos ${MIN_QUERY_LENGTH} caracteres.`
@@ -50,19 +62,14 @@ export function CourseSearchCombobox({
       placeholder="Ej: MA1102 o Cálculo Diferencial"
       items={options}
       filteredItems={options}
-      inputValue={query}
       onInputValueChange={(next, eventDetails) => {
         if (eventDetails?.reason === "inputClear" && !isOpenRef.current) return;
+        lastQueryRef.current = next;
         setQuery(next);
       }}
       onOpenChange={(open) => {
         isOpenRef.current = open;
-        if (open && inputRef.current) {
-          // Restore the typed search after Base UI clears it on close.
-          inputRef.current.value = query;
-          // Trigger a re-render so the controlled inputValue syncs.
-          setQuery((prev) => prev);
-        }
+        setIsOpen(open);
       }}
       inputRef={inputRef}
       value={value}

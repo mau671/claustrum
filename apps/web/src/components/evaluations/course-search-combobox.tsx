@@ -40,8 +40,13 @@ export function CourseSearchCombobox({
   useEffect(() => {
     const restored = lastQueryRef.current || query;
     if (!restored) return;
-    if (inputRef.current && inputRef.current.value === "") {
-      inputRef.current.value = restored;
+    const el = document.querySelector(
+      'input[placeholder="Buscar curso..."]',
+    ) as HTMLInputElement | null;
+    if (el && el.value === "") {
+      el.value = restored;
+      // Trigger input event so Base UI picks up the change
+      el.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
 

@@ -28,6 +28,7 @@ export function CourseSearchCombobox({
 }: CourseSearchComboboxProps) {
   const [query, setQuery] = useState(initialQuery);
   const isOpenRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
@@ -51,15 +52,19 @@ export function CourseSearchCombobox({
       filteredItems={options}
       inputValue={query}
       onInputValueChange={(next, eventDetails) => {
-        // Base UI clears the input on close (inputClear). Ignore that so the
-        // typed search survives selection and reopening, but only when the
-        // popup is closing (isOpenRef is false). While open, allow clears.
         if (eventDetails?.reason === "inputClear" && !isOpenRef.current) return;
         setQuery(next);
       }}
       onOpenChange={(open) => {
         isOpenRef.current = open;
+        if (open && inputRef.current) {
+          // Restore the typed search after Base UI clears it on close.
+          inputRef.current.value = query;
+          // Trigger a re-render so the controlled inputValue syncs.
+          setQuery((prev) => prev);
+        }
       }}
+      inputRef={inputRef}
       value={value}
       onValueChange={onValueChange}
       itemToString={(course) => `${course.code}: ${course.name}`}

@@ -64,6 +64,7 @@ type SharedProps<T extends ComboboxItemShape> = {
   status?: string;
   autoHighlight?: boolean;
   onOpenChange?: (open: boolean) => void;
+  inputRef?: React.Ref<HTMLInputElement>;
 };
 
 export type SearchableComboboxProps<T extends ComboboxItemShape> = SharedProps<T> &
@@ -108,6 +109,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
     status,
     autoHighlight,
     onOpenChange,
+    inputRef,
   } = props;
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -189,6 +191,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
         {shouldShowSearch && (
           <div className="border-b p-2">
             <ComboboxInput
+              ref={inputRef}
               className="rounded-md before:rounded-[calc(var(--radius-md)-1px)]"
               placeholder={`Buscar ${label.toLowerCase()}...`}
               showTrigger={false}

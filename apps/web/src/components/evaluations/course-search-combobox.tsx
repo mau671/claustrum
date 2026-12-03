@@ -42,12 +42,15 @@ export function CourseSearchCombobox({
     if (!isOpen) return;
     const restored = lastQueryRef.current || query;
     if (!restored) return;
-    const timer = setTimeout(() => {
+    const attempt = () => {
       if (inputRef.current) {
         inputRef.current.value = restored;
         setQuery(restored);
+      } else {
+        setTimeout(attempt, 50);
       }
-    }, 50);
+    };
+    const timer = setTimeout(attempt, 50);
     return () => clearTimeout(timer);
   }, [isOpen, query]);
 

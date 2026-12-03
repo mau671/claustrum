@@ -494,52 +494,76 @@ export function EvaluationUploadDialog({
 
       {/* Type + Number / Custom name */}
       <div className="space-y-3">
-        <div className="space-y-2">
-          <Label htmlFor="evaluation-type">Tipo de evaluación</Label>
-          <SearchableCombobox
-            id="evaluation-type"
-            label="Tipo"
-            ariaLabel="Tipo de evaluación"
-            items={EVALUATION_TYPES}
-            value={selectedType}
-            onValueChange={(option) => {
-              if (!option) return;
-              setType(option.value);
-              setNumberInput("");
-              setName("");
-            }}
-            itemToString={(option) => option.label}
-            emptyText="No se encontraron tipos."
-            container={comboboxPortalContainerRef}
-            listClassName="max-h-48 scrollbar-none"
-            triggerClassName="justify-between"
-          />
-        </div>
+        {showNumberInput ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="evaluation-type">Tipo de evaluación</Label>
+              <SearchableCombobox
+                id="evaluation-type"
+                label="Tipo"
+                ariaLabel="Tipo de evaluación"
+                items={EVALUATION_TYPES}
+                value={selectedType}
+                onValueChange={(option) => {
+                  if (!option) return;
+                  setType(option.value);
+                  setNumberInput("");
+                  setName("");
+                }}
+                itemToString={(option) => option.label}
+                emptyText="No se encontraron tipos."
+                container={comboboxPortalContainerRef}
+                listClassName="max-h-48 scrollbar-none"
+                triggerClassName="justify-between"
+              />
+            </div>
 
-        {showNumberInput && (
+            <div className="space-y-2">
+              <Label htmlFor="evaluation-number">Número de evaluación</Label>
+              <NumberField
+                id="evaluation-number"
+                min={1}
+                max={99}
+                step={1}
+                value={numberInput.trim() === "" ? null : Number(numberInput)}
+                onValueChange={(value) =>
+                  setNumberInput(
+                    value !== null && value !== undefined && !Number.isNaN(value)
+                      ? String(value)
+                      : "",
+                  )
+                }
+                className="w-full"
+              >
+                <NumberFieldGroup className="h-9 w-full sm:h-8">
+                  <NumberFieldDecrement aria-label="Disminuir número" />
+                  <NumberFieldInput placeholder="Ej: 1" />
+                  <NumberFieldIncrement aria-label="Aumentar número" />
+                </NumberFieldGroup>
+              </NumberField>
+            </div>
+          </div>
+        ) : (
           <div className="space-y-2">
-            <Label htmlFor="evaluation-number">Número de evaluación</Label>
-            <NumberField
-              id="evaluation-number"
-              min={1}
-              max={99}
-              step={1}
-              value={numberInput.trim() === "" ? null : Number(numberInput)}
-              onValueChange={(value) =>
-                setNumberInput(
-                  value !== null && value !== undefined && !Number.isNaN(value)
-                    ? String(value)
-                    : "",
-                )
-              }
-              className="w-full"
-            >
-              <NumberFieldGroup className="h-9 w-full sm:h-8">
-                <NumberFieldDecrement aria-label="Disminuir número" />
-                <NumberFieldInput placeholder="Ej: 1" />
-                <NumberFieldIncrement aria-label="Aumentar número" />
-              </NumberFieldGroup>
-            </NumberField>
+            <Label htmlFor="evaluation-type">Tipo de evaluación</Label>
+            <SearchableCombobox
+              id="evaluation-type"
+              label="Tipo"
+              ariaLabel="Tipo de evaluación"
+              items={EVALUATION_TYPES}
+              value={selectedType}
+              onValueChange={(option) => {
+                if (!option) return;
+                setType(option.value);
+                setNumberInput("");
+                setName("");
+              }}
+              itemToString={(option) => option.label}
+              emptyText="No se encontraron tipos."
+              container={comboboxPortalContainerRef}
+              listClassName="max-h-48 scrollbar-none"
+              triggerClassName="justify-between"
+            />
           </div>
         )}
 
@@ -605,19 +629,22 @@ export function EvaluationUploadDialog({
         </div>
 
         <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex h-7 items-center justify-between gap-2">
             <Label htmlFor="evaluation-variant">Variante</Label>
-            {variant.trim() !== "" && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground h-7 px-2 text-xs"
-                onClick={() => setVariant("")}
-              >
-                Quitar variante
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "text-muted-foreground h-7 px-2 text-xs",
+                variant.trim() === "" && "pointer-events-none invisible",
+              )}
+              onClick={() => setVariant("")}
+              aria-hidden={variant.trim() === ""}
+              tabIndex={variant.trim() === "" ? -1 : 0}
+            >
+              Quitar variante
+            </Button>
           </div>
           <NumberField
             id="evaluation-variant"

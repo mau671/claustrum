@@ -37,6 +37,20 @@ export function CourseSearchCombobox({
   const options = hasQuery ? (searchQuery.data ?? []) : [];
   const isLoading = hasQuery && searchQuery.isFetching;
 
+  // Restore the search text whenever the input is empty but we have a last search.
+  const restored = lastQueryRef.current || query;
+  if (restored) {
+    const el =
+      typeof document !== "undefined"
+        ? (document.querySelector(
+            'input[placeholder="Buscar curso..."]',
+          ) as HTMLInputElement | null)
+        : null;
+    if (el && el.value === "") {
+      el.value = restored;
+    }
+  }
+
   const emptyText = !hasQuery
     ? `Escribí al menos ${MIN_QUERY_LENGTH} caracteres.`
     : isLoading

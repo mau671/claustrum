@@ -30,7 +30,6 @@ export function CourseSearchCombobox({
   const isOpenRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastQueryRef = useRef(initialQuery);
-  const [isOpen, setIsOpen] = useState(false);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery);
@@ -39,25 +38,12 @@ export function CourseSearchCombobox({
   const isLoading = hasQuery && searchQuery.isFetching;
 
   useEffect(() => {
-    if (!isOpen) return;
     const restored = lastQueryRef.current || query;
     if (!restored) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const attempt = (delay: number) => {
-      const t = setTimeout(() => {
-        if (inputRef.current) {
-          inputRef.current.value = restored;
-          // Force Base UI to re-sync by blurring and focusing
-          inputRef.current.focus();
-        } else {
-          attempt(delay + 50);
-        }
-      }, delay);
-      timers.push(t);
-    };
-    attempt(100);
-    return () => timers.forEach(clearTimeout);
-  }, [isOpen]);
+    if (inputRef.current && inputRef.current.value === "") {
+      inputRef.current.value = restored;
+    }
+  });
 
   const emptyText = !hasQuery
     ? `Escribí al menos ${MIN_QUERY_LENGTH} caracteres.`
@@ -80,7 +66,6 @@ export function CourseSearchCombobox({
       }}
       onOpenChange={(open) => {
         isOpenRef.current = open;
-        setIsOpen(open);
       }}
       inputRef={inputRef}
       value={value}

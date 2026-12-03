@@ -386,7 +386,6 @@ export function EvaluationUploadDialog({
         value={baseCourse}
         onValueChange={handleCourseChange}
         initialQuery={initialSearch}
-        container={comboboxPortalContainerRef}
       />
     </div>
   );
@@ -607,144 +606,152 @@ export function EvaluationUploadDialog({
         )}
       </div>
 
-      {/* Checkboxes */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="is-catedra"
-            checked={coordinated}
-            onCheckedChange={(v) => setCoordinated(v === true)}
-          />
-          <Label htmlFor="is-catedra" className="text-sm font-normal">
-            Es de cátedra
-          </Label>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="includes-answers"
-            checked={answersIncluded}
-            onCheckedChange={(v) => setAnswersIncluded(v === true)}
-          />
-          <Label htmlFor="includes-answers" className="text-sm font-normal">
-            Incluye respuestas o solucionario
-          </Label>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="has-separate-answers"
-            checked={answersSeparate}
-            onCheckedChange={(v) => setAnswersSeparate(v === true)}
-          />
-          <Label htmlFor="has-separate-answers" className="text-sm font-normal">
-            Respuestas en archivo aparte
-          </Label>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="extraordinary"
-            checked={extraordinary}
-            onCheckedChange={(v) => setExtraordinary(v === true)}
-          />
-          <Label htmlFor="extraordinary" className="text-sm font-normal">
-            Examen extraordinario
-          </Label>
-        </div>
-
-        <div className="space-y-2 pt-1">
-          <div className="flex h-7 items-center justify-between gap-2">
-            <Label htmlFor="evaluation-variant">Variante</Label>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className={cn(
-                "text-muted-foreground h-7 px-2 text-xs",
-                variant.trim() === "" && "pointer-events-none invisible",
-              )}
-              onClick={() => setVariant("")}
-              aria-hidden={variant.trim() === ""}
-              tabIndex={variant.trim() === "" ? -1 : 0}
-            >
-              Quitar variante
-            </Button>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Checkboxes */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="is-catedra"
+              checked={coordinated}
+              onCheckedChange={(v) => setCoordinated(v === true)}
+            />
+            <Label htmlFor="is-catedra" className="text-sm font-normal">
+              Es de cátedra
+            </Label>
           </div>
-          <NumberField
-            id="evaluation-variant"
-            min={1}
-            max={99}
-            step={1}
-            value={variant.trim() === "" ? null : Number(variant)}
-            onValueChange={(value) =>
-              setVariant(
-                value !== null && value !== undefined && !Number.isNaN(value) ? String(value) : "",
-              )
-            }
-            className="w-full"
-          >
-            <NumberFieldGroup className="h-9 w-full sm:h-8">
-              <NumberFieldDecrement aria-label="Disminuir variante" />
-              <NumberFieldInput placeholder="Ej: 2" />
-              <NumberFieldIncrement aria-label="Aumentar variante" />
-            </NumberFieldGroup>
-          </NumberField>
-          <p className="text-muted-foreground text-xs">
-            Solo si hay varias versiones del mismo examen.
-          </p>
-        </div>
-      </div>
 
-      {/* Answers file */}
-      {answersSeparate && (
-        <div className="space-y-2">
-          <Label>Archivo de respuestas (PDF)</Label>
-          {!answersFile ? (
-            <button
-              type="button"
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => handleDrop(e, "answers")}
-              className={`w-full cursor-pointer rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
-                isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-              }`}
-              onClick={() => document.getElementById("answers-file-input")?.click()}
-            >
-              <p className="text-muted-foreground text-sm">
-                Arrastra el PDF de respuestas aquí o haz clic
-              </p>
-              <p className="text-muted-foreground mt-1 text-xs">Máximo 10 MB</p>
-            </button>
-          ) : (
-            <div className="flex items-center justify-between rounded-lg border p-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{answersFile.name}</p>
-                <p className="text-muted-foreground text-xs">{formatFileSize(answersFile.size)}</p>
-              </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="includes-answers"
+              checked={answersIncluded}
+              onCheckedChange={(v) => setAnswersIncluded(v === true)}
+            />
+            <Label htmlFor="includes-answers" className="text-sm font-normal">
+              Incluye respuestas o solucionario
+            </Label>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="has-separate-answers"
+              checked={answersSeparate}
+              onCheckedChange={(v) => setAnswersSeparate(v === true)}
+            />
+            <Label htmlFor="has-separate-answers" className="text-sm font-normal">
+              Respuestas en archivo aparte
+            </Label>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="extraordinary"
+              checked={extraordinary}
+              onCheckedChange={(v) => setExtraordinary(v === true)}
+            />
+            <Label htmlFor="extraordinary" className="text-sm font-normal">
+              Examen extraordinario
+            </Label>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div className="flex h-7 items-center justify-between gap-2">
+              <Label htmlFor="evaluation-variant">Variante</Label>
               <Button
+                type="button"
                 variant="ghost"
-                size="icon"
-                onClick={() => setAnswersFile(null)}
-                aria-label="Quitar archivo"
+                size="sm"
+                className={cn(
+                  "text-muted-foreground h-7 px-2 text-xs",
+                  variant.trim() === "" && "pointer-events-none invisible",
+                )}
+                onClick={() => setVariant("")}
+                aria-hidden={variant.trim() === ""}
+                tabIndex={variant.trim() === "" ? -1 : 0}
               >
-                <X className="size-4" />
+                Quitar variante
               </Button>
             </div>
-          )}
-          <input
-            id="answers-file-input"
-            type="file"
-            accept="application/pdf"
-            aria-label="Seleccionar PDF de respuestas"
-            className="hidden"
-            onChange={(e) => handleFileInput(e, "answers")}
-          />
+            <NumberField
+              id="evaluation-variant"
+              min={1}
+              max={99}
+              step={1}
+              value={variant.trim() === "" ? null : Number(variant)}
+              onValueChange={(value) =>
+                setVariant(
+                  value !== null && value !== undefined && !Number.isNaN(value)
+                    ? String(value)
+                    : "",
+                )
+              }
+              className="w-full"
+            >
+              <NumberFieldGroup className="h-9 w-full sm:h-8">
+                <NumberFieldDecrement aria-label="Disminuir variante" />
+                <NumberFieldInput placeholder="Ej: 2" />
+                <NumberFieldIncrement aria-label="Aumentar variante" />
+              </NumberFieldGroup>
+            </NumberField>
+            <p className="text-muted-foreground text-xs">
+              Solo si hay varias versiones del mismo examen.
+            </p>
+          </div>
         </div>
-      )}
+
+        {/* Answers file */}
+        {answersSeparate && (
+          <div className="space-y-2">
+            <Label>Archivo de respuestas (PDF)</Label>
+            {!answersFile ? (
+              <button
+                type="button"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => handleDrop(e, "answers")}
+                className={`w-full cursor-pointer rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
+                  isDragging
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:border-primary/50"
+                }`}
+                onClick={() => document.getElementById("answers-file-input")?.click()}
+              >
+                <p className="text-muted-foreground text-sm">
+                  Arrastra el PDF de respuestas aquí o haz clic
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">Máximo 10 MB</p>
+              </button>
+            ) : (
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{answersFile.name}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {formatFileSize(answersFile.size)}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setAnswersFile(null)}
+                  aria-label="Quitar archivo"
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            )}
+            <input
+              id="answers-file-input"
+              type="file"
+              accept="application/pdf"
+              aria-label="Seleccionar PDF de respuestas"
+              className="hidden"
+              onChange={(e) => handleFileInput(e, "answers")}
+            />
+          </div>
+        )}
+      </div>
 
       {turnstileSiteKey ? (
         <TurnstileWidget

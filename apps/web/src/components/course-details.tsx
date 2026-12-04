@@ -11,7 +11,6 @@ import {
   FileText,
   FileUp,
   GraduationCap,
-  Minus,
   Pencil,
   Plus,
   ShieldCheck,
@@ -77,7 +76,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Frame, FrameHeader, FramePanel } from "@/components/ui/frame";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   NumberField,
@@ -687,6 +685,7 @@ export function CourseDetails({
   const [offeringTermId, setOfferingTermId] = useState<string>("");
   const [attemptCourseId, setAttemptCourseId] = useState(course.id);
   const comboboxPortalContainerRef = useRef<HTMLDivElement | null>(null);
+  const editComboboxPortalContainerRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
   const updateCourseAttempt = useUpdateCourseAttempt();
   const deleteCourseAttempt = useDeleteCourseAttempt();
@@ -907,6 +906,8 @@ export function CourseDetails({
     academicTerms.find((term) => String(term.id) === academicTermId) ?? null;
   const selectedEditTerm =
     academicTerms.find((term) => String(term.id) === editAcademicTermId) ?? null;
+  const selectedEditAttemptCourse =
+    attemptCourseOptions.find((option) => String(option.id) === editAttemptCourseId) ?? null;
 
   /* --- handlers (preserved) --- */
 
@@ -999,27 +1000,6 @@ export function CourseDetails({
     setGradeInput("");
     setProgressStatus("approved");
     if (isPlaceholderCourse) setAttemptCourseId(course.id);
-  };
-
-  const handleEditGradeInputChange = (value: string) => {
-    if (value === "") {
-      setEditGradeInput("");
-      return;
-    }
-    if (!/^\d{0,3}(\.\d{0,2})?$/.test(value)) return;
-    const parsed = Number(value);
-    if (Number.isNaN(parsed)) return;
-    setEditGradeInput(String(Math.min(100, Math.max(0, parsed))));
-  };
-
-  const handleEditGradeStep = (delta: number) => {
-    const current = editGradeInput.trim() === "" ? 0 : Number(editGradeInput);
-    if (Number.isNaN(current)) {
-      setEditGradeInput("0");
-      return;
-    }
-    const next = Math.min(100, Math.max(0, Math.round((current + delta) * 100) / 100));
-    setEditGradeInput(String(next));
   };
 
   const openEditAttempt = (attempt: CourseAttempt) => {
@@ -1118,6 +1098,8 @@ export function CourseDetails({
   const currentStatus = course.status;
   const requiresProgressGrade = progressStatus === "approved" || progressStatus === "failed";
   const canSaveProgress = !!selectedAttemptCourse;
+  const requiresEditGrade = editStatus === "approved" || editStatus === "failed";
+  const canSaveEdit = !!selectedEditAttemptCourse;
   const isStatusFromAnotherSource =
     (currentStatus === "approved" || currentStatus === "in_progress") &&
     (course.statusOriginType === "same_course_global" || course.statusOriginType === "equivalent");
@@ -1125,6 +1107,7 @@ export function CourseDetails({
   const showOriginItem = isStatusFromAnotherSource && !hasOriginInHistory;
 
   if (!requiresProgressGrade && gradeInput !== "") setGradeInput("");
+  if (!requiresEditGrade && editGradeInput !== "") setEditGradeInput("");
 
   const progressForm = (
     <div className="w-full max-w-full min-w-0 space-y-6">
@@ -1243,6 +1226,130 @@ export function CourseDetails({
           <NumberFieldGroup className="h-9 w-full sm:h-8">
             <NumberFieldDecrement aria-label="Disminuir nota" />
             <NumberFieldInput placeholder={requiresProgressGrade ? "0 a 100" : "No aplica"} />
+            <NumberFieldIncrement aria-label="Aumentar nota" />
+          </NumberFieldGroup>
+        </NumberField>
+      </div>
+    </div>
+  );
+
+  const editForm = (
+    <div className="w-full max-w-full min-w-0 space-y-6">
+      <div className="w-full max-w-full min-w-0">
+        <Label className="text-sm">Curso a editar</Label>
+        <SearchableCombobox
+          label="Curso"
+          ariaLabel="Curso a editar"
+          placeholder="Selecciona un curso"
+          items={attemptCourseOptions}
+          value={selectedEditAttemptCourse}
+          onValueChange={(target) => setEditAttemptCourseId(target ? String(target.id) : course.id)}
+          itemToString={formatCourseLabel}
+          disabled={!isPlaceholderCourse || attemptCourseOptions.length === 0}
+          emptyText="No se encontraron cursos."
+          container={editComboboxPortalContainerRef}
+          triggerClassName="mt-2 w-full max-w-full min-w-0 overflow-hidden"
+          renderItem={(target) => (
+            <span className="block min-w-0 flex-1 truncate">{formatCourseLabel(target)}</span>
+          )}
+        />
+      </div>
+
+      <div className="w-full max-w-full min-w-0">
+        <Label className="text-sm">Periodo</Label>
+        <SearchableCombobox
+          label="Período"
+          placeholder="Selecciona un periodo"
+          items={academicTermGroups}
+          value={selectedEditTerm as unknown as (typeof academicTermGroups)[number] | null}
+          onValueChange={(term) => {
+            const selected = term as unknown as AcademicTerm | null;
+            setEditAcademicTermId(selected ? String(selected.id) : "");
+          }}
+          itemToString={(group) => group.value}
+          valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+          loading={progressTermsQuery.isLoading && !selectedEditTerm}
+          showSearch={academicTerms.length >= COMBOBOX_SEARCH_THRESHOLD}
+          emptyText="No se encontraron períodos."
+          container={editComboboxPortalContainerRef}
+          contentClassName="w-72 min-w-72"
+          triggerClassName="mt-2 w-full max-w-full min-w-0 overflow-hidden"
+        >
+          {(group, index) => (
+            <ComboboxGroup key={group.value} items={group.items}>
+              <ComboboxLabel className="text-xs font-semibold">{group.value}</ComboboxLabel>
+              <ComboboxCollection>
+                {(term: AcademicTerm) => (
+                  <ComboboxItem key={term.id} value={term}>
+                    <span className="block min-w-0 flex-1 truncate text-xs">
+                      {formatTermNameWithoutYear(term.display_name)}
+                    </span>
+                  </ComboboxItem>
+                )}
+              </ComboboxCollection>
+              {index < academicTermGroups.length - 1 && <ComboboxSeparator />}
+            </ComboboxGroup>
+          )}
+        </SearchableCombobox>
+      </div>
+
+      <div>
+        <Label className="text-sm">Estado</Label>
+        <RadioGroup
+          className="mt-3 grid grid-cols-2 gap-2"
+          value={editStatus}
+          onValueChange={(value) => setEditStatus(value as Exclude<CourseStatus, "not_taken">)}
+        >
+          {(
+            [
+              { value: "approved", label: "Aprobado" },
+              { value: "failed", label: "Reprobado" },
+              { value: "in_progress", label: "En curso" },
+              { value: "withdrawn", label: "Retirado" },
+            ] as const
+          ).map((option) => {
+            const cfg = statusConfig[option.value];
+            const isSelected = editStatus === option.value;
+            return (
+              <label
+                key={option.value}
+                htmlFor={`edit-status-${option.value}`}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border p-3 transition-colors",
+                  isSelected ? `${cfg.bg} ${cfg.ring} ring-1` : "border-border hover:bg-accent/50",
+                )}
+              >
+                <RadioGroupItem id={`edit-status-${option.value}`} value={option.value} />
+                <span className="text-sm font-medium">{option.label}</span>
+              </label>
+            );
+          })}
+        </RadioGroup>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="inline-flex w-full items-center justify-between gap-2">
+          <Label htmlFor="edit-attempt-grade">Nota obtenida</Label>
+          {requiresEditGrade && (
+            <Label className="text-muted-foreground font-normal" render={<span />}>
+              Opcional
+            </Label>
+          )}
+        </div>
+        <NumberField
+          id="edit-attempt-grade"
+          min={0}
+          max={100}
+          step={1}
+          value={editGradeInput.trim() === "" ? null : Number(editGradeInput)}
+          onValueChange={(val) =>
+            setEditGradeInput(val === null || Number.isNaN(val) ? "" : String(val))
+          }
+          disabled={!requiresEditGrade}
+        >
+          <NumberFieldGroup className="h-9 w-full sm:h-8">
+            <NumberFieldDecrement aria-label="Disminuir nota" />
+            <NumberFieldInput placeholder={requiresEditGrade ? "0 a 100" : "No aplica"} />
             <NumberFieldIncrement aria-label="Aumentar nota" />
           </NumberFieldGroup>
         </NumberField>
@@ -1746,178 +1853,76 @@ export function CourseDetails({
         </section>
       )}
 
-      <Dialog
-        open={!!editingAttempt}
-        onOpenChange={(open) => {
-          if (!open) setEditingAttempt(null);
-        }}
-      >
-        <DialogContent>
-          <div ref={comboboxPortalContainerRef} className="absolute top-0 left-0 size-0" />
-          <DialogHeader>
-            <DialogTitle>Editar intento</DialogTitle>
-            <DialogDescription>Actualiza los detalles del intento seleccionado.</DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div>
-              <Label className="text-sm">Estado</Label>
-              <RadioGroup
-                value={editStatus}
-                onValueChange={(value) =>
-                  setEditStatus(value as Exclude<CourseStatus, "not_taken">)
-                }
-                className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4"
-              >
-                {[
-                  { value: "approved", label: "Aprobado" },
-                  { value: "failed", label: "Reprobado" },
-                  { value: "in_progress", label: "En curso" },
-                  { value: "withdrawn", label: "Retirado" },
-                ].map((option) => (
-                  <div key={option.value}>
-                    <RadioGroupItem
-                      value={option.value}
-                      id={`edit-status-${option.value}`}
-                      className="peer sr-only"
-                    />
-                    <Label
-                      htmlFor={`edit-status-${option.value}`}
-                      className="border-border hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary/10 peer-data-[state=checked]:text-primary flex cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-center text-xs font-medium transition-all"
-                    >
-                      {option.label}
-                    </Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </div>
-
-            {isPlaceholderCourse && (
-              <div>
-                <Label htmlFor="edit-attempt-course" className="text-sm">
-                  Curso a registrar
-                </Label>
-                <SearchableCombobox
-                  id="edit-attempt-course"
-                  label="Curso equivalente"
-                  placeholder="Selecciona el curso equivalente"
-                  items={attemptCourseOptions}
-                  value={
-                    attemptCourseOptions.find(
-                      (option) => String(option.id) === editAttemptCourseId,
-                    ) ?? null
-                  }
-                  onValueChange={(course) =>
-                    setEditAttemptCourseId(course ? String(course.id) : "")
-                  }
-                  itemToString={(course) => course.code}
-                  valueToString={(course) => course.name}
-                  emptyText="No se encontraron cursos."
-                  container={comboboxPortalContainerRef}
-                  contentClassName="w-72 min-w-72"
-                  triggerClassName="mt-2 w-full"
-                  renderItem={(course) => (
-                    <span className="block min-w-0 flex-1 truncate text-xs">
-                      {course.code} - {course.name}
-                    </span>
-                  )}
-                />
-              </div>
-            )}
-
-            <div>
-              <Label htmlFor="edit-attempt-term" className="text-sm">
-                Periodo
-              </Label>
-              <SearchableCombobox
-                id="edit-attempt-term"
-                label="Período"
-                placeholder="Selecciona un periodo"
-                items={academicTermGroups}
-                value={selectedEditTerm as unknown as (typeof academicTermGroups)[number] | null}
-                onValueChange={(term) => {
-                  const selected = term as unknown as AcademicTerm | null;
-                  setEditAcademicTermId(selected ? String(selected.id) : "");
-                }}
-                itemToString={(group) => group.value}
-                valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
-                loading={progressTermsQuery.isLoading && !selectedEditTerm}
-                showSearch={academicTerms.length >= COMBOBOX_SEARCH_THRESHOLD}
-                emptyText="No se encontraron períodos."
-                container={comboboxPortalContainerRef}
-                contentClassName="w-72 min-w-72"
-                triggerClassName="mt-2 w-full"
-              >
-                {(group, index) => (
-                  <ComboboxGroup key={group.value} items={group.items}>
-                    <ComboboxLabel>{group.value}</ComboboxLabel>
-                    <ComboboxCollection>
-                      {(term: AcademicTerm) => (
-                        <ComboboxItem key={term.id} value={term}>
-                          <span className="block min-w-0 flex-1 truncate">
-                            {formatTermNameWithoutYear(term.display_name)}
-                          </span>
-                        </ComboboxItem>
-                      )}
-                    </ComboboxCollection>
-                    {index < academicTermGroups.length - 1 && <ComboboxSeparator />}
-                  </ComboboxGroup>
-                )}
-              </SearchableCombobox>
-            </div>
-
-            {(editStatus === "approved" || editStatus === "failed") && (
-              <div>
-                <Label htmlFor="edit-attempt-grade" className="text-sm">
-                  Nota
-                </Label>
-                <div className="mt-2 flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={() => handleEditGradeStep(-1)}
-                    aria-label="Disminuir nota"
-                    disabled={updateCourseAttempt.isPending}
-                  >
-                    <Minus className="size-4" />
-                  </Button>
-                  <Input
-                    id="edit-attempt-grade"
-                    className="text-center"
-                    type="text"
-                    inputMode="decimal"
-                    value={editGradeInput}
-                    onChange={(event) => handleEditGradeInputChange(event.target.value)}
-                    placeholder="0-100 (Opcional)"
-                    disabled={updateCourseAttempt.isPending}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={() => handleEditGradeStep(1)}
-                    aria-label="Aumentar nota"
-                    disabled={updateCourseAttempt.isPending}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              onClick={handleSaveAttemptEdit}
-              disabled={updateCourseAttempt.isPending}
+      {(() => {
+        if (isMobile) {
+          return (
+            <Drawer
+              open={!!editingAttempt}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen) setEditingAttempt(null);
+              }}
             >
-              {updateCourseAttempt.isPending ? "Guardando..." : "Guardar cambios"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <DrawerPopup showBar className="max-h-[90dvh]">
+                <div
+                  ref={editComboboxPortalContainerRef}
+                  className="absolute top-0 left-0 size-0"
+                />
+                <DrawerHeader className="px-4 pt-4 pb-2">
+                  <DrawerTitle>Editar progreso</DrawerTitle>
+                  <DrawerDescription>
+                    Actualiza el estado de este curso para el periodo seleccionado.
+                  </DrawerDescription>
+                </DrawerHeader>
+                <DrawerPanel className="space-y-6 px-4 pb-4">{editForm}</DrawerPanel>
+                <DrawerFooter variant="bare" className="px-4 pt-2">
+                  <Button
+                    type="button"
+                    onClick={handleSaveAttemptEdit}
+                    disabled={updateCourseAttempt.isPending || !canSaveEdit}
+                    className="w-full"
+                  >
+                    {updateCourseAttempt.isPending ? "Guardando..." : "Guardar progreso"}
+                  </Button>
+                </DrawerFooter>
+              </DrawerPopup>
+            </Drawer>
+          );
+        }
+
+        return (
+          <Dialog
+            open={!!editingAttempt}
+            onOpenChange={(open) => {
+              if (!open) setEditingAttempt(null);
+            }}
+          >
+            <DialogContent
+              className="max-h-[90vh] max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+              initialFocus={false}
+            >
+              <div ref={editComboboxPortalContainerRef} className="absolute top-0 left-0 size-0" />
+              <DialogHeader>
+                <DialogTitle>Editar progreso</DialogTitle>
+                <DialogDescription>
+                  Actualiza el estado de este curso para el periodo seleccionado.
+                </DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="min-h-0">
+                <div className="space-y-6 px-6 pb-6">{editForm}</div>
+              </ScrollArea>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  onClick={handleSaveAttemptEdit}
+                  disabled={updateCourseAttempt.isPending || !canSaveEdit}
+                >
+                  {updateCourseAttempt.isPending ? "Guardando..." : "Guardar progreso"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
 
       <AlertDialog
         open={!!deletingAttempt}

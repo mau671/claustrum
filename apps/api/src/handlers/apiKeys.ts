@@ -162,12 +162,12 @@ export const apiKeysHandlers = HttpApiBuilder.group(
       )
       .handle("create", ({ payload }: { payload: CreateApiKeyPayload }) =>
         Effect.gen(function* () {
-          yield* requireAdminSession();
+          const user = yield* requireAdminSession();
 
           const result = yield* withAuth(env, (auth) =>
             auth.api.createApiKey({
               body: {
-                userId: payload.userId,
+                userId: user.id,
                 name: payload.name,
                 ...(payload.expiresIn !== undefined ? { expiresIn: payload.expiresIn } : {}),
                 permissions: (payload.permissions ?? DEFAULT_SYNC_PERMISSIONS) as Record<

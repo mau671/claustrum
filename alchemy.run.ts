@@ -29,6 +29,10 @@ export default Alchemy.Stack(
       Config.withDefault(Redacted.make("development-dummy-password")),
     );
 
+    const localDbUrl = new URL(
+      process.env.LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    );
+
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connection("claustrum-db", {
       origin: {
         scheme: "postgresql",
@@ -39,8 +43,13 @@ export default Alchemy.Stack(
         password: dbPassword,
       },
       dev: {
-        origin:
-          process.env.LOCAL_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+        scheme: "postgresql",
+        host: localDbUrl.hostname,
+        port: Number(localDbUrl.port || "5432"),
+        database: decodeURIComponent(localDbUrl.pathname.replace(/^\//, "")),
+        user: decodeURIComponent(localDbUrl.username),
+        password: Redacted.make(decodeURIComponent(localDbUrl.password)),
+        sslmode: "disable",
       },
       caching: {
         disabled: true,

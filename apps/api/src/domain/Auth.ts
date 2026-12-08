@@ -59,6 +59,28 @@ export const canReadInactive = (apiKey: ApiKeyPrincipal | null): boolean => {
 };
 
 /**
+ * Requires an API key with `<scope>:write`. Unlike `requireWrite`, it never
+ * accepts a session: used by machine imports that must skip Turnstile.
+ */
+export const requireApiKeyWrite = (
+  scope: string,
+): Effect.Effect<ApiKeyPrincipal, UnauthorizedError | ForbiddenError> =>
+  Effect.gen(function* () {
+    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+    if (!apiKey) {
+      return yield* Effect.fail(new UnauthorizedError({ error: "Se requiere una llave de API" }));
+    }
+    if (!hasPermission(apiKey.permissions, scope, "write")) {
+      return yield* Effect.fail(
+        new ForbiddenError({
+          error: `La llave de API no tiene el permiso ${scope}:write`,
+        }),
+      );
+    }
+    return apiKey;
+  });
+
+/**
  * Allows either an authenticated admin session or an API key whose permissions
  * include `<scope>:write`.
  */

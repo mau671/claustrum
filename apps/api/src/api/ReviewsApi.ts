@@ -21,6 +21,7 @@ import {
   ReviewUnauthorized,
   SuccessResponse,
 } from "../domain/Reviews";
+import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 
 export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
   .add(
@@ -32,7 +33,14 @@ export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
     HttpApiEndpoint.post("create", "/", {
       payload: CreateReviewPayload,
       success: CreateReviewResponse,
-      error: [ReviewBadRequest, ReviewUnauthorized, ReviewForbidden, ReviewInternalServerError],
+      error: [
+        ReviewBadRequest,
+        ReviewUnauthorized,
+        ReviewForbidden,
+        ReviewInternalServerError,
+        UnauthorizedError,
+        ForbiddenError,
+      ],
     }),
     HttpApiEndpoint.get("getById", "/:id", {
       params: ReviewIdParam,

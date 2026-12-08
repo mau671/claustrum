@@ -117,7 +117,7 @@ export class CreateReviewPayload extends Schema.Class<CreateReviewPayload>("Crea
     Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })),
   ),
   tags: Schema.Array(ReviewTag),
-  turnstileToken: Schema.NonEmptyString,
+  turnstileToken: Schema.optional(Schema.NonEmptyString),
 }) {}
 
 export const CreatedReviewSummary = Schema.Struct({

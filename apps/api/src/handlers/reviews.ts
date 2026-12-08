@@ -1,11 +1,11 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import type { SqlClient } from "../services/Database";
 
 import { ClaustrumApi } from "../api/index";
-import { CurrentUser } from "../domain/Auth";
+import { CurrentApiKey, CurrentUser, requireApiKeyWrite } from "../domain/Auth";
 import {
   ApiEnv,
   type CreateReviewResponse,
@@ -139,40 +139,49 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       create: ({ payload }) =>
         Effect.gen(function* () {
-          const userOpt = yield* Effect.serviceOption(CurrentUser);
-          if (userOpt._tag === "None" || !userOpt.value) {
-            return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
-          }
-          const user = userOpt.value;
-          if (user.banned) {
-            return yield* Effect.fail(
-              new ReviewForbidden({
-                error: "Cuenta suspendida",
-                reason: user.banReason ?? null,
-              }),
-            );
-          }
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
 
-          const envOpt = yield* Effect.serviceOption(ApiEnv);
-          if (envOpt._tag === "None" || !envOpt.value.TURNSTILE_SECRET_KEY) {
-            return yield* Effect.fail(
-              new ReviewInternalServerError({
-                error: "Missing Turnstile secret configuration",
-              }),
-            );
-          }
+          if (apiKey) {
+            yield* requireApiKeyWrite("reviews");
+          } else {
+            const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+            if (user?.banned) {
+              return yield* Effect.fail(
+                new ReviewForbidden({
+                  error: "Cuenta suspendida",
+                  reason: user.banReason ?? null,
+                }),
+              );
+            }
 
-          const reqOpt = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-          const remoteIp =
-            reqOpt._tag === "Some" ? (reqOpt.value.headers["cf-connecting-ip"] ?? null) : null;
+            const turnstileToken = payload.turnstileToken;
+            if (!turnstileToken) {
+              return yield* Effect.fail(
+                new ReviewBadRequest({ error: "Falta el token anti-spam" }),
+              );
+            }
 
-          const isHuman = yield* Effect.tryPromise({
-            try: () => verifyTurnstileToken(payload.turnstileToken, envOpt.value, remoteIp),
-            catch: () => new ReviewBadRequest({ error: "Invalid anti-spam token" }),
-          });
+            const envOpt = yield* Effect.serviceOption(ApiEnv);
+            if (envOpt._tag === "None" || !envOpt.value.TURNSTILE_SECRET_KEY) {
+              return yield* Effect.fail(
+                new ReviewInternalServerError({
+                  error: "Missing Turnstile secret configuration",
+                }),
+              );
+            }
 
-          if (!isHuman) {
-            return yield* Effect.fail(new ReviewBadRequest({ error: "Invalid anti-spam token" }));
+            const reqOpt = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
+            const remoteIp =
+              reqOpt._tag === "Some" ? (reqOpt.value.headers["cf-connecting-ip"] ?? null) : null;
+
+            const isHuman = yield* Effect.tryPromise({
+              try: () => verifyTurnstileToken(turnstileToken, envOpt.value, remoteIp),
+              catch: () => new ReviewBadRequest({ error: "Invalid anti-spam token" }),
+            });
+
+            if (!isHuman) {
+              return yield* Effect.fail(new ReviewBadRequest({ error: "Invalid anti-spam token" }));
+            }
           }
 
           return yield* sql

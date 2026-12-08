@@ -36,6 +36,8 @@ interface ApiKeyRow {
 const DEFAULT_SYNC_PERMISSIONS: Record<string, string[]> = {
   catalog: ["write", "read:inactive"],
   offering: ["write", "read:inactive"],
+  reviews: ["write"],
+  evaluations: ["write"],
 };
 
 const toIso = (value: Date | string | null): string | null => {

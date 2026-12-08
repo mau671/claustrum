@@ -344,10 +344,12 @@ export default {
           "/api/v1/offerings",
           "/api/v1/schedules/courses",
         ];
+        const isReviewImport = request.method === "POST" && url.pathname === "/api/v1/reviews";
         const allowed =
           url.pathname === "/api/v1/openapi.json" ||
           url.pathname === "/api/v1/docs" ||
           url.pathname.startsWith("/api/v1/docs/") ||
+          isReviewImport ||
           catalogPrefixes.some(
             (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
           );

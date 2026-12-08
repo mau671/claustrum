@@ -1,6 +1,6 @@
 import { Copy01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { useDebouncedCallback } from "@tanstack/react-pacer";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { NumberedPagination } from "@/components/numbered-pagination";
 import {
@@ -29,7 +29,6 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import {
   Select,
   SelectContent,
@@ -48,7 +47,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
-import { useAdminUsers } from "@/lib/hooks/use-admin-users";
 import {
   getApiKeyStatus,
   useApiKeys,
@@ -84,26 +82,11 @@ interface CurrentUser {
   email: string | null;
 }
 
-interface OwnerOption {
-  id: string;
-  name: string;
-  email: string;
-}
-
 function formatDate(value: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
-}
-
-function getOwnerName(key: ApiKeyRecord): string {
-  return key.owner?.name ?? key.owner?.email ?? key.userId ?? "—";
-}
-
-function getOwnerEmail(key: ApiKeyRecord): string | null {
-  if (!key.owner?.name) return null;
-  return key.owner.email;
 }
 
 function ApiKeysTableSkeleton() {
@@ -113,12 +96,6 @@ function ApiKeysTableSkeleton() {
         <TableRow key={index} className="h-14">
           <TableCell>
             <Skeleton className={cn("h-5 rounded-sm", index % 2 ? "w-40" : "w-32")} />
-          </TableCell>
-          <TableCell>
-            <div className="flex flex-col gap-1">
-              <Skeleton className="h-4 w-28 rounded-sm" />
-              <Skeleton className="h-3 w-44 rounded-sm" />
-            </div>
           </TableCell>
           <TableCell className="hidden sm:table-cell">
             <Skeleton className="h-5 w-20 rounded-sm" />
@@ -153,60 +130,16 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyRecord | null>(null);
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null);
   const [name, setName] = useState("");
-  const [owner, setOwner] = useState<OwnerOption | null>(null);
-  const [ownerInput, setOwnerInput] = useState("");
-  const [ownerSearch, setOwnerSearch] = useState("");
   const [expiration, setExpiration] = useState("never");
 
   const keysQuery = useApiKeys({ page, pageSize: PAGE_SIZE, search: searchTerm });
   const createApiKey = useCreateApiKey();
   const revokeApiKey = useRevokeApiKey();
 
-  const defaultOwner = useMemo<OwnerOption | null>(
-    () =>
-      currentUser
-        ? {
-            id: currentUser.id,
-            name: currentUser.name,
-            email: currentUser.email ?? "",
-          }
-        : null,
-    [currentUser],
-  );
-
-  const ownersQuery = useAdminUsers(
-    { page: 1, pageSize: 10, search: ownerSearch, sortBy: "name", sortDesc: false },
-    isCreateOpen,
-  );
-
-  const ownerOptions = useMemo<OwnerOption[]>(
-    () =>
-      (ownersQuery.data?.users ?? []).map((user) => ({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      })),
-    [ownersQuery.data],
-  );
-
-  const ownerItems = useMemo<OwnerOption[]>(() => {
-    if (!owner) return ownerOptions;
-    return ownerOptions.some((item) => item.id === owner.id)
-      ? ownerOptions
-      : [owner, ...ownerOptions];
-  }, [owner, ownerOptions]);
-
   const debouncedSearch = useDebouncedCallback(
     (value: string) => {
       setSearchTerm(value);
       setPage(1);
-    },
-    { wait: 300 },
-  );
-
-  const debouncedOwnerSearch = useDebouncedCallback(
-    (value: string) => {
-      setOwnerSearch(value);
     },
     { wait: 300 },
   );
@@ -221,9 +154,6 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
 
   function openCreateDialog() {
     setName("");
-    setOwner(defaultOwner);
-    setOwnerInput("");
-    setOwnerSearch("");
     setExpiration("never");
     setCreatedKey(null);
     setIsCreateOpen(true);
@@ -234,9 +164,6 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
     if (!open) {
       setCreatedKey(null);
       setName("");
-      setOwner(null);
-      setOwnerInput("");
-      setOwnerSearch("");
       setExpiration("never");
     }
   }
@@ -247,10 +174,9 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
   }
 
   async function handleCreate() {
-    if (!owner || !name.trim()) return;
+    if (!name.trim()) return;
     try {
       const created = await createApiKey.mutateAsync({
-        userId: owner.id,
         name: name.trim(),
         expiresIn: expiration === "never" ? undefined : Number(expiration),
       });
@@ -297,7 +223,7 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
                 setSearchInput(next);
                 debouncedSearch(next.trim());
               }}
-              placeholder="Buscar por nombre o propietario"
+              placeholder="Buscar por nombre"
               aria-label="Buscar API keys"
             />
           </InputGroup>
@@ -308,11 +234,10 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
         </FrameHeader>
 
         <ScrollArea fade="y" hideScrollbar className="min-h-0 flex-1">
-          <Table variant="card" className="table-fixed">
+          <Table variant="card" className="min-w-[900px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Nombre</TableHead>
-                <TableHead>Propietario</TableHead>
                 <TableHead className="hidden sm:table-cell">Prefijo</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="hidden lg:table-cell">Creada</TableHead>
@@ -326,7 +251,7 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
                 <ApiKeysTableSkeleton />
               ) : apiKeys.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="h-24 text-center">
+                  <TableCell colSpan={7} className="h-24 text-center">
                     <span className="text-muted-foreground text-sm">
                       {searchTerm
                         ? "No se encontraron API keys con esa búsqueda."
@@ -338,17 +263,10 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
                 apiKeys.map((key) => {
                   const status = getApiKeyStatus(key);
                   const statusMeta = STATUS_META[status];
-                  const ownerEmail = getOwnerEmail(key);
                   return (
                     <TableRow key={key.id} className="h-14">
-                      <TableCell className="max-w-0">
+                      <TableCell className="max-w-[220px]">
                         <p className="truncate text-sm font-medium">{key.name}</p>
-                      </TableCell>
-                      <TableCell className="max-w-0">
-                        <p className="truncate text-sm">{getOwnerName(key)}</p>
-                        {ownerEmail && (
-                          <p className="text-muted-foreground truncate text-xs">{ownerEmail}</p>
-                        )}
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">
                         <span className="font-mono text-xs">{key.prefix ?? "—"}</span>
@@ -469,27 +387,14 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <Label>Propietario</Label>
-                  <SearchableCombobox
-                    label="usuario"
-                    items={ownerItems}
-                    value={owner}
-                    onValueChange={(item) => setOwner(item)}
-                    itemToString={(item) =>
-                      item.email ? `${item.name} (${item.email})` : item.name || item.id
-                    }
-                    placeholder="Selecciona un usuario"
-                    loading={ownersQuery.isFetching}
-                    filteredItems={ownerItems}
-                    inputValue={ownerInput}
-                    onInputValueChange={(value) => {
-                      setOwnerInput(value);
-                      debouncedOwnerSearch(value.trim());
-                    }}
-                    emptyText="No se encontraron usuarios."
-                    showSearch
-                  />
+                <div className="bg-muted/40 flex flex-col gap-1 rounded-lg border px-3 py-2">
+                  <span className="text-muted-foreground text-xs">Se creará para</span>
+                  <span className="text-sm font-medium">
+                    {currentUser?.name ?? "Usuario actual"}
+                  </span>
+                  {currentUser?.email ? (
+                    <span className="text-muted-foreground text-xs">{currentUser.email}</span>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -519,7 +424,7 @@ export function ApiKeysView({ currentUser }: { currentUser: CurrentUser | null }
                 </Button>
                 <Button
                   loading={createApiKey.isPending}
-                  disabled={!name.trim() || !owner}
+                  disabled={!name.trim()}
                   onClick={() => void handleCreate()}
                 >
                   Crear API key

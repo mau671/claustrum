@@ -35,6 +35,28 @@ import {
   toBoolean,
 } from "./writeSupport";
 
+const ensureCourseType = (sql: SqlClient, code: string | null | undefined) =>
+  code
+    ? sql.unsafe(
+        `INSERT INTO public.course_type (code, name)
+         VALUES ($1, $1)
+         ON CONFLICT (code)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [code],
+      )
+    : Effect.void;
+
+const ensureGroupType = (sql: SqlClient, code: string | null | undefined) =>
+  code
+    ? sql.unsafe(
+        `INSERT INTO public.group_type (code, name)
+         VALUES ($1, $1)
+         ON CONFLICT (code)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [code],
+      )
+    : Effect.void;
+
 // ---------------------------------------------------------------------------
 // Rows and mappers
 // ---------------------------------------------------------------------------
@@ -341,11 +363,27 @@ const resolveRoomId = (
 ): Effect.Effect<number | null, Error> =>
   Effect.gen(function* () {
     if (!classroom) return null;
+    const normalized = classroom.trim().toUpperCase();
+    const match = /^([A-Z0-9]{1,5})-(\d{1,3})$/.exec(normalized);
+    if (!match) {
+      const rows = yield* sql.unsafe<{ id: number | string }>(
+        "SELECT id FROM public.room WHERE campus_id = $1 AND code = $2",
+        [campusId, normalized],
+      );
+      return rows[0] ? Number(rows[0].id) : null;
+    }
+
+    const building = match[1];
+    const number = Number(match[2]);
     const rows = yield* sql.unsafe<{ id: number | string }>(
-      "SELECT id FROM public.room WHERE campus_id = $1 AND code = $2",
-      [campusId, classroom],
+      `INSERT INTO public.room (campus_id, building, number)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (campus_id, building, number)
+       DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+       RETURNING id`,
+      [campusId, building, number],
     );
-    return rows[0] ? Number(rows[0].id) : null;
+    return Number(rows[0].id);
   });
 
 // ---------------------------------------------------------------------------
@@ -451,6 +489,7 @@ const createGroupForOffering = (
   payload: GroupCreate,
 ): Effect.Effect<GroupResponse, WriteConflictError | WriteValidationError | Error> =>
   Effect.gen(function* () {
+    yield* ensureGroupType(sql, payload.groupType);
     const existing = yield* sql.unsafe<GroupRow>(
       `${groupSelect}
        WHERE g.course_offering_id = $1 AND g.group_code = $2 FOR UPDATE`,
@@ -535,6 +574,7 @@ const createOffering = (
     const campusId = yield* resolveCampusId(sql, payload);
     const unitId = yield* resolveUnitId(sql, payload);
     const termId = yield* resolveTerm(sql, payload);
+    yield* ensureCourseType(sql, payload.courseType);
 
     const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
       `SELECT id, is_active FROM public.course_offering
@@ -593,6 +633,9 @@ const createOffering = (
 
 const patchOffering = (sql: SqlClient, params: OfferingIdParams, payload: OfferingPatch) =>
   Effect.gen(function* () {
+    if (payload.courseType !== undefined) {
+      yield* ensureCourseType(sql, payload.courseType);
+    }
     const values: unknown[] = [params.id];
     const assignments: string[] = [];
     if (payload.credits !== undefined) {
@@ -663,6 +706,9 @@ const deleteOffering = (sql: SqlClient, params: OfferingIdParams) =>
 const patchGroup = (sql: SqlClient, offeringId: number, groupCode: string, payload: GroupPatch) =>
   Effect.gen(function* () {
     const group = yield* resolveGroup(sql, offeringId, groupCode);
+    if (payload.groupType !== undefined) {
+      yield* ensureGroupType(sql, payload.groupType);
+    }
     const values: unknown[] = [group.id];
     const assignments: string[] = [];
     if (payload.groupType !== undefined) {

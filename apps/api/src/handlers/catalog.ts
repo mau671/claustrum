@@ -56,6 +56,15 @@ import {
   toBoolean,
 } from "./writeSupport";
 
+const ensureAcademicDegree = (sql: SqlClient, code: string | null | undefined) =>
+  sql.unsafe(
+    `INSERT INTO public.academic_degree (code, name)
+     VALUES ($1, $1)
+     ON CONFLICT (code)
+     DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+    [code ?? "NO OTORGA"],
+  );
+
 // ---------------------------------------------------------------------------
 // Row mapping
 // ---------------------------------------------------------------------------
@@ -888,6 +897,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         const modalityId = payload.modality
           ? (yield* resolveModality(sql, payload.modality)).id
           : yield* resolveDefaultModalityId(sql);
+        const academicDegree = payload.academicDegree ?? "NO OTORGA";
+        yield* ensureAcademicDegree(sql, academicDegree);
 
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
           `SELECT id, is_active FROM public.study_plan
@@ -910,7 +921,7 @@ export const catalogHandlers = HttpApiBuilder.group(
             [
               existing[0].id,
               payload.name,
-              payload.academicDegree ?? null,
+              academicDegree,
               modalityId,
               payload.firstLevelNumber ?? null,
             ],
@@ -931,7 +942,7 @@ export const catalogHandlers = HttpApiBuilder.group(
             modalityId,
             payload.externalPlanId,
             payload.name,
-            payload.academicDegree ?? null,
+            academicDegree,
             payload.firstLevelNumber ?? 0,
           ],
         );
@@ -949,7 +960,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           assignments.push(`name = $${values.length}`);
         }
         if (payload.academicDegree !== undefined) {
-          values.push(payload.academicDegree);
+          const academicDegree = payload.academicDegree ?? "NO OTORGA";
+          yield* ensureAcademicDegree(sql, academicDegree);
+          values.push(academicDegree);
           assignments.push(`academic_degree = $${values.length}`);
         }
         if (payload.modality !== undefined) {

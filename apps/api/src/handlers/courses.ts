@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { ClaustrumApi } from "../api/index";
+import { requireReadInactive } from "../domain/Auth";
 import { CourseNotFound } from "../domain/Courses";
 import { Database } from "../services/Database";
 
@@ -16,6 +17,10 @@ export const coursesHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const search = query.search?.trim() ?? "";
           const withOfferings = query.withOfferings === "true" || query.withOfferings === "1";
+          const includeInactive = query.includeInactive === "true";
+          if (includeInactive) {
+            yield* requireReadInactive();
+          }
 
           if (query.ids) {
             const parsedIds = query.ids
@@ -33,8 +38,11 @@ export const coursesHandlers = HttpApiBuilder.group(
                 code: string;
                 name: string;
               }>(
-                "SELECT id, code, name FROM public.course WHERE id = ANY($1::bigint[]) ORDER BY code ASC",
-                [parsedIds],
+                `SELECT id, code, name FROM public.course
+                 WHERE id = ANY($1::bigint[])
+                   AND ($2::boolean IS TRUE OR is_active = TRUE)
+                 ORDER BY code ASC`,
+                [parsedIds, includeInactive],
               )
               .pipe(Effect.orDie);
 
@@ -58,6 +66,7 @@ export const coursesHandlers = HttpApiBuilder.group(
                    c.code ILIKE '%' || $1 || '%'
                    OR extensions.unaccent(c.name) ILIKE '%' || extensions.unaccent($1) || '%'
                  )
+                 AND ($3::boolean IS TRUE OR c.is_active = TRUE)
                  AND (
                    $2::boolean = FALSE
                    OR EXISTS (
@@ -81,7 +90,7 @@ export const coursesHandlers = HttpApiBuilder.group(
                    END,
                    c.code ASC
                  LIMIT 50`,
-                [search, withOfferings],
+                [search, withOfferings, includeInactive],
               )
               .pipe(Effect.orDie);
 
@@ -100,7 +109,8 @@ export const coursesHandlers = HttpApiBuilder.group(
             }>(
               `SELECT c.id, c.code, c.name
                FROM public.course c
-               WHERE (
+               WHERE ($2::boolean IS TRUE OR c.is_active = TRUE)
+                 AND (
                  $1::boolean = FALSE
                  OR EXISTS (
                    SELECT 1
@@ -116,7 +126,7 @@ export const coursesHandlers = HttpApiBuilder.group(
                )
                ORDER BY c.code ASC
                LIMIT 50`,
-              [withOfferings],
+              [withOfferings, includeInactive],
             )
             .pipe(Effect.orDie);
 
@@ -165,26 +175,34 @@ export const coursesHandlers = HttpApiBuilder.group(
           const res = yield* sql
             .unsafe<{
               id: string | number;
-              academic_modality_id: string | number;
               year: string | number;
-              period_number: string | number;
-              external_key: string;
+              modality: string;
+              period: string | number;
               display_name: string;
-            }>("SELECT * FROM public.get_course_offering_terms($1, $2, $3, $4)", [
-              params.id,
-              query.campusId ?? null,
-              query.academicUnitId ?? null,
-              query.studyPlanId ?? null,
-            ])
+              is_active?: boolean | null;
+            }>(
+              `SELECT t.id, t.year, am.code AS modality, t.period_number AS period,
+                      t.display_name, base.is_active
+               FROM public.get_course_offering_terms($1, $2, $3, $4) t
+               JOIN public.academic_modality am ON am.id = t.academic_modality_id
+               JOIN public.academic_term base ON base.id = t.id
+               ORDER BY t.year DESC, t.period_number DESC, t.id DESC`,
+              [
+                params.id,
+                query.campusId ?? null,
+                query.academicUnitId ?? null,
+                query.studyPlanId ?? null,
+              ],
+            )
             .pipe(Effect.orDie);
 
           return res.map((r) => ({
             id: Number(r.id),
-            academic_modality_id: Number(r.academic_modality_id),
             year: Number(r.year),
-            period_number: Number(r.period_number),
-            external_key: r.external_key,
-            display_name: r.display_name,
+            modality: r.modality,
+            period: Number(r.period),
+            displayName: r.display_name,
+            active: Boolean(r.is_active),
           }));
         }),
 

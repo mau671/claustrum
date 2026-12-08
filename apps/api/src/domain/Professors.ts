@@ -85,11 +85,11 @@ export type ProfessorCourse = typeof ProfessorCourse.Type;
 
 export const ProfessorTerm = Schema.Struct({
   id: Schema.Number,
-  academic_modality_id: Schema.Number,
   year: Schema.Number,
-  period_number: Schema.Number,
-  external_key: Schema.String,
-  display_name: Schema.String,
+  modality: Schema.String,
+  period: Schema.Number,
+  displayName: Schema.String,
+  active: Schema.Boolean,
 });
 export type ProfessorTerm = typeof ProfessorTerm.Type;
 

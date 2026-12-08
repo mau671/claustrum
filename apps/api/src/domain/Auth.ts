@@ -1,7 +1,16 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { ForbiddenError, UnauthorizedError } from "./Users";
+
+export type ApiKeyPermissions = Record<string, readonly string[]>;
+
+export interface ApiKeyPrincipal {
+  readonly id: string;
+  readonly name: string | null;
+  readonly permissions: ApiKeyPermissions | null;
+}
 
 export interface AuthUser {
   readonly id: string;
@@ -20,6 +29,97 @@ export interface AuthUser {
 export class CurrentUser extends Context.Service<CurrentUser, AuthUser | null>()(
   "claustrum/CurrentUser",
 ) {}
+
+export class CurrentApiKey extends Context.Service<CurrentApiKey, ApiKeyPrincipal | null>()(
+  "claustrum/CurrentApiKey",
+) {}
+
+export const isApiKeyRequest = (): Effect.Effect<boolean> =>
+  Effect.map(Effect.serviceOption(CurrentApiKey), (apiKey) => Boolean(Option.getOrNull(apiKey)));
+
+const hasPermission = (
+  permissions: ApiKeyPermissions | null,
+  resource: string,
+  action: string,
+): boolean => {
+  if (!permissions) return false;
+  const actions = permissions[resource] ?? [];
+  return (
+    actions.includes("*") || actions.includes(action) || actions.includes(`${resource}:${action}`)
+  );
+};
+
+export const canReadInactive = (apiKey: ApiKeyPrincipal | null): boolean => {
+  if (!apiKey) return false;
+  return (
+    hasPermission(apiKey.permissions, "catalog", "read:inactive") ||
+    hasPermission(apiKey.permissions, "offering", "read:inactive") ||
+    (apiKey.permissions?.read?.includes("inactive") ?? false)
+  );
+};
+
+/**
+ * Allows either an authenticated admin session or an API key whose permissions
+ * include `<scope>:write`.
+ */
+export const requireWrite = (
+  scope: "catalog" | "offering",
+): Effect.Effect<void, UnauthorizedError | ForbiddenError> =>
+  Effect.gen(function* () {
+    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+    if (apiKey) {
+      if (hasPermission(apiKey.permissions, scope, "write")) return;
+      return yield* Effect.fail(
+        new ForbiddenError({
+          error: `La llave de API no tiene el permiso ${scope}:write`,
+        }),
+      );
+    }
+
+    const user = yield* checkAuth(Option.getOrNull(yield* Effect.serviceOption(CurrentUser)));
+    yield* checkRole(user, ["admin"]);
+  });
+
+/**
+ * Requires an interactive admin session. API keys are rejected even when they
+ * belong to an admin account, because they must never reach user data.
+ */
+export const requireAdminSession = (): Effect.Effect<
+  AuthUser,
+  UnauthorizedError | ForbiddenError
+> =>
+  Effect.gen(function* () {
+    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+    if (apiKey) {
+      return yield* Effect.fail(
+        new ForbiddenError({
+          error: "Las llaves de API no pueden acceder a datos de usuarios",
+        }),
+      );
+    }
+
+    const user = yield* checkAuth(Option.getOrNull(yield* Effect.serviceOption(CurrentUser)));
+    yield* checkRole(user, ["admin"]);
+    return user;
+  });
+
+/**
+ * Reads of inactive records require an admin session or a key with
+ * `read:inactive`. Public callers receive only active rows.
+ */
+export const requireReadInactive = (): Effect.Effect<void, UnauthorizedError | ForbiddenError> =>
+  Effect.gen(function* () {
+    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+    if (apiKey) {
+      if (canReadInactive(apiKey)) return;
+      return yield* Effect.fail(
+        new ForbiddenError({ error: "No autorizado para leer registros inactivos" }),
+      );
+    }
+
+    const user = yield* checkAuth(Option.getOrNull(yield* Effect.serviceOption(CurrentUser)));
+    yield* checkRole(user, ["admin"]);
+  });
 
 export const checkAuth = (
   user: AuthUser | null | undefined,

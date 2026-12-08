@@ -52,7 +52,7 @@ export class InternalServerError extends Schema.TaggedError<InternalServerError>
 
 export { type AuthUser, CurrentUser, checkAuth, checkRole } from "./Auth";
 
-export const UserRole = Schema.Literals(["admin", "moderator", "user"]);
+export const UserRole = Schema.Literals(["admin", "moderator", "user", "sync"]);
 export type UserRole = typeof UserRole.Type;
 
 export const SuccessResponse = Schema.Struct({

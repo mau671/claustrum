@@ -1,0 +1,142 @@
+import { Effect } from "effect";
+
+import type { SqlClient } from "../services/Database";
+
+import { requireReadInactive } from "../domain/Auth";
+import { ForbiddenError, UnauthorizedError } from "../domain/Users";
+import {
+  WriteBatchError,
+  WriteConflictError,
+  WriteServerError,
+  WriteValidationError,
+} from "../domain/Writes";
+
+export const MAX_BATCH_SIZE = 200;
+
+const isTagged = (value: unknown): value is { _tag: string } =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { _tag?: unknown })._tag === "string";
+
+export const errorMessage = (error: unknown): string => {
+  if (isTagged(error)) {
+    const record = error as Record<string, unknown>;
+    if (typeof record.message === "string") return record.message;
+    if (typeof record.error === "string") return record.error;
+  }
+  if (error instanceof Error) return error.message;
+  return String(error);
+};
+
+export const mapDbError = (
+  error: unknown,
+  path: string,
+): WriteValidationError | WriteConflictError => {
+  const message = errorMessage(error);
+
+  if (/duplicate key|unique constraint/i.test(message)) {
+    return new WriteConflictError({ error: `Ya existe un registro con esa llave (${path})` });
+  }
+  if (/foreign key/i.test(message)) {
+    return new WriteValidationError({
+      error: "El recurso relacionado no existe o está en uso",
+      path,
+    });
+  }
+  if (/not-null|invalid input|check constraint|invalid text representation/i.test(message)) {
+    return new WriteValidationError({ error: "Valor inválido en la solicitud", path });
+  }
+
+  console.error("Write error:", error);
+  return new WriteValidationError({ error: `No se pudo completar la escritura (${path})`, path });
+};
+
+export const mapDbErrors = <A, E, R>(
+  effect: Effect.Effect<A, E | Error, R>,
+  path: string,
+): Effect.Effect<A, Exclude<E, Error> | WriteValidationError | WriteConflictError, R> =>
+  Effect.mapError(effect, (error) =>
+    isTagged(error) ? (error as Exclude<E, Error>) : mapDbError(error, path),
+  ) as Effect.Effect<A, Exclude<E, Error> | WriteValidationError | WriteConflictError, R>;
+
+export const mapTransaction = mapDbErrors;
+
+export const mapReadErrors = <A, E, R>(
+  effect: Effect.Effect<A, E | Error, R>,
+): Effect.Effect<A, Exclude<E, Error> | WriteServerError, R> =>
+  Effect.mapError(effect, (error) =>
+    isTagged(error)
+      ? (error as Exclude<E, Error>)
+      : new WriteServerError({ error: errorMessage(error) }),
+  ) as Effect.Effect<A, Exclude<E, Error> | WriteServerError, R>;
+
+/**
+ * Runs one item, or an array of items, inside a single transaction.
+ *
+ * - A single object preserves its typed errors (404/409/400…).
+ * - An array is all-or-nothing and converts the first failing item into a
+ *   `WriteBatchError` carrying `{ index, path, message }`.
+ */
+export const runBatch = <I, O, E, R>(
+  sql: SqlClient,
+  input: I | readonly I[],
+  path: string,
+  runOne: (item: I, index: number) => Effect.Effect<O, E, R>,
+): Effect.Effect<
+  O | O[],
+  Exclude<E, Error> | WriteBatchError | WriteValidationError | WriteConflictError,
+  R
+> => {
+  const items = Array.isArray(input) ? input : [input];
+
+  if (items.length === 0) {
+    return Effect.fail(
+      new WriteBatchError({ index: -1, path, message: "La lista no puede estar vacía" }),
+    );
+  }
+
+  if (items.length > MAX_BATCH_SIZE) {
+    return Effect.fail(
+      new WriteBatchError({
+        index: MAX_BATCH_SIZE,
+        path,
+        message: `Máximo ${MAX_BATCH_SIZE} elementos por solicitud`,
+      }),
+    );
+  }
+
+  if (!Array.isArray(input)) {
+    return mapDbErrors(sql.withTransaction(runOne(items[0], 0)), path);
+  }
+
+  return mapDbErrors(
+    sql.withTransaction(
+      Effect.gen(function* () {
+        const output: O[] = [];
+        for (let index = 0; index < items.length; index++) {
+          const item = items[index];
+          const result = yield* runOne(item, index).pipe(
+            Effect.mapError(
+              (error) =>
+                new WriteBatchError({
+                  index,
+                  path: `${path}[${index}]`,
+                  message: errorMessage(error),
+                }),
+            ),
+          );
+          output.push(result);
+        }
+        return output;
+      }),
+    ),
+    path,
+  );
+};
+
+export const assertInactiveAccess = (
+  includeInactive: boolean,
+): Effect.Effect<void, UnauthorizedError | ForbiddenError> =>
+  includeInactive ? requireReadInactive() : Effect.void;
+
+export const toBoolean = (value: unknown): boolean => value === true || value === "true";

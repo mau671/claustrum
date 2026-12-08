@@ -5,10 +5,10 @@ export function formatTermNameWithoutYear(displayName: string): string {
     .trim();
 }
 
-export function formatClosedTermLabel<T extends { year: number; display_name: string }>(
+export function formatClosedTermLabel<T extends { year: number; displayName: string }>(
   term: T,
 ): string {
-  return `${term.year}: ${formatTermNameWithoutYear(term.display_name)}`;
+  return `${term.year}: ${formatTermNameWithoutYear(term.displayName)}`;
 }
 
 export function groupTermsByYear<T extends { year: number }>(terms: T[]) {
@@ -23,17 +23,17 @@ export function groupTermsByYear<T extends { year: number }>(terms: T[]) {
     .map(([year, items]) => ({ value: String(year), items }));
 }
 
-export function sortTermsLogical<
-  T extends { year: number; display_name: string; period_number: number },
->(terms: T[]): T[] {
+export function sortTermsLogical<T extends { year: number; displayName: string; period: number }>(
+  terms: T[],
+): T[] {
   return [...terms].sort((a, b) => {
     if (a.year !== b.year) return b.year - a.year;
 
-    const aPrefix = a.display_name.replace(/\d+/g, "").trim();
-    const bPrefix = b.display_name.replace(/\d+/g, "").trim();
+    const aPrefix = a.displayName.replace(/\d+/g, "").trim();
+    const bPrefix = b.displayName.replace(/\d+/g, "").trim();
     const prefixCompare = aPrefix.localeCompare(bPrefix);
     if (prefixCompare !== 0) return prefixCompare;
 
-    return b.period_number - a.period_number;
+    return b.period - a.period;
   });
 }

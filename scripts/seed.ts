@@ -1,5 +1,4 @@
 /* eslint-disable no-console */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
@@ -8,103 +7,34 @@ import { loadDatabaseEnv } from "./env.ts";
 
 const { Pool } = pg;
 
-interface SeedMeta {
-  scope: string;
-  years: number[];
-  termExternalKeys: string[];
-}
-
-function parseSeedMetadata(content: string, defaultScope: string): SeedMeta {
-  let scope = defaultScope;
-  let years: number[] = [];
-  let termExternalKeys: string[] = [];
-
-  for (const line of content.split("\n")) {
-    if (!line.startsWith("-- TEC-DATA-META ")) {
-      if (line.trim().length > 0 && !line.startsWith("--")) {
-        // Stop scanning after header comments
-        break;
-      }
-      continue;
-    }
-    const meta = line.slice("-- TEC-DATA-META ".length).trim();
-    const [key, ...rest] = meta.split("=");
-    const val = rest.join("=").trim();
-
-    if (key === "scope" && val) {
-      scope = val;
-    } else if (key === "years" && val) {
-      years = val
-        .split(",")
-        .map((s) => parseInt(s.trim(), 10))
-        .filter((n) => !Number.isNaN(n));
-    } else if (key === "term_external_keys" && val) {
-      termExternalKeys = val
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-  }
-
-  return { scope, years, termExternalKeys };
-}
+const REVIEWS_SEED_DIR = "data/seeds/reviews";
+const REVIEW_SUMMARIES_SEED_DIR = "data/seeds/review_summaries";
 
 function extractReviewImportKeys(content: string): string[] {
   const matches = content.matchAll(/'([0-9a-f]{64})'::TEXT/g);
   return [...new Set([...matches].map((match) => match[1]))];
 }
 
-async function markSeedApplied(
-  client: pg.PoolClient,
-  seed: {
-    file: string;
-    sha: string;
-    scope: string;
-    years: number[];
-    termExternalKeys: string[];
-  },
-): Promise<void> {
-  await client.query(
-    `INSERT INTO public.sync_seed_run (
-      seed_file_name,
-      seed_sha256,
-      scope,
-      years,
-      term_external_keys,
-      generated_at_utc,
-      applied_at_utc,
-      status,
-      metadata
-    ) VALUES ($1, $2, $3, $4, $5, NOW(), NOW(), 'applied', '{}'::jsonb)
-    ON CONFLICT (seed_sha256) DO UPDATE SET
-      seed_file_name = EXCLUDED.seed_file_name,
-      scope = EXCLUDED.scope,
-      years = EXCLUDED.years,
-      term_external_keys = EXCLUDED.term_external_keys,
-      applied_at_utc = NOW(),
-      status = 'applied',
-      error_message = NULL,
-      updated_at = NOW();`,
-    [seed.file, seed.sha, seed.scope, seed.years, seed.termExternalKeys],
-  );
+function resolveDirName(resolvedDir: string): string {
+  return path.basename(resolvedDir);
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((arg) => arg !== "--");
   const isProd = args.includes("--prod");
+  // `--reviews` is kept for backwards compatibility: reviews are the default
+  // scope, so it only mirrors the flag that `sync-daily-reviews.ts` passes.
   const isReviews = args.includes("--reviews");
   const isSummaries = args.includes("--summaries");
   const isDryRun = args.includes("--dry-run");
 
   const dirArgIndex = args.indexOf("--dir");
-  let targetDir =
+  const targetDir =
     dirArgIndex !== -1 && args[dirArgIndex + 1]
       ? args[dirArgIndex + 1]
       : isSummaries
-        ? "data/seeds/review_summaries"
-        : isReviews
-          ? "data/seeds/reviews"
-          : "data/seeds/itcr";
+        ? REVIEW_SUMMARIES_SEED_DIR
+        : REVIEWS_SEED_DIR;
 
   let connectionString = process.env.DATABASE_URL;
 
@@ -130,6 +60,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const dirName = resolveDirName(resolvedDir);
+  const isReviewsDir = resolvedDir === path.resolve(process.cwd(), REVIEWS_SEED_DIR);
+  const isSummariesDir = resolvedDir === path.resolve(process.cwd(), REVIEW_SUMMARIES_SEED_DIR);
+  const scope =
+    isReviewsDir || (isReviews && !isSummariesDir)
+      ? "reviews"
+      : isSummariesDir || isSummaries
+        ? "review_summaries"
+        : dirName;
+
   const files = fs
     .readdirSync(resolvedDir)
     .filter((f) => f.endsWith(".sql"))
@@ -140,7 +80,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.log(`📁 Scanning ${files.length} seed files in ${targetDir}...`);
+  console.log(`📁 Scanning ${files.length} seed files in ${targetDir} (scope: ${scope})...`);
 
   const pool = new Pool({
     connectionString,
@@ -161,51 +101,15 @@ async function main(): Promise<void> {
   }
 
   try {
-    // 1. Fetch already applied seeds by SHA and by filename.
-    //    Filename matters for baseline seeds (`*_initial.sql`, `*_fix.sql`):
-    //    their content can be edited after being applied (for example to strip
-    //    leaked secrets), which changes the SHA. Without the filename check the
-    //    seeder would try to re-apply an already-applied baseline and fail.
-    const { rows: appliedRows } = await client.query<{
-      seed_sha256: string;
-      seed_file_name: string;
-    }>("SELECT seed_sha256, seed_file_name FROM public.sync_seed_run WHERE status = 'applied';");
-    const appliedShas = new Set(appliedRows.map((r) => r.seed_sha256));
-    const appliedFileNames = new Set(appliedRows.map((r) => r.seed_file_name));
-    console.log(`🔍 Found ${appliedShas.size} already applied seed SHAs in database.`);
-
     let appliedCount = 0;
     let skippedCount = 0;
 
     for (const file of files) {
       const fullPath = path.join(resolvedDir, file);
       const content = fs.readFileSync(fullPath, "utf-8");
-      const sha = crypto.createHash("sha256").update(content).digest("hex");
 
-      if (appliedShas.has(sha)) {
-        console.log(`  [skip] ${file}`);
-        skippedCount++;
-        continue;
-      }
-
-      // Baseline/fix seeds keep the same filename across content edits.
-      // Re-applying them is never safe (they are plain INSERTs without
-      // ON CONFLICT), so treat a matching filename as already applied.
-      const isBaseline = file.includes("_initial") || file.includes("_fix");
-      if (isBaseline && appliedFileNames.has(file)) {
-        console.log(`  [skip] ${file} (baseline already applied, content changed)`);
-        skippedCount++;
-        continue;
-      }
-
-      const defaultScope = isSummaries ? "review_summaries" : isReviews ? "reviews" : "all";
-      const { scope, years, termExternalKeys } = parseSeedMetadata(content, defaultScope);
-
-      // Legacy review seeds generated before the current schema (or applied
-      // before sync_seed_run was reset) would fail on stale column types even
-      // though their reviews are already imported. Their import keys are the
-      // idempotency key, so treat a file whose reviews are all present as
-      // already applied instead of executing it again.
+      // Review seeds are idempotent through `import_key`: if every review in the
+      // file is already present, the seed has nothing left to do.
       if (scope === "reviews") {
         const importKeys = extractReviewImportKeys(content);
         if (importKeys.length > 0) {
@@ -215,10 +119,6 @@ async function main(): Promise<void> {
           );
           if (Number(presentRows[0].present) === importKeys.length) {
             console.log(`  [skip] ${file} (reviews already imported)`);
-            if (!isDryRun) {
-              await markSeedApplied(client, { file, sha, scope, years, termExternalKeys });
-              appliedShas.add(sha);
-            }
             skippedCount++;
             continue;
           }
@@ -226,7 +126,7 @@ async function main(): Promise<void> {
       }
 
       if (isDryRun) {
-        console.log(`  [dry-run] Would apply ${file} (sha: ${sha.slice(0, 10)}...)`);
+        console.log(`  [dry-run] Would apply ${file} (scope: ${scope})`);
         appliedCount++;
         continue;
       }
@@ -237,44 +137,18 @@ async function main(): Promise<void> {
       try {
         await client.query("BEGIN;");
         await client.query(content);
-        await markSeedApplied(client, { file, sha, scope, years, termExternalKeys });
         await client.query("COMMIT;");
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
         console.log(`  [ok]    ${file} in ${elapsed}s`);
         appliedCount++;
-        appliedShas.add(sha);
       } catch (err: unknown) {
         try {
           await client.query("ROLLBACK;");
         } catch {
-          // Ignore rollback error if already rolled back
+          // Ignore rollback error if the transaction was already aborted.
         }
         const message = err instanceof Error ? err.message : String(err);
         console.error(`\n❌ Error applying seed ${file}:`, message);
-
-        // Record failure in sync_seed_run
-        try {
-          await client.query(
-            `INSERT INTO public.sync_seed_run (
-              seed_file_name,
-              seed_sha256,
-              scope,
-              years,
-              term_external_keys,
-              generated_at_utc,
-              status,
-              error_message,
-              metadata
-            ) VALUES ($1, $2, $3, $4, $5, NOW(), 'failed', $6, '{}'::jsonb)
-            ON CONFLICT (seed_sha256) DO UPDATE SET
-              status = 'failed',
-              error_message = EXCLUDED.error_message,
-              updated_at = NOW();`,
-            [file, sha, scope, years, termExternalKeys, message],
-          );
-        } catch {
-          // Ignore tracking error on failure
-        }
         process.exit(1);
       }
     }

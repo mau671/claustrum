@@ -108,6 +108,8 @@ import {
 import { useIsAdmin } from "@/lib/hooks/use-roles";
 import { cn } from "@/lib/utils";
 
+import { ApiKeysView } from "./-api-keys-view";
+
 const PAGE_SIZE = 20;
 
 type RoleFilter = "all" | AdminUserRole;
@@ -264,6 +266,10 @@ function AdminUsersPage() {
   const isMobile = useIsMobile();
   const { data: authUser } = useAuthUser();
   const search = Route.useSearch();
+  const view = search.view ?? "users";
+  const currentUser = authUser
+    ? { id: authUser.id, name: authUser.name ?? "", email: authUser.email ?? null }
+    : null;
 
   const page = search.page ?? 1;
   const searchTerm = search.search ?? "";
@@ -634,6 +640,7 @@ function AdminUsersPage() {
   if (!isAdmin) return null;
 
   function goTo(next: {
+    view?: "users" | "keys";
     page?: number;
     search?: string;
     role?: RoleFilter;
@@ -641,6 +648,7 @@ function AdminUsersPage() {
     sortBy?: AdminUserSortBy;
     sortDesc?: boolean;
   }) {
+    const nextView = next.view ?? view;
     const nextPage = next.page ?? page;
     const nextSearch = next.search ?? searchTerm;
     const nextRole = next.role ?? roleFilter;
@@ -652,6 +660,7 @@ function AdminUsersPage() {
     void navigate({
       from: "/moderation/users",
       search: {
+        view: nextView === "users" ? undefined : "keys",
         page: nextPage === 1 ? undefined : nextPage,
         search: nextSearch || undefined,
         role: nextRole === "all" ? undefined : nextRole,
@@ -786,774 +795,794 @@ function AdminUsersPage() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <Frame className="min-h-0 w-full flex-1 flex-col">
-        <FrameHeader className="flex flex-col gap-3 px-4 py-3 sm:h-auto sm:flex-row sm:items-center sm:justify-end sm:px-5">
-          {selectedCount > 0 && (
-            <div className="mr-auto hidden items-center gap-2 md:flex">
-              <span className="text-sm font-medium">
-                {selectedCount}{" "}
-                {selectedCount === 1 ? "usuario seleccionado" : "usuarios seleccionados"}
-              </span>
-              {clearSelectionButton(false)}
-            </div>
-          )}
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <Tabs value={view} onValueChange={(value) => goTo({ view: value as "users" | "keys" })}>
+        <TabsList size="sm">
+          <TabsTab value="users">Usuarios</TabsTab>
+          <TabsTab value="keys">API keys</TabsTab>
+        </TabsList>
+      </Tabs>
 
-          <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <InputGroup className="h-8 w-full sm:w-60">
-              <InputGroupAddon>
-                <Icon icon={Search01Icon} size={16} aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                value={searchInput}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setLastTypedSearch(next);
-                  setSearchInput(next);
-                  debouncedSearch(next);
-                }}
-                placeholder="Buscar por nombre o correo"
-                aria-label="Buscar usuarios"
-              />
-            </InputGroup>
-
-            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-              <Select
-                items={ROLE_FILTER_ITEMS as unknown as Array<{ value: string; label: string }>}
-                value={roleFilter}
-                onValueChange={(value) => goTo({ role: value as RoleFilter, page: 1 })}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="h-8 min-w-0 flex-1 text-xs sm:w-38 sm:flex-none"
-                  aria-label="Filtrar por rol"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROLE_FILTER_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                items={BANNED_FILTER_ITEMS as unknown as Array<{ value: string; label: string }>}
-                value={bannedFilter}
-                onValueChange={(value) => goTo({ banned: value as BannedFilter, page: 1 })}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="h-8 min-w-0 flex-1 text-xs sm:w-38 sm:flex-none"
-                  aria-label="Filtrar por estado"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {BANNED_FILTER_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </FrameHeader>
-
-        {selectedCount > 0 && !isDetailOpen && (
-          <div className="animate-in fade-in-0 slide-in-from-bottom-2 bg-popover fixed inset-x-4 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.25rem)] z-40 flex items-center justify-between gap-3 rounded-full border px-3 py-1.5 shadow-xl md:hidden">
-            <span className="text-sm font-medium tabular-nums">
-              {selectedCount} {selectedCount === 1 ? "seleccionado" : "seleccionados"}
-            </span>
-            {clearSelectionButton(true)}
-          </div>
-        )}
-
-        <ScrollArea
-          fade="y"
-          fadeTopOffset={headerHeight > 0 ? `${headerHeight}px` : undefined}
-          hideScrollbar
-          className="min-h-0 flex-1"
-          viewportClassName="[&_[data-slot=table-container]]:overflow-visible"
-        >
-          <Table variant="card" className="table-fixed">
-            <TableHeader
-              ref={headerRef}
-              className="sticky top-0 z-10"
-              style={{
-                backgroundColor:
-                  "color-mix(in oklab, var(--color-foreground) 2.88%, var(--color-background))",
-              }}
-            >
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow className="hover:bg-transparent" key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => {
-                    const sort = header.column.getIsSorted();
-                    const columnSize = header.column.getSize();
-                    return (
-                      <TableHead
-                        key={header.id}
-                        aria-sort={
-                          sort === "asc" ? "ascending" : sort === "desc" ? "descending" : undefined
-                        }
-                        style={columnSize ? { width: `${columnSize}px` } : undefined}
-                        className={cn(
-                          (header.column.id === "emailVerified" ||
-                            header.column.id === "createdAt") &&
-                            "hidden lg:table-cell",
-                          header.column.id === "actions" && "text-right",
-                        )}
-                      >
-                        {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                          <button
-                            type="button"
-                            className="flex h-full w-full cursor-pointer items-center justify-between gap-2 select-none"
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                            {{
-                              asc: (
-                                <Icon
-                                  icon={ChevronUpIcon}
-                                  size={14}
-                                  className="size-3.5 shrink-0 opacity-80"
-                                />
-                              ),
-                              desc: (
-                                <Icon
-                                  icon={ChevronDownIcon}
-                                  size={14}
-                                  className="size-3.5 shrink-0 opacity-80"
-                                />
-                              ),
-                            }[sort as string] ?? null}
-                          </button>
-                        ) : (
-                          flexRender(header.column.columnDef.header, header.getContext())
-                        )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {usersQuery.isLoading ? (
-                <UsersTableSkeleton />
-              ) : table.getRowModel().rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={columns.length} className="h-24 text-center">
-                    <span className="text-muted-foreground text-sm">
-                      No se encontraron usuarios con esos filtros.
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    data-state={row.getIsSelected() ? "selected" : undefined}
-                    className="h-14"
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          (cell.column.id === "emailVerified" || cell.column.id === "createdAt") &&
-                            "hidden lg:table-cell",
-                          cell.column.id === "actions" && "text-right",
-                        )}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </ScrollArea>
-
-        <FrameFooter className="p-1.5 pt-2">
-          <NumberedPagination
-            page={page - 1}
-            totalPages={totalPages}
-            hasMore={hasMore}
-            isFetching={usersQuery.isFetching}
-            onPageChange={(nextPage) => goTo({ page: nextPage + 1 })}
-          />
-        </FrameFooter>
-      </Frame>
-
-      <Drawer
-        open={isDetailOpen}
-        onOpenChange={setIsDetailOpen}
-        position={isMobile ? "bottom" : "right"}
-      >
-        <DrawerPopup
-          variant="inset"
-          showCloseButton={!isMobile}
-          showBar={isMobile}
-          className="sm:max-w-md"
-        >
-          <DrawerHeader className="px-5 py-4">
-            <DrawerTitle>Detalles de usuario</DrawerTitle>
-          </DrawerHeader>
-
-          <DrawerPanel className="p-0">
-            {detailQuery.isLoading ? (
-              <div className="text-muted-foreground flex h-32 items-center justify-center gap-2 text-sm">
-                <Spinner className="size-4" />
-                <span>Cargando detalle…</span>
-              </div>
-            ) : selectedUser ? (
-              <div className="flex flex-col gap-5 p-5">
-                {isSelf && (
-                  <p className="bg-muted text-muted-foreground rounded-md p-2.5 text-xs">
-                    Esta es tu cuenta. No puedes cambiar tu propio rol, suspenderte ni eliminarte
-                    desde aquí.
-                  </p>
-                )}
-
-                <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-                  <DetailField label="Nombre" className="col-span-2">
-                    <Input
-                      value={nameDraft}
-                      onChange={(event) => setNameDraft(event.target.value)}
-                      aria-label="Nombre del usuario"
-                      placeholder="Nombre del usuario"
-                      className="h-8 text-xs"
-                      disabled={isSelf || isMutating}
-                    />
-                  </DetailField>
-
-                  <DetailField label="Correo" className="col-span-2">
-                    <Input
-                      type="email"
-                      value={emailDraft}
-                      onChange={(event) => setEmailDraft(event.target.value)}
-                      aria-label="Correo del usuario"
-                      placeholder="Correo del usuario"
-                      className="h-8 text-xs"
-                      disabled={isSelf || isMutating}
-                    />
-                  </DetailField>
-
-                  <DetailField label="Verificación">
-                    <Select
-                      items={VERIFICATION_ITEMS}
-                      value={verifiedDraft ? "true" : "false"}
-                      onValueChange={(value) => setVerifiedDraft(value === "true")}
-                    >
-                      <SelectTrigger
-                        size="sm"
-                        className="h-8 w-full text-xs"
-                        disabled={isSelf || isMutating}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {VERIFICATION_ITEMS.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </DetailField>
-
-                  <DetailField label="Rol">
-                    <div className="flex items-center gap-2">
-                      <Select
-                        items={ROLE_ITEMS as unknown as Array<{ value: string; label: string }>}
-                        value={roleDraft}
-                        onValueChange={(value) => setRoleDraft(value as AdminUserRole)}
-                      >
-                        <SelectTrigger
-                          size="sm"
-                          className="h-8 w-full text-xs"
-                          disabled={isSelf || isMutating}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLE_ITEMS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {updateRole.isPending && <Spinner className="size-4" />}
-                    </div>
-                  </DetailField>
-
-                  <DetailField label="Registro">
-                    {new Date(selectedUser.createdAt).toLocaleString(undefined, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </DetailField>
-
-                  <DetailField label="Última actualización">
-                    {new Date(selectedUser.updatedAt).toLocaleString(undefined, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </DetailField>
-
-                  <DetailField label="ID" className="col-span-2">
-                    <span className="font-mono text-xs break-all">{selectedUser.id}</span>
-                  </DetailField>
+      {view === "keys" ? (
+        <ApiKeysView currentUser={currentUser} />
+      ) : (
+        <>
+          <Frame className="min-h-0 w-full flex-1 flex-col">
+            <FrameHeader className="flex flex-col gap-3 px-4 py-3 sm:h-auto sm:flex-row sm:items-center sm:justify-end sm:px-5">
+              {selectedCount > 0 && (
+                <div className="mr-auto hidden items-center gap-2 md:flex">
+                  <span className="text-sm font-medium">
+                    {selectedCount}{" "}
+                    {selectedCount === 1 ? "usuario seleccionado" : "usuarios seleccionados"}
+                  </span>
+                  {clearSelectionButton(false)}
                 </div>
+              )}
 
-                <Tabs defaultValue="sesiones" className="flex min-w-0 flex-col gap-3">
-                  <div className="min-w-0 border-b">
-                    <ScrollArea
-                      fade="x"
-                      hideScrollbar
-                      className="w-full"
-                      viewportClassName="h-auto! overflow-y-hidden!"
+              <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+                <InputGroup className="h-8 w-full sm:w-60">
+                  <InputGroupAddon>
+                    <Icon icon={Search01Icon} size={16} aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setLastTypedSearch(next);
+                      setSearchInput(next);
+                      debouncedSearch(next);
+                    }}
+                    placeholder="Buscar por nombre o correo"
+                    aria-label="Buscar usuarios"
+                  />
+                </InputGroup>
+
+                <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                  <Select
+                    items={ROLE_FILTER_ITEMS as unknown as Array<{ value: string; label: string }>}
+                    value={roleFilter}
+                    onValueChange={(value) => goTo({ role: value as RoleFilter, page: 1 })}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="h-8 min-w-0 flex-1 text-xs sm:w-38 sm:flex-none"
+                      aria-label="Filtrar por rol"
                     >
-                      <TabsList variant="underline" className="w-max min-w-full">
-                        <TabsTab value="sesiones">Sesiones</TabsTab>
-                        <TabsTab value="academico">Datos académicos</TabsTab>
-                        <TabsTab value="feedback">Retroalimentación</TabsTab>
-                        <TabsTab value="notificaciones">Notificaciones</TabsTab>
-                        <TabsTab value="cuenta">Gestión de cuenta</TabsTab>
-                      </TabsList>
-                    </ScrollArea>
-                  </div>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROLE_FILTER_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-                  <TabsPanel value="sesiones" className="flex flex-col gap-2">
-                    {sessionsQuery.isLoading ? (
-                      <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
-                        <Spinner className="size-4" />
-                        <span>Cargando sesiones…</span>
-                      </div>
-                    ) : sessionsQuery.data?.length ? (
-                      <>
-                        {sessionsQuery.data.map((session) => (
-                          <div
-                            key={session.id}
-                            className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
+                  <Select
+                    items={
+                      BANNED_FILTER_ITEMS as unknown as Array<{ value: string; label: string }>
+                    }
+                    value={bannedFilter}
+                    onValueChange={(value) => goTo({ banned: value as BannedFilter, page: 1 })}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="h-8 min-w-0 flex-1 text-xs sm:w-38 sm:flex-none"
+                      aria-label="Filtrar por estado"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BANNED_FILTER_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </FrameHeader>
+
+            {selectedCount > 0 && !isDetailOpen && (
+              <div className="animate-in fade-in-0 slide-in-from-bottom-2 bg-popover fixed inset-x-4 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.25rem)] z-40 flex items-center justify-between gap-3 rounded-full border px-3 py-1.5 shadow-xl md:hidden">
+                <span className="text-sm font-medium tabular-nums">
+                  {selectedCount} {selectedCount === 1 ? "seleccionado" : "seleccionados"}
+                </span>
+                {clearSelectionButton(true)}
+              </div>
+            )}
+
+            <ScrollArea
+              fade="y"
+              fadeTopOffset={headerHeight > 0 ? `${headerHeight}px` : undefined}
+              hideScrollbar
+              className="min-h-0 flex-1"
+              viewportClassName="[&_[data-slot=table-container]]:overflow-visible"
+            >
+              <Table variant="card" className="table-fixed">
+                <TableHeader
+                  ref={headerRef}
+                  className="sticky top-0 z-10"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in oklab, var(--color-foreground) 2.88%, var(--color-background))",
+                  }}
+                >
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <TableRow className="hover:bg-transparent" key={headerGroup.id}>
+                      {headerGroup.headers.map((header) => {
+                        const sort = header.column.getIsSorted();
+                        const columnSize = header.column.getSize();
+                        return (
+                          <TableHead
+                            key={header.id}
+                            aria-sort={
+                              sort === "asc"
+                                ? "ascending"
+                                : sort === "desc"
+                                  ? "descending"
+                                  : undefined
+                            }
+                            style={columnSize ? { width: `${columnSize}px` } : undefined}
+                            className={cn(
+                              (header.column.id === "emailVerified" ||
+                                header.column.id === "createdAt") &&
+                                "hidden lg:table-cell",
+                              header.column.id === "actions" && "text-right",
+                            )}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium">
-                                {session.ipAddress ?? "IP desconocida"}
-                              </span>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 text-xs"
-                                disabled={revokeSession.isPending}
-                                onClick={() => void handleRevokeSession(session.token)}
+                            {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                              <button
+                                type="button"
+                                className="flex h-full w-full cursor-pointer items-center justify-between gap-2 select-none"
+                                onClick={header.column.getToggleSortingHandler()}
                               >
-                                Revocar
-                              </Button>
-                            </div>
-                            <span className="text-muted-foreground break-all">
-                              {session.userAgent ?? "Sin user-agent"}
-                            </span>
-                            <span className="text-muted-foreground">
-                              Inicio:{" "}
-                              {new Date(session.createdAt).toLocaleString(undefined, {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
-                              {" · Expira: "}
-                              {new Date(session.expiresAt).toLocaleString(undefined, {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
-                            </span>
-                          </div>
+                                {flexRender(header.column.columnDef.header, header.getContext())}
+                                {{
+                                  asc: (
+                                    <Icon
+                                      icon={ChevronUpIcon}
+                                      size={14}
+                                      className="size-3.5 shrink-0 opacity-80"
+                                    />
+                                  ),
+                                  desc: (
+                                    <Icon
+                                      icon={ChevronDownIcon}
+                                      size={14}
+                                      className="size-3.5 shrink-0 opacity-80"
+                                    />
+                                  ),
+                                }[sort as string] ?? null}
+                              </button>
+                            ) : (
+                              flexRender(header.column.columnDef.header, header.getContext())
+                            )}
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {usersQuery.isLoading ? (
+                    <UsersTableSkeleton />
+                  ) : table.getRowModel().rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={columns.length} className="h-24 text-center">
+                        <span className="text-muted-foreground text-sm">
+                          No se encontraron usuarios con esos filtros.
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    table.getRowModel().rows.map((row) => (
+                      <TableRow
+                        key={row.id}
+                        data-state={row.getIsSelected() ? "selected" : undefined}
+                        className="h-14"
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell
+                            key={cell.id}
+                            className={cn(
+                              (cell.column.id === "emailVerified" ||
+                                cell.column.id === "createdAt") &&
+                                "hidden lg:table-cell",
+                              cell.column.id === "actions" && "text-right",
+                            )}
+                          >
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
                         ))}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs"
-                          disabled={revokeAllSessions.isPending}
-                          onClick={() => void handleRevokeAllSessions()}
-                        >
-                          Revocar todas las sesiones
-                        </Button>
-                      </>
-                    ) : (
-                      <p className="text-muted-foreground text-sm">
-                        El usuario no tiene sesiones activas.
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </ScrollArea>
+
+            <FrameFooter className="p-1.5 pt-2">
+              <NumberedPagination
+                page={page - 1}
+                totalPages={totalPages}
+                hasMore={hasMore}
+                isFetching={usersQuery.isFetching}
+                onPageChange={(nextPage) => goTo({ page: nextPage + 1 })}
+              />
+            </FrameFooter>
+          </Frame>
+
+          <Drawer
+            open={isDetailOpen}
+            onOpenChange={setIsDetailOpen}
+            position={isMobile ? "bottom" : "right"}
+          >
+            <DrawerPopup
+              variant="inset"
+              showCloseButton={!isMobile}
+              showBar={isMobile}
+              className="sm:max-w-md"
+            >
+              <DrawerHeader className="px-5 py-4">
+                <DrawerTitle>Detalles de usuario</DrawerTitle>
+              </DrawerHeader>
+
+              <DrawerPanel className="p-0">
+                {detailQuery.isLoading ? (
+                  <div className="text-muted-foreground flex h-32 items-center justify-center gap-2 text-sm">
+                    <Spinner className="size-4" />
+                    <span>Cargando detalle…</span>
+                  </div>
+                ) : selectedUser ? (
+                  <div className="flex flex-col gap-5 p-5">
+                    {isSelf && (
+                      <p className="bg-muted text-muted-foreground rounded-md p-2.5 text-xs">
+                        Esta es tu cuenta. No puedes cambiar tu propio rol, suspenderte ni
+                        eliminarte desde aquí.
                       </p>
                     )}
-                  </TabsPanel>
 
-                  <TabsPanel value="academico" className="flex flex-col gap-3">
-                    {academicQuery.isLoading ? (
-                      <DetailSkeleton />
-                    ) : academicQuery.data ? (
-                      <>
-                        <DetailField label="Carnet">
-                          <Input
-                            value={carnetDraft}
-                            onChange={(event) => setCarnetDraft(event.target.value)}
-                            placeholder="2020042209"
-                            aria-label="Carnet"
-                            className="h-8 text-xs"
-                            disabled={isSelf || isMutating}
-                          />
-                        </DetailField>
-
-                        <DetailField label="Universidad">
-                          <SearchableCombobox
-                            label="Universidad"
-                            items={universitiesQuery.data ?? []}
-                            value={
-                              (universitiesQuery.data ?? []).find(
-                                (item) => item.id === universityIdDraft,
-                              ) ?? null
-                            }
-                            onValueChange={(item) => {
-                              setUniversityIdDraft(item ? item.id : null);
-                              setCampusIdDraft(null);
-                              setAcademicUnitIdDraft(null);
-                              setStudyPlanIdDraft(null);
-                            }}
-                            itemToString={(item) => item.name}
-                            placeholder="Sin seleccionar"
-                            disabled={universitiesQuery.isLoading || isSelf || isMutating}
-                          />
-                        </DetailField>
-
-                        <DetailField label="Sede">
-                          <SearchableCombobox
-                            label="Sede"
-                            items={campusesQuery.data ?? []}
-                            value={
-                              (campusesQuery.data ?? []).find(
-                                (item) => item.id === campusIdDraft,
-                              ) ?? null
-                            }
-                            onValueChange={(item) => {
-                              setCampusIdDraft(item ? item.id : null);
-                              setAcademicUnitIdDraft(null);
-                              setStudyPlanIdDraft(null);
-                            }}
-                            itemToString={(item) =>
-                              item.code ? `${item.code}: ${item.name}` : item.name
-                            }
-                            placeholder="Sin seleccionar"
-                            disabled={
-                              universityIdDraft === null ||
-                              campusesQuery.isLoading ||
-                              isSelf ||
-                              isMutating
-                            }
-                          />
-                        </DetailField>
-
-                        <DetailField label="Escuela">
-                          <SearchableCombobox
-                            label="Escuela"
-                            items={academicUnitsQuery.data ?? []}
-                            value={
-                              (academicUnitsQuery.data ?? []).find(
-                                (item) => item.id === academicUnitIdDraft,
-                              ) ?? null
-                            }
-                            onValueChange={(item) => {
-                              setAcademicUnitIdDraft(item ? item.id : null);
-                              setStudyPlanIdDraft(null);
-                            }}
-                            itemToString={(item) =>
-                              item.code ? `${item.code}: ${item.name}` : item.name
-                            }
-                            placeholder="Sin seleccionar"
-                            disabled={
-                              campusIdDraft === null ||
-                              academicUnitsQuery.isLoading ||
-                              isSelf ||
-                              isMutating
-                            }
-                          />
-                        </DetailField>
-
-                        <DetailField label="Plan de estudios">
-                          <SearchableCombobox
-                            label="Plan de estudios"
-                            items={studyPlansQuery.data ?? []}
-                            value={
-                              (studyPlansQuery.data ?? []).find(
-                                (item) => item.id === studyPlanIdDraft,
-                              ) ?? null
-                            }
-                            onValueChange={(item) => setStudyPlanIdDraft(item ? item.id : null)}
-                            itemToString={(item) => item.name.replace(" - ", ": ")}
-                            placeholder="Sin seleccionar"
-                            disabled={
-                              academicUnitIdDraft === null ||
-                              studyPlansQuery.isLoading ||
-                              isSelf ||
-                              isMutating
-                            }
-                          />
-                        </DetailField>
-
-                        <DetailField label="Año de ingreso">
-                          {academicQuery.data.entry_year ?? "—"}
-                        </DetailField>
-
-                        <DetailField label="Onboarding">
-                          {academicQuery.data.onboarding_completed_at
-                            ? `Completado el ${new Date(academicQuery.data.onboarding_completed_at).toLocaleDateString()}`
-                            : "Pendiente"}
-                        </DetailField>
-                      </>
-                    ) : (
-                      <p className="text-muted-foreground text-sm">No hay datos académicos.</p>
-                    )}
-                  </TabsPanel>
-
-                  <TabsPanel value="feedback" className="flex flex-col gap-2">
-                    {feedbackQuery.isLoading ? (
-                      <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
-                        <Spinner className="size-4" />
-                        <span>Cargando retroalimentación…</span>
-                      </div>
-                    ) : feedbackQuery.data?.length ? (
-                      feedbackQuery.data.map((item) => (
-                        <div
-                          key={item.id}
-                          className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge variant="outline" size="sm">
-                              {getFeedbackTypeLabel(item.type)}
-                            </Badge>
-                            <span className="text-muted-foreground">
-                              {new Date(item.created_at).toLocaleDateString()}
-                            </span>
-                          </div>
-                          <p className="break-words">{item.content}</p>
-                          {item.admin_notes && (
-                            <p className="text-muted-foreground">Notas: {item.admin_notes}</p>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-muted-foreground text-sm">
-                        El usuario no ha enviado retroalimentación.
-                      </p>
-                    )}
-                  </TabsPanel>
-
-                  <TabsPanel value="notificaciones" className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-2 rounded-lg border p-3">
-                      <Label htmlFor="admin-notification-title" className="text-sm font-medium">
-                        Enviar notificación
-                      </Label>
-                      <Input
-                        id="admin-notification-title"
-                        value={notificationTitle}
-                        onChange={(event) => setNotificationTitle(event.target.value)}
-                        placeholder="Título"
-                        className="h-8 text-xs"
-                      />
-                      <Textarea
-                        id="admin-notification-message"
-                        value={notificationMessage}
-                        onChange={(event) => setNotificationMessage(event.target.value)}
-                        placeholder="Mensaje"
-                        aria-label="Mensaje de la notificación"
-                        className="min-h-16 text-xs"
-                      />
-                      <Input
-                        id="admin-notification-link"
-                        value={notificationLink}
-                        onChange={(event) => setNotificationLink(event.target.value)}
-                        placeholder="Enlace (opcional)"
-                        className="h-8 text-xs"
-                      />
-                      <Button
-                        size="sm"
-                        className="text-xs"
-                        disabled={
-                          !notificationTitle.trim() ||
-                          !notificationMessage.trim() ||
-                          sendNotification.isPending
-                        }
-                        onClick={() => void handleSendNotification()}
-                      >
-                        Enviar notificación
-                      </Button>
-                    </div>
-
-                    {notificationsQuery.isLoading ? (
-                      <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
-                        <Spinner className="size-4" />
-                        <span>Cargando notificaciones…</span>
-                      </div>
-                    ) : notificationsQuery.data?.length ? (
-                      notificationsQuery.data.map((item) => (
-                        <div
-                          key={item.id}
-                          className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium">{item.title}</span>
-                            <span className="text-muted-foreground">
-                              {new Date(item.created_at).toLocaleDateString()}
-                            </span>
-                          </div>
-                          <p className="break-words">{item.message}</p>
-                          {item.link && (
-                            <p className="text-muted-foreground break-all">{item.link}</p>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-muted-foreground text-sm">
-                        El usuario no tiene notificaciones.
-                      </p>
-                    )}
-                  </TabsPanel>
-
-                  <TabsPanel value="cuenta" className="flex flex-col gap-3">
-                    <DetailField label="Estado">
-                      <Select
-                        items={STATUS_ITEMS}
-                        value={statusDraft}
-                        onValueChange={(value) => setStatusDraft(value as "active" | "banned")}
-                      >
-                        <SelectTrigger
-                          size="sm"
-                          className="h-8 w-full text-xs"
-                          disabled={isSelf || isMutating}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUS_ITEMS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </DetailField>
-
-                    {selectedUser.banned && (
-                      <div className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs">
-                        <p className="break-words">
-                          <span className="text-muted-foreground">Motivo: </span>
-                          {selectedUser.banReason ?? "Sin motivo registrado"}
-                        </p>
-                        {selectedUser.banExpires && (
-                          <p>
-                            <span className="text-muted-foreground">Expira: </span>
-                            {new Date(selectedUser.banExpires).toLocaleString()}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {statusDraft === "banned" && !selectedUser.banned && (
-                      <div className="flex flex-col gap-2">
-                        <Textarea
-                          value={banReason}
-                          onChange={(event) => setBanReason(event.target.value)}
-                          placeholder="Motivo de la suspensión (opcional)"
-                          aria-label="Motivo de la suspensión"
-                          className="min-h-16 text-xs"
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+                      <DetailField label="Nombre" className="col-span-2">
+                        <Input
+                          value={nameDraft}
+                          onChange={(event) => setNameDraft(event.target.value)}
+                          aria-label="Nombre del usuario"
+                          placeholder="Nombre del usuario"
+                          className="h-8 text-xs"
                           disabled={isSelf || isMutating}
                         />
+                      </DetailField>
+
+                      <DetailField label="Correo" className="col-span-2">
+                        <Input
+                          type="email"
+                          value={emailDraft}
+                          onChange={(event) => setEmailDraft(event.target.value)}
+                          aria-label="Correo del usuario"
+                          placeholder="Correo del usuario"
+                          className="h-8 text-xs"
+                          disabled={isSelf || isMutating}
+                        />
+                      </DetailField>
+
+                      <DetailField label="Verificación">
                         <Select
-                          items={BAN_DURATION_ITEMS}
-                          value={banDuration}
-                          onValueChange={(value) => setBanDuration(value ?? "permanent")}
+                          items={VERIFICATION_ITEMS}
+                          value={verifiedDraft ? "true" : "false"}
+                          onValueChange={(value) => setVerifiedDraft(value === "true")}
                         >
                           <SelectTrigger
                             size="sm"
-                            className="h-8 w-36 text-xs"
+                            className="h-8 w-full text-xs"
                             disabled={isSelf || isMutating}
                           >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {BAN_DURATION_ITEMS.map((item) => (
+                            {VERIFICATION_ITEMS.map((item) => (
                               <SelectItem key={item.value} value={item.value}>
                                 {item.label}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                      </div>
-                    )}
+                      </DetailField>
 
-                    <p className="text-muted-foreground text-xs">
-                      Los cambios de estado se aplican al guardar.
-                    </p>
+                      <DetailField label="Rol">
+                        <div className="flex items-center gap-2">
+                          <Select
+                            items={ROLE_ITEMS as unknown as Array<{ value: string; label: string }>}
+                            value={roleDraft}
+                            onValueChange={(value) => setRoleDraft(value as AdminUserRole)}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              className="h-8 w-full text-xs"
+                              disabled={isSelf || isMutating}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {ROLE_ITEMS.map((item) => (
+                                <SelectItem key={item.value} value={item.value}>
+                                  {item.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {updateRole.isPending && <Spinner className="size-4" />}
+                        </div>
+                      </DetailField>
 
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-muted-foreground text-xs">
-                        Esta acción no se puede deshacer.
-                      </p>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="text-xs"
-                        disabled={isSelf || isMutating}
-                        onClick={() => setIsDeleteOpen(true)}
-                      >
-                        Eliminar usuario
-                      </Button>
+                      <DetailField label="Registro">
+                        {new Date(selectedUser.createdAt).toLocaleString(undefined, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </DetailField>
+
+                      <DetailField label="Última actualización">
+                        {new Date(selectedUser.updatedAt).toLocaleString(undefined, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </DetailField>
+
+                      <DetailField label="ID" className="col-span-2">
+                        <span className="font-mono text-xs break-all">{selectedUser.id}</span>
+                      </DetailField>
                     </div>
-                  </TabsPanel>
-                </Tabs>
-              </div>
-            ) : (
-              <p className="text-muted-foreground py-6 text-center text-sm">
-                No se pudo cargar la información del usuario.
-              </p>
-            )}
-          </DrawerPanel>
 
-          <DrawerFooter variant="bare" className="px-5">
-            <Button
-              disabled={!hasUnsavedChanges || isSelf || isMutating}
-              onClick={() => void handleSave()}
-            >
-              {isMutating && <Spinner className="size-4" />}
-              Guardar
-            </Button>
-          </DrawerFooter>
-        </DrawerPopup>
-      </Drawer>
+                    <Tabs defaultValue="sesiones" className="flex min-w-0 flex-col gap-3">
+                      <div className="min-w-0 border-b">
+                        <ScrollArea
+                          fade="x"
+                          hideScrollbar
+                          className="w-full"
+                          viewportClassName="h-auto! overflow-y-hidden!"
+                        >
+                          <TabsList variant="underline" className="w-max min-w-full">
+                            <TabsTab value="sesiones">Sesiones</TabsTab>
+                            <TabsTab value="academico">Datos académicos</TabsTab>
+                            <TabsTab value="feedback">Retroalimentación</TabsTab>
+                            <TabsTab value="notificaciones">Notificaciones</TabsTab>
+                            <TabsTab value="cuenta">Gestión de cuenta</TabsTab>
+                          </TabsList>
+                        </ScrollArea>
+                      </div>
 
-      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar a este usuario?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción es permanente y no se puede deshacer. Se eliminará la cuenta y todos sus
-              datos asociados.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteUser.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteUser.isPending}
-              onClick={() => void handleDelete()}
-            >
-              {deleteUser.isPending ? <Spinner className="mr-1.5 size-4" /> : null}
-              Eliminar definitivamente
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+                      <TabsPanel value="sesiones" className="flex flex-col gap-2">
+                        {sessionsQuery.isLoading ? (
+                          <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
+                            <Spinner className="size-4" />
+                            <span>Cargando sesiones…</span>
+                          </div>
+                        ) : sessionsQuery.data?.length ? (
+                          <>
+                            {sessionsQuery.data.map((session) => (
+                              <div
+                                key={session.id}
+                                className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-medium">
+                                    {session.ipAddress ?? "IP desconocida"}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 text-xs"
+                                    disabled={revokeSession.isPending}
+                                    onClick={() => void handleRevokeSession(session.token)}
+                                  >
+                                    Revocar
+                                  </Button>
+                                </div>
+                                <span className="text-muted-foreground break-all">
+                                  {session.userAgent ?? "Sin user-agent"}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  Inicio:{" "}
+                                  {new Date(session.createdAt).toLocaleString(undefined, {
+                                    dateStyle: "short",
+                                    timeStyle: "short",
+                                  })}
+                                  {" · Expira: "}
+                                  {new Date(session.expiresAt).toLocaleString(undefined, {
+                                    dateStyle: "short",
+                                    timeStyle: "short",
+                                  })}
+                                </span>
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-xs"
+                              disabled={revokeAllSessions.isPending}
+                              onClick={() => void handleRevokeAllSessions()}
+                            >
+                              Revocar todas las sesiones
+                            </Button>
+                          </>
+                        ) : (
+                          <p className="text-muted-foreground text-sm">
+                            El usuario no tiene sesiones activas.
+                          </p>
+                        )}
+                      </TabsPanel>
+
+                      <TabsPanel value="academico" className="flex flex-col gap-3">
+                        {academicQuery.isLoading ? (
+                          <DetailSkeleton />
+                        ) : academicQuery.data ? (
+                          <>
+                            <DetailField label="Carnet">
+                              <Input
+                                value={carnetDraft}
+                                onChange={(event) => setCarnetDraft(event.target.value)}
+                                placeholder="2020042209"
+                                aria-label="Carnet"
+                                className="h-8 text-xs"
+                                disabled={isSelf || isMutating}
+                              />
+                            </DetailField>
+
+                            <DetailField label="Universidad">
+                              <SearchableCombobox
+                                label="Universidad"
+                                items={universitiesQuery.data ?? []}
+                                value={
+                                  (universitiesQuery.data ?? []).find(
+                                    (item) => item.id === universityIdDraft,
+                                  ) ?? null
+                                }
+                                onValueChange={(item) => {
+                                  setUniversityIdDraft(item ? item.id : null);
+                                  setCampusIdDraft(null);
+                                  setAcademicUnitIdDraft(null);
+                                  setStudyPlanIdDraft(null);
+                                }}
+                                itemToString={(item) => item.name}
+                                placeholder="Sin seleccionar"
+                                disabled={universitiesQuery.isLoading || isSelf || isMutating}
+                              />
+                            </DetailField>
+
+                            <DetailField label="Sede">
+                              <SearchableCombobox
+                                label="Sede"
+                                items={campusesQuery.data ?? []}
+                                value={
+                                  (campusesQuery.data ?? []).find(
+                                    (item) => item.id === campusIdDraft,
+                                  ) ?? null
+                                }
+                                onValueChange={(item) => {
+                                  setCampusIdDraft(item ? item.id : null);
+                                  setAcademicUnitIdDraft(null);
+                                  setStudyPlanIdDraft(null);
+                                }}
+                                itemToString={(item) =>
+                                  item.code ? `${item.code}: ${item.name}` : item.name
+                                }
+                                placeholder="Sin seleccionar"
+                                disabled={
+                                  universityIdDraft === null ||
+                                  campusesQuery.isLoading ||
+                                  isSelf ||
+                                  isMutating
+                                }
+                              />
+                            </DetailField>
+
+                            <DetailField label="Escuela">
+                              <SearchableCombobox
+                                label="Escuela"
+                                items={academicUnitsQuery.data ?? []}
+                                value={
+                                  (academicUnitsQuery.data ?? []).find(
+                                    (item) => item.id === academicUnitIdDraft,
+                                  ) ?? null
+                                }
+                                onValueChange={(item) => {
+                                  setAcademicUnitIdDraft(item ? item.id : null);
+                                  setStudyPlanIdDraft(null);
+                                }}
+                                itemToString={(item) =>
+                                  item.code ? `${item.code}: ${item.name}` : item.name
+                                }
+                                placeholder="Sin seleccionar"
+                                disabled={
+                                  campusIdDraft === null ||
+                                  academicUnitsQuery.isLoading ||
+                                  isSelf ||
+                                  isMutating
+                                }
+                              />
+                            </DetailField>
+
+                            <DetailField label="Plan de estudios">
+                              <SearchableCombobox
+                                label="Plan de estudios"
+                                items={studyPlansQuery.data ?? []}
+                                value={
+                                  (studyPlansQuery.data ?? []).find(
+                                    (item) => item.id === studyPlanIdDraft,
+                                  ) ?? null
+                                }
+                                onValueChange={(item) => setStudyPlanIdDraft(item ? item.id : null)}
+                                itemToString={(item) => item.name.replace(" - ", ": ")}
+                                placeholder="Sin seleccionar"
+                                disabled={
+                                  academicUnitIdDraft === null ||
+                                  studyPlansQuery.isLoading ||
+                                  isSelf ||
+                                  isMutating
+                                }
+                              />
+                            </DetailField>
+
+                            <DetailField label="Año de ingreso">
+                              {academicQuery.data.entry_year ?? "—"}
+                            </DetailField>
+
+                            <DetailField label="Onboarding">
+                              {academicQuery.data.onboarding_completed_at
+                                ? `Completado el ${new Date(academicQuery.data.onboarding_completed_at).toLocaleDateString()}`
+                                : "Pendiente"}
+                            </DetailField>
+                          </>
+                        ) : (
+                          <p className="text-muted-foreground text-sm">No hay datos académicos.</p>
+                        )}
+                      </TabsPanel>
+
+                      <TabsPanel value="feedback" className="flex flex-col gap-2">
+                        {feedbackQuery.isLoading ? (
+                          <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
+                            <Spinner className="size-4" />
+                            <span>Cargando retroalimentación…</span>
+                          </div>
+                        ) : feedbackQuery.data?.length ? (
+                          feedbackQuery.data.map((item) => (
+                            <div
+                              key={item.id}
+                              className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <Badge variant="outline" size="sm">
+                                  {getFeedbackTypeLabel(item.type)}
+                                </Badge>
+                                <span className="text-muted-foreground">
+                                  {new Date(item.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+                              <p className="break-words">{item.content}</p>
+                              {item.admin_notes && (
+                                <p className="text-muted-foreground">Notas: {item.admin_notes}</p>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-muted-foreground text-sm">
+                            El usuario no ha enviado retroalimentación.
+                          </p>
+                        )}
+                      </TabsPanel>
+
+                      <TabsPanel value="notificaciones" className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-2 rounded-lg border p-3">
+                          <Label htmlFor="admin-notification-title" className="text-sm font-medium">
+                            Enviar notificación
+                          </Label>
+                          <Input
+                            id="admin-notification-title"
+                            value={notificationTitle}
+                            onChange={(event) => setNotificationTitle(event.target.value)}
+                            placeholder="Título"
+                            className="h-8 text-xs"
+                          />
+                          <Textarea
+                            id="admin-notification-message"
+                            value={notificationMessage}
+                            onChange={(event) => setNotificationMessage(event.target.value)}
+                            placeholder="Mensaje"
+                            aria-label="Mensaje de la notificación"
+                            className="min-h-16 text-xs"
+                          />
+                          <Input
+                            id="admin-notification-link"
+                            value={notificationLink}
+                            onChange={(event) => setNotificationLink(event.target.value)}
+                            placeholder="Enlace (opcional)"
+                            className="h-8 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            className="text-xs"
+                            disabled={
+                              !notificationTitle.trim() ||
+                              !notificationMessage.trim() ||
+                              sendNotification.isPending
+                            }
+                            onClick={() => void handleSendNotification()}
+                          >
+                            Enviar notificación
+                          </Button>
+                        </div>
+
+                        {notificationsQuery.isLoading ? (
+                          <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
+                            <Spinner className="size-4" />
+                            <span>Cargando notificaciones…</span>
+                          </div>
+                        ) : notificationsQuery.data?.length ? (
+                          notificationsQuery.data.map((item) => (
+                            <div
+                              key={item.id}
+                              className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium">{item.title}</span>
+                                <span className="text-muted-foreground">
+                                  {new Date(item.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+                              <p className="break-words">{item.message}</p>
+                              {item.link && (
+                                <p className="text-muted-foreground break-all">{item.link}</p>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-muted-foreground text-sm">
+                            El usuario no tiene notificaciones.
+                          </p>
+                        )}
+                      </TabsPanel>
+
+                      <TabsPanel value="cuenta" className="flex flex-col gap-3">
+                        <DetailField label="Estado">
+                          <Select
+                            items={STATUS_ITEMS}
+                            value={statusDraft}
+                            onValueChange={(value) => setStatusDraft(value as "active" | "banned")}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              className="h-8 w-full text-xs"
+                              disabled={isSelf || isMutating}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STATUS_ITEMS.map((item) => (
+                                <SelectItem key={item.value} value={item.value}>
+                                  {item.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </DetailField>
+
+                        {selectedUser.banned && (
+                          <div className="bg-muted/40 flex flex-col gap-1 rounded-lg p-3 text-xs">
+                            <p className="break-words">
+                              <span className="text-muted-foreground">Motivo: </span>
+                              {selectedUser.banReason ?? "Sin motivo registrado"}
+                            </p>
+                            {selectedUser.banExpires && (
+                              <p>
+                                <span className="text-muted-foreground">Expira: </span>
+                                {new Date(selectedUser.banExpires).toLocaleString()}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {statusDraft === "banned" && !selectedUser.banned && (
+                          <div className="flex flex-col gap-2">
+                            <Textarea
+                              value={banReason}
+                              onChange={(event) => setBanReason(event.target.value)}
+                              placeholder="Motivo de la suspensión (opcional)"
+                              aria-label="Motivo de la suspensión"
+                              className="min-h-16 text-xs"
+                              disabled={isSelf || isMutating}
+                            />
+                            <Select
+                              items={BAN_DURATION_ITEMS}
+                              value={banDuration}
+                              onValueChange={(value) => setBanDuration(value ?? "permanent")}
+                            >
+                              <SelectTrigger
+                                size="sm"
+                                className="h-8 w-36 text-xs"
+                                disabled={isSelf || isMutating}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {BAN_DURATION_ITEMS.map((item) => (
+                                  <SelectItem key={item.value} value={item.value}>
+                                    {item.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+
+                        <p className="text-muted-foreground text-xs">
+                          Los cambios de estado se aplican al guardar.
+                        </p>
+
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-muted-foreground text-xs">
+                            Esta acción no se puede deshacer.
+                          </p>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="text-xs"
+                            disabled={isSelf || isMutating}
+                            onClick={() => setIsDeleteOpen(true)}
+                          >
+                            Eliminar usuario
+                          </Button>
+                        </div>
+                      </TabsPanel>
+                    </Tabs>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground py-6 text-center text-sm">
+                    No se pudo cargar la información del usuario.
+                  </p>
+                )}
+              </DrawerPanel>
+
+              <DrawerFooter variant="bare" className="px-5">
+                <Button
+                  disabled={!hasUnsavedChanges || isSelf || isMutating}
+                  onClick={() => void handleSave()}
+                >
+                  {isMutating && <Spinner className="size-4" />}
+                  Guardar
+                </Button>
+              </DrawerFooter>
+            </DrawerPopup>
+          </Drawer>
+
+          <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Eliminar a este usuario?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta acción es permanente y no se puede deshacer. Se eliminará la cuenta y todos
+                  sus datos asociados.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleteUser.isPending}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={deleteUser.isPending}
+                  onClick={() => void handleDelete()}
+                >
+                  {deleteUser.isPending ? <Spinner className="mr-1.5 size-4" /> : null}
+                  Eliminar definitivamente
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </div>
   );
 }

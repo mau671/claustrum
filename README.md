@@ -141,6 +141,9 @@ pnpm run db:migrate
 pnpm run db:seed
 ```
 
+> [!NOTE]
+> `pnpm run db:seed` aplica por defecto los seeds de reseñas de `data/seeds/reviews`. Usa `pnpm run db:seed -- --summaries` para los resúmenes de IA, `pnpm run db:seed -- --dir data/seeds/evaluations` para otro directorio de seeds y añade `-- --dry-run` para previsualizar sin escribir en la base de datos.
+
 > [!IMPORTANT]
 > **Nunca ejecutes comandos destructivos** en la base de datos. Utiliza siempre `pnpm run db:migrate` para aplicar cambios de esquema pendientes de forma transaccional sin perder datos. Para explorar la base de datos visualmente, ejecuta `pnpm run db:studio`.
 

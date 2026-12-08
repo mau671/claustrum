@@ -1,331 +1,309 @@
-"""Download command."""
+"""Stateless download layer for the ITCR source.
+
+All downloads go to a caller-provided temporary directory. Nothing is merged
+with a previous run; ``data/raw`` is not part of this pipeline's state.
+"""
+
+from __future__ import annotations
 
 import json
-import warnings
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-import typer
-
+from src.domains.offering.models import OfferingDownloadReport
+from src.domains.offering.models import ScheduleOutcome
+from src.domains.registry import Registry
+from src.domains.registry import TermKey
 from src.infra.tec_api.endpoints.academic_period import AcademicPeriodClient
 from src.infra.tec_api.endpoints.academic_unit import AcademicUnitClient
 from src.infra.tec_api.endpoints.campus import CampusClient
 from src.infra.tec_api.endpoints.study_plan import StudyPlanClient
-from src.shared.scope import normalize_scope
+from src.shared.text import normalize_text
 
-# Suppress SSL warnings
-warnings.filterwarnings("ignore", message="Unverified HTTPS request")
-
-
-def _progress_prefix(label: str) -> str:
-    return f"[{label}]"
+DEFAULT_CONCURRENCY = 4
 
 
-def _render_download_progress(current: int, total: int, item: str, status: str) -> None:
-    total = max(total, 1)
-    print(
-        f"\r[{current:03d}/{total:03d}] {item:<24} {status}",
-        end="",
-        flush=True,
-    )
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def run_study_plan_download_cli(
-    output_dir: Path,
-    academic_unit_campus_data: list[dict[str, Any]],
-    verify_ssl: bool,
-    concurrency: int,
-) -> None:
-    """Run study plan download with plain CLI progress output."""
-    total_combos = len(academic_unit_campus_data)
-    typer.echo(
-        f"{_progress_prefix('study_plan')} Starting download for {total_combos} campus-unit combinations"
-    )
+def download_registry(raw_dir: Path, verify_ssl: bool = False) -> None:
+    """Download the sources that describe campuses, units and periods."""
+    campus_client = CampusClient()
+    try:
+        campus_client.download_raw(raw_dir)
+    finally:
+        campus_client.close()
 
-    state = {
-        "combo_processed": 0,
-        "combo_total": total_combos,
-        "plans_found": 0,
-        "unique_plans": 0,
-        "plans_total": 0,
-        "fetched": 0,
-        "failed": 0,
+    campus_payload = _read_json(raw_dir / "campus" / "carga_sedes_json.json")
+    campus_codes = {
+        str(item["key"]).strip()
+        for item in campus_payload.get("sedes", [])
+        if item.get("key")
     }
+    html_path = raw_dir / "campus" / "carga_sedes_tds_lib.html"
+    if html_path.exists():
+        campus_codes.update(
+            re.findall(
+                r"<span value='([^']+)'>",
+                html_path.read_text(encoding="utf-8"),
+            )
+        )
+    campus_codes = sorted(campus_codes)
 
-    def progress_callback(payload: dict[str, Any]) -> None:
-        event = payload.get("event")
-        if event == "combination":
-            state["combo_processed"] = int(
-                payload.get("processed", state["combo_processed"])
-            )
-            state["combo_total"] = int(payload.get("total", state["combo_total"]))
-            state["plans_found"] = int(payload.get("plans_found", state["plans_found"]))
-            state["unique_plans"] = int(
-                payload.get("unique_plans", state["unique_plans"])
-            )
-            processed = state["combo_processed"]
-            total = max(state["combo_total"], 1)
-            pct = (processed / total) * 100
-            typer.echo(
-                f"{_progress_prefix('study_plan')} combinations {processed}/{state['combo_total']} ({pct:.1f}%) | plans found={state['plans_found']} unique={state['unique_plans']}"
-            )
-            return
+    unit_client = AcademicUnitClient(verify_ssl=verify_ssl)
+    try:
+        unit_client.download_raw(raw_dir, campus_codes)
+    finally:
+        unit_client.close()
 
-        if event == "plans_total":
-            state["plans_total"] = int(payload.get("total", 0))
-            typer.echo(
-                f"{_progress_prefix('study_plan')} fetching detailed plans: total={state['plans_total']}"
-            )
-            return
+    period_client = AcademicPeriodClient(verify_ssl=verify_ssl)
+    try:
+        period_client.download_raw(raw_dir)
+    finally:
+        period_client.close()
 
-        if event == "plan_detail":
-            state["fetched"] = int(payload.get("fetched", state["fetched"]))
-            state["failed"] = int(payload.get("failed", state["failed"]))
-            total = int(payload.get("total", state["plans_total"]))
-            total = max(total, 1)
-            done = state["fetched"] + state["failed"]
-            pct = (done / total) * 100
-            typer.echo(
-                f"{_progress_prefix('study_plan')} plan details {done}/{total} ({pct:.1f}%) | fetched={state['fetched']} failed={state['failed']}"
-            )
-            return
 
-        if event == "no_plans":
-            typer.echo(
-                f"{_progress_prefix('study_plan')} careers without plans: {payload.get('count', 0)}"
-            )
-            return
+def download_study_plans(
+    raw_dir: Path,
+    registry: Registry,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    verify_ssl: bool = False,
+) -> None:
+    """Download every study plan reachable from the registry."""
+    combinations = [
+        {"campus_code": campus.code, "academic_unit_code": unit_code}
+        for campus in registry.campuses
+        for unit_code in campus.units
+    ]
 
-        if event == "errors":
-            typer.echo(
-                f"{_progress_prefix('study_plan')} fetch errors: {payload.get('count', 0)}"
-            )
-            return
+    counters = {"done": 0}
+    total = max(len(combinations), 1)
 
-        if event == "complete":
-            files = payload.get("files", {})
-            typer.echo(
-                f"{_progress_prefix('study_plan')} completed | found={payload.get('plans_found', state['plans_found'])} fetched={payload.get('plans_fetched', state['fetched'])} failed={payload.get('plans_failed', state['failed'])}"
-            )
-            for name, path in files.items():
-                typer.echo(f"{_progress_prefix('study_plan')} saved {name}: {path}")
+    def progress(payload: dict[str, Any]) -> None:
+        if payload.get("event") == "combination":
+            counters["done"] = int(payload.get("processed", counters["done"]))
+            if counters["done"] % 20 == 0 or counters["done"] == total:
+                print(
+                    f"[study_plan] combinations {counters['done']}/{total}",
+                    flush=True,
+                )
 
     client = StudyPlanClient(verify_ssl=verify_ssl)
     try:
         client.download_raw(
-            output_dir,
-            academic_unit_campus_data,
-            max_concurrency=concurrency,
-            progress_callback=progress_callback,
+            raw_dir,
+            combinations,
+            max_concurrency=max(concurrency, 1),
+            progress_callback=progress,
         )
     finally:
         client.close()
 
 
-def download(
-    output_dir: Path = Path("data/raw"),
-    scope: str = "all",
-    verify_ssl: bool = False,
-    concurrency: int = 3,
-    years: list[str] | None = None,
-    include_catalog_core: bool = True,
-    include_catalog_study_plan: bool = True,
-) -> bool:
-    """Download raw data from TEC APIs by scope."""
-    scope = normalize_scope(scope)
-    run_catalog = scope in {"catalog", "all"}
-    run_offering = scope in {"offering", "all"}
+def _schedule_combinations_from_offer(
+    raw_dir: Path,
+    registry: Registry,
+    year: int,
+    units: list[str],
+) -> tuple[set[tuple[str, str, TermKey]], int]:
+    """Derive (campus, unit, term) combos from the downloaded course offer."""
+    campus_by_name = registry.campus_by_name()
+    combos: set[tuple[str, str, TermKey]] = set()
+    unmapped = 0
 
-    if run_catalog and include_catalog_core:
-        typer.echo(f"{_progress_prefix('download')} fetching campus data...")
-        client = CampusClient()
-        try:
-            files = client.download_raw(output_dir)
-            for source, path in files.items():
-                print(f"Saved campus {source} data to: {path}")
-        finally:
-            client.close()
-
-    if run_catalog and include_catalog_core:
-        typer.echo(f"{_progress_prefix('download')} fetching academic_unit data...")
-        # Load campus data to get campus codes
-        campus_path = output_dir / "campus" / "data.json"
-        if campus_path.exists():
-            campuses = json.loads(campus_path.read_text())
-            campus_codes = [c["code"] for c in campuses]
-        else:
-            campus_codes = ["CA", "SJ", "SC", "AL", "LM"]  # Default
-
-        client = AcademicUnitClient(verify_ssl=verify_ssl)
-        try:
-            files = client.download_raw(output_dir, campus_codes)
-            for source, path in files.items():
-                print(f"Saved academic_unit {source} data to: {path}")
-        finally:
-            client.close()
-
-    if run_catalog and include_catalog_core:
-        typer.echo(f"{_progress_prefix('download')} fetching academic_period data...")
-        client = AcademicPeriodClient(verify_ssl=verify_ssl)
-        try:
-            files = client.download_raw(output_dir)
-            for source, path in files.items():
-                print(f"Saved academic_period {source} data to: {path}")
-        finally:
-            client.close()
-
-    if run_catalog and include_catalog_study_plan:
-        typer.echo(
-            f"{_progress_prefix('download')} preparing study_plan dependencies..."
-        )
-        # Load campus data to get campus codes
-        campus_path = output_dir / "campus" / "data.json"
-        if campus_path.exists():
-            campuses = json.loads(campus_path.read_text())
-            campus_codes = [c["code"] for c in campuses]
-        else:
-            campus_codes = ["CA", "SJ", "SC", "AL", "LM"]  # Default
-
-        client = AcademicUnitClient(verify_ssl=verify_ssl)
-        try:
-            files = client.download_raw(output_dir, campus_codes)
-            for source, path in files.items():
-                print(f"Saved academic_unit {source} data to: {path}")
-        finally:
-            client.close()
-
-    if run_catalog and include_catalog_study_plan:
-        typer.echo(f"{_progress_prefix('download')} fetching study_plan data...")
-        # Load academic_unit_campus data to get valid combinations
-        relation_path = output_dir / "academic_unit_campus" / "data.json"
-        if not relation_path.exists():
-            print(f"Error: academic_unit_campus data not found at {relation_path}")
-            print(
-                "Please run 'process' command first to generate academic_unit_campus data."
+    for unit in units:
+        path = raw_dir / "course_offer" / str(year) / f"{unit}.json"
+        if not path.exists():
+            continue
+        rows = _read_json(path)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            campus = campus_by_name.get(normalize_text(row.get("DSC_SEDE")))
+            if not campus:
+                unmapped += 1
+                continue
+            modality = normalize_text(row.get("IDE_MODALIDAD"))
+            period = str(row.get("IDE_PER_MOD", "")).strip()
+            row_year = str(row.get("NUM_ANO", year)).strip()
+            if not modality or not period.isdigit() or row_year != str(year):
+                continue
+            combos.add(
+                (
+                    campus,
+                    unit,
+                    TermKey(year=year, modality=modality, period=int(period)),
+                )
             )
-            return False
+    return combos, unmapped
 
-        relations = json.loads(relation_path.read_text())
 
-        # Build combinations using campus codes and academic unit codes
-        # First load campus data to map campus_id -> code
-        campus_path = output_dir / "campus" / "data.json"
-        if campus_path.exists():
-            campuses = json.loads(campus_path.read_text())
-            campus_id_to_code = {c["id"]: c["code"] for c in campuses}
-        else:
-            print(f"Error: campus data not found at {campus_path}")
-            return False
+def _fallback_combinations(
+    registry: Registry,
+    year: int,
+    failed_units: set[str],
+    modalities_by_unit: dict[str, set[str]],
+) -> set[tuple[str, str, TermKey]]:
+    """Build every plausible combo for units whose course offer failed/empty.
 
-        # Load academic_unit data to map unit id -> code
-        unit_path = output_dir / "academic_unit" / "data.json"
-        if unit_path.exists():
-            units = json.loads(unit_path.read_text())
-            unit_id_to_code = {u["id"]: u["code"] for u in units}
-        else:
-            print(f"Error: academic_unit data not found at {unit_path}")
-            return False
+    This is the schedule fallback: an HTTP error from ``course_offer`` is a
+    coverage problem, not a reason to skip a school. Periods are never deleted
+    when a schedule response is empty; the empty response is recorded instead.
+    """
+    modalities = {modality.code: modality for modality in registry.modalities}
+    units = {unit.code: unit for unit in registry.units}
+    combos: set[tuple[str, str, TermKey]] = set()
 
-        # Build list of (campus_code, academic_unit_code) combinations
-        academic_unit_campus_data = []
-        for relation in relations:
-            campus_id = relation.get("campus_id")
-            academic_unit_id = relation.get("academic_unit_id")
+    for unit_code in sorted(failed_units):
+        unit = units.get(unit_code)
+        if unit is None:
+            continue
+        allowed = set(modalities_by_unit.get(unit_code, set()))
+        if not allowed:
+            allowed = set(modalities)
+        allowed.add("V")
+        for campus in unit.campuses:
+            for modality_code in sorted(allowed):
+                modality = modalities.get(modality_code)
+                if modality is None:
+                    continue
+                for period in range(1, modality.periods + 1):
+                    combos.add(
+                        (
+                            campus,
+                            unit_code,
+                            TermKey(
+                                year=year,
+                                modality=modality_code,
+                                period=period,
+                            ),
+                        )
+                    )
+    return combos
 
-            campus_code = campus_id_to_code.get(campus_id)
-            academic_unit_code = unit_id_to_code.get(academic_unit_id)
 
-            if campus_code and academic_unit_code:
-                academic_unit_campus_data.append(
-                    {
-                        "campus_code": campus_code,
-                        "academic_unit_code": academic_unit_code,
-                    }
+def download_offerings(
+    raw_dir: Path,
+    registry: Registry,
+    year: int,
+    modalities_by_unit: dict[str, set[str]] | None = None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    verify_ssl: bool = False,
+) -> OfferingDownloadReport:
+    """Download course offers and guide schedules for one academic year."""
+    units = registry.unit_codes()
+    report = OfferingDownloadReport(year=year)
+    client = AcademicUnitClient(verify_ssl=verify_ssl)
+
+    try:
+        print(f"[offering] course_offer year={year} units={len(units)}", flush=True)
+
+        def offer_progress(idx: int, total: int, code: str, status: str) -> None:
+            if idx % 10 == 0 or idx == total:
+                print(
+                    f"\r[offering] course_offer {idx:03d}/{total:03d} "
+                    f"{code:<6} {status}",
+                    end="",
+                    flush=True,
                 )
 
-        run_study_plan_download_cli(
-            output_dir=output_dir,
-            academic_unit_campus_data=academic_unit_campus_data,
-            verify_ssl=verify_ssl,
-            concurrency=concurrency,
+        files, empty_units, error_units = client.download_oferta_cursos(
+            raw_dir,
+            units,
+            str(year),
+            progress_callback=offer_progress,
+        )
+        print()
+
+        for unit in units:
+            if unit in files:
+                report.course_offer_status[unit] = "saved"
+            elif unit in error_units:
+                report.course_offer_status[unit] = "error"
+            else:
+                report.course_offer_status[unit] = "empty"
+
+        combos, unmapped = _schedule_combinations_from_offer(
+            raw_dir, registry, year, units
+        )
+        failed_units = {unit for unit in units if unit not in files}
+        combos |= _fallback_combinations(
+            registry,
+            year,
+            failed_units,
+            modalities_by_unit or {},
         )
 
-    years_list = [item.strip() for item in (years or []) if item and item.strip()]
-    years_list = sorted(set(years_list))
+        print(
+            f"[offering] course_offer saved={len(files)} "
+            f"empty={len(empty_units)} error={len(error_units)} | "
+            f"schedule combos={len(combos)} unmapped_sede_rows={unmapped}",
+            flush=True,
+        )
 
-    if run_offering and not years_list:
-        print("Error: --years is required for offering downloads")
-        return False
+        schedule_dir = raw_dir / "schedule_guia" / str(year)
+        schedule_dir.mkdir(parents=True, exist_ok=True)
+        ordered = sorted(
+            combos,
+            key=lambda combo: (combo[0], combo[1], combo[2].modality, combo[2].period),
+        )
+        total = max(len(ordered), 1)
+        completed = 0
 
-    if run_offering:
-        unit_path = output_dir / "academic_unit" / "data.json"
-        if not unit_path.exists():
-            print(f"Error: academic_unit data not found at {unit_path}")
-            print("Please run 'process' command first to generate academic_unit data.")
-            return False
-
-        units = json.loads(unit_path.read_text())
-        school_codes = [u["code"] for u in units]
-
-        client = AcademicUnitClient(verify_ssl=verify_ssl)
-        try:
-            course_offer_school_codes_by_year: dict[str, set[str]] = {}
-            empty_course_offer_school_codes_by_year: dict[str, set[str]] = {}
-            for current_year in years_list:
-                typer.echo(
-                    f"{_progress_prefix('download')} fetching course_offer for year={current_year}..."
+        def fetch(combo: tuple[str, str, TermKey]) -> ScheduleOutcome:
+            campus, unit, term = combo
+            time.sleep(client.schedule_request_delay_seconds)
+            try:
+                html = client.get_horario_guia(
+                    campus, unit, term.external_key
                 )
-                files, empty_school_codes, error_school_codes = (
-                    client.download_oferta_cursos(
-                        output_dir,
-                        school_codes,
-                        current_year,
-                        progress_callback=lambda idx,
-                        total,
-                        code,
-                        status: _render_download_progress(
-                            idx, total, f"{code}.json", status
-                        ),
+                rows = client.parse_horario_html(html)
+            except Exception:  # noqa: BLE001 - any transport/parse error is a gap
+                return ScheduleOutcome(
+                    term=term, campus=campus, unit=unit, status="error"
+                )
+
+            file_path = schedule_dir / f"{campus}_{unit}_{term.external_key}.json"
+            file_path.write_text(
+                json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            return ScheduleOutcome(
+                term=term,
+                campus=campus,
+                unit=unit,
+                status="saved" if rows else "empty",
+            )
+
+        with ThreadPoolExecutor(max_workers=max(concurrency, 1)) as executor:
+            futures = [executor.submit(fetch, combo) for combo in ordered]
+            for future in futures:
+                outcome = future.result()
+                report.schedules.append(outcome)
+                completed += 1
+                if completed % 25 == 0 or completed == total:
+                    print(
+                        f"\r[offering] schedule {completed:04d}/{total:04d} "
+                        f"{outcome.campus}/{outcome.unit}/{outcome.term.external_key} "
+                        f"{outcome.status}",
+                        end="",
+                        flush=True,
                     )
-                )
-                course_offer_school_codes_by_year[current_year] = set(files)
-                empty_course_offer_school_codes_by_year[current_year] = (
-                    empty_school_codes
-                )
-                print()
-                typer.echo(
-                    f"{_progress_prefix('download')} course_offer complete: {len(files)} files, {len(empty_school_codes)} empty, {len(error_school_codes)} errors"
-                )
+        print()
 
-            for current_year in years_list:
-                course_offer_school_codes = course_offer_school_codes_by_year.get(
-                    current_year, set()
-                )
-                fallback_school_codes = sorted(
-                    empty_course_offer_school_codes_by_year.get(current_year, set())
-                )
-                typer.echo(
-                    f"{_progress_prefix('download')} fetching schedule_guia for year={current_year}..."
-                )
-                files = client.download_horarios_from_course_offer(
-                    output_dir,
-                    current_year,
-                    fallback_school_codes=fallback_school_codes,
-                    course_offer_school_codes=sorted(course_offer_school_codes),
-                    progress_callback=lambda idx,
-                    total,
-                    sede,
-                    carrera,
-                    periodo,
-                    status: _render_download_progress(
-                        idx, total, f"{sede}_{carrera}_{periodo}.json", status
-                    ),
-                )
-                print()
-                typer.echo(
-                    f"{_progress_prefix('download')} schedule_guia complete: {len(files)} files"
-                )
-        finally:
-            client.close()
+        gaps = [outcome for outcome in report.schedules if not outcome.complete]
+        if gaps:
+            print(
+                f"[offering] WARNING: {len(gaps)} schedule combinations have "
+                "incomplete coverage; offering publishing will abort.",
+                flush=True,
+            )
+    finally:
+        client.close()
 
-    return True
+    return report

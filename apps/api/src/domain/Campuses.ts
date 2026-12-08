@@ -11,4 +11,5 @@ export type Campus = typeof Campus.Type;
 export class CampusesQuery extends Schema.Class<CampusesQuery>("CampusesQuery")({
   universityId: Schema.optional(Schema.NumberFromString),
   all: Schema.optional(Schema.Literals(["true", "false"])),
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
 }) {}

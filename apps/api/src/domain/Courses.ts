@@ -11,6 +11,7 @@ export class CoursesQuery extends Schema.Class<CoursesQuery>("CoursesQuery")({
   ids: Schema.optional(Schema.String),
   search: Schema.optional(Schema.String),
   withOfferings: Schema.optional(Schema.String),
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
 }) {}
 
 export class CourseIdParams extends Schema.Class<CourseIdParams>("CourseIdParams")({

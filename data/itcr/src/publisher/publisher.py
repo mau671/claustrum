@@ -586,14 +586,15 @@ class Publisher:
         try:
             self.client.post_batches("/professors", payload)
         except ApiError as exc:
-            if exc.status != 409:
+            if exc.status not in {400, 409}:
                 raise
             for item in payload:
                 try:
                     self.client.post("/professors", item)
                 except ApiError as inner:
-                    if inner.status != 409:
-                        raise
+                    if inner.status in {400, 409} and "ya existe" in inner.body.lower():
+                        continue
+                    raise
 
     # ------------------------------------------------------------------
     # Offering

@@ -7,34 +7,24 @@ import { loadDatabaseEnv } from "./env.ts";
 
 const { Pool } = pg;
 
-const REVIEWS_SEED_DIR = "data/seeds/reviews";
 const REVIEW_SUMMARIES_SEED_DIR = "data/seeds/review_summaries";
-
-function extractReviewImportKeys(content: string): string[] {
-  const matches = content.matchAll(/'([0-9a-f]{64})'::TEXT/g);
-  return [...new Set([...matches].map((match) => match[1]))];
-}
-
-function resolveDirName(resolvedDir: string): string {
-  return path.basename(resolvedDir);
-}
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((arg) => arg !== "--");
   const isProd = args.includes("--prod");
-  // `--reviews` is kept for backwards compatibility: reviews are the default
-  // scope, so it only mirrors the flag that `sync-daily-reviews.ts` passes.
-  const isReviews = args.includes("--reviews");
-  const isSummaries = args.includes("--summaries");
   const isDryRun = args.includes("--dry-run");
+
+  const allowedFlags = new Set(["--prod", "--dry-run", "--dir"]);
+  for (const arg of args) {
+    if (arg.startsWith("--") && !allowedFlags.has(arg)) {
+      console.error(`❌ Unknown flag: ${arg}`);
+      process.exit(1);
+    }
+  }
 
   const dirArgIndex = args.indexOf("--dir");
   const targetDir =
-    dirArgIndex !== -1 && args[dirArgIndex + 1]
-      ? args[dirArgIndex + 1]
-      : isSummaries
-        ? REVIEW_SUMMARIES_SEED_DIR
-        : REVIEWS_SEED_DIR;
+    dirArgIndex !== -1 && args[dirArgIndex + 1] ? args[dirArgIndex + 1] : REVIEW_SUMMARIES_SEED_DIR;
 
   let connectionString = process.env.DATABASE_URL;
 
@@ -60,19 +50,9 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const dirName = resolveDirName(resolvedDir);
-  const isReviewsDir = resolvedDir === path.resolve(process.cwd(), REVIEWS_SEED_DIR);
-  const isSummariesDir = resolvedDir === path.resolve(process.cwd(), REVIEW_SUMMARIES_SEED_DIR);
-  const scope =
-    isReviewsDir || (isReviews && !isSummariesDir)
-      ? "reviews"
-      : isSummariesDir || isSummaries
-        ? "review_summaries"
-        : dirName;
-
   const files = fs
     .readdirSync(resolvedDir)
-    .filter((f) => f.endsWith(".sql"))
+    .filter((file) => file.endsWith(".sql"))
     .sort();
 
   if (files.length === 0) {
@@ -80,7 +60,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.log(`📁 Scanning ${files.length} seed files in ${targetDir} (scope: ${scope})...`);
+  console.log(`📁 Scanning ${files.length} seed files in ${targetDir}...`);
 
   const pool = new Pool({
     connectionString,
@@ -102,36 +82,18 @@ async function main(): Promise<void> {
 
   try {
     let appliedCount = 0;
-    let skippedCount = 0;
 
     for (const file of files) {
       const fullPath = path.join(resolvedDir, file);
       const content = fs.readFileSync(fullPath, "utf-8");
 
-      // Review seeds are idempotent through `import_key`: if every review in the
-      // file is already present, the seed has nothing left to do.
-      if (scope === "reviews") {
-        const importKeys = extractReviewImportKeys(content);
-        if (importKeys.length > 0) {
-          const { rows: presentRows } = await client.query<{ present: string }>(
-            "SELECT count(DISTINCT import_key)::text AS present FROM public.professor_review WHERE import_key = ANY($1::text[]);",
-            [importKeys],
-          );
-          if (Number(presentRows[0].present) === importKeys.length) {
-            console.log(`  [skip] ${file} (reviews already imported)`);
-            skippedCount++;
-            continue;
-          }
-        }
-      }
-
       if (isDryRun) {
-        console.log(`  [dry-run] Would apply ${file} (scope: ${scope})`);
+        console.log(`  [dry-run] Would apply ${file}`);
         appliedCount++;
         continue;
       }
 
-      console.log(`  [apply] ${file} (scope: ${scope})...`);
+      console.log(`  [apply] ${file}...`);
       const startTime = Date.now();
 
       try {
@@ -154,13 +116,9 @@ async function main(): Promise<void> {
     }
 
     if (isDryRun) {
-      console.log(
-        `\n✨ Dry run complete! Pending: ${appliedCount}, Skipped: ${skippedCount}, Total: ${files.length}`,
-      );
+      console.log(`\n✨ Dry run complete! Pending: ${appliedCount}, Total: ${files.length}`);
     } else {
-      console.log(
-        `\n✨ Finished! Applied: ${appliedCount}, Skipped: ${skippedCount}, Total: ${files.length}`,
-      );
+      console.log(`\n✨ Finished! Applied: ${appliedCount}, Total: ${files.length}`);
     }
   } finally {
     client.release();

@@ -52,6 +52,8 @@ import {
   StudyPlanPatchBatch,
   StudyPlanResponse,
   StudyPlanUpdateBatch,
+  StudyPlansListQuery,
+  StudyPlanWithChildrenResponse,
   UnitPlanLevelParams,
   UnitPlanParams,
   WriteErrors,
@@ -159,8 +161,8 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   HttpApiEndpoint.get("listStudyPlans", "/academicunits/:code/studyplans", {
     params: CodeParams,
-    query: IncludeInactiveQuery,
-    success: Schema.Array(StudyPlanResponse),
+    query: StudyPlansListQuery,
+    success: Schema.Array(StudyPlanWithChildrenResponse),
     error: errors,
   }),
   HttpApiEndpoint.post("createStudyPlan", "/academicunits/:code/studyplans", {

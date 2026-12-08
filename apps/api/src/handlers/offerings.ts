@@ -438,25 +438,104 @@ const loadGroup = (sql: SqlClient, row: GroupRow): Effect.Effect<GroupResponse, 
     };
   });
 
+interface GroupProfessorRow extends ProfessorRow {
+  course_offering_group_id: number | string;
+}
+
+interface GroupMeetingRow extends MeetingRow {
+  course_offering_group_id: number | string;
+}
+
+const loadGroupsForOfferings = (
+  sql: SqlClient,
+  offeringIds: readonly number[],
+  includeInactive = false,
+): Effect.Effect<Map<number, GroupResponse[]>, Error> =>
+  Effect.gen(function* () {
+    const grouped = new Map<number, GroupResponse[]>();
+    if (offeringIds.length === 0) return grouped;
+
+    const groupRows = yield* sql.unsafe<GroupRow>(
+      `${groupSelect}
+       WHERE g.course_offering_id = ANY($1::bigint[])
+         AND ($2::boolean IS TRUE OR g.is_active = TRUE)
+       ORDER BY g.course_offering_id, g.group_code::int`,
+      [offeringIds, includeInactive],
+    );
+
+    const groupIds = groupRows.map((row) => Number(row.id));
+    const professorRows =
+      groupIds.length === 0
+        ? []
+        : yield* sql.unsafe<GroupProfessorRow>(
+            `SELECT gp.course_offering_group_id, p.id, p.full_name, p.is_active
+             FROM public.course_offering_group_professor gp
+             JOIN public.professor p ON p.id = gp.professor_id
+             WHERE gp.course_offering_group_id = ANY($1::bigint[])
+               AND gp.is_active = TRUE
+             ORDER BY p.full_name`,
+            [groupIds],
+          );
+    const meetingRows =
+      groupIds.length === 0
+        ? []
+        : yield* sql.unsafe<GroupMeetingRow>(
+            `SELECT course_offering_group_id, id, weekday, starts_at, ends_at, classroom, room_id
+             FROM public.course_offering_meeting
+             WHERE course_offering_group_id = ANY($1::bigint[])
+               AND is_active = TRUE
+             ORDER BY weekday, starts_at`,
+            [groupIds],
+          );
+
+    const professorsByGroup = new Map<number, ProfessorResponse[]>();
+    for (const row of professorRows) {
+      const groupId = Number(row.course_offering_group_id);
+      const list = professorsByGroup.get(groupId);
+      if (list) list.push(mapProfessor(row));
+      else professorsByGroup.set(groupId, [mapProfessor(row)]);
+    }
+
+    const meetingsByGroup = new Map<number, MeetingResponse[]>();
+    for (const row of meetingRows) {
+      const groupId = Number(row.course_offering_group_id);
+      const list = meetingsByGroup.get(groupId);
+      if (list) list.push(mapMeeting(row));
+      else meetingsByGroup.set(groupId, [mapMeeting(row)]);
+    }
+
+    for (const row of groupRows) {
+      const groupId = Number(row.id);
+      const offeringId = Number(row.course_offering_id);
+      const group: GroupResponse = {
+        id: groupId,
+        offeringId,
+        groupCode: row.group_code,
+        groupType: row.group_type,
+        capacity: Number(row.capacity),
+        active: Boolean(row.is_active),
+        professors: professorsByGroup.get(groupId) ?? [],
+        meetings: meetingsByGroup.get(groupId) ?? [],
+      };
+      const list = grouped.get(offeringId);
+      if (list) list.push(group);
+      else grouped.set(offeringId, [group]);
+    }
+
+    for (const offeringId of offeringIds) {
+      if (!grouped.has(offeringId)) grouped.set(offeringId, []);
+    }
+    return grouped;
+  });
+
 const loadGroups = (
   sql: SqlClient,
   offeringId: number,
   includeInactive = false,
 ): Effect.Effect<GroupResponse[], Error> =>
-  Effect.gen(function* () {
-    const rows = yield* sql.unsafe<GroupRow>(
-      `${groupSelect}
-       WHERE g.course_offering_id = $1
-         AND ($2::boolean IS TRUE OR g.is_active = TRUE)
-       ORDER BY g.group_code::int`,
-      [offeringId, includeInactive],
-    );
-    const groups: GroupResponse[] = [];
-    for (const row of rows) {
-      groups.push(yield* loadGroup(sql, row));
-    }
-    return groups;
-  });
+  loadGroupsForOfferings(sql, [offeringId], includeInactive).pipe(
+    Effect.map((groups) => groups.get(offeringId) ?? []),
+  );
 
 const loadOffering = (
   sql: SqlClient,
@@ -951,15 +1030,16 @@ const listOfferings = (sql: SqlClient, query: OfferingQuery) =>
     );
 
     if (query.include === "groups") {
-      const result: OfferingResponse[] = [];
-      for (const row of rows) {
-        const offering = mapOffering(row);
-        result.push({
-          ...offering,
-          groups: yield* loadGroups(sql, offering.id, includeInactive),
-        });
-      }
-      return result;
+      const offerings = rows.map(mapOffering);
+      const grouped = yield* loadGroupsForOfferings(
+        sql,
+        offerings.map((offering) => offering.id),
+        includeInactive,
+      );
+      return offerings.map((offering) => ({
+        ...offering,
+        groups: grouped.get(offering.id) ?? [],
+      }));
     }
 
     return rows.map(mapOffering);

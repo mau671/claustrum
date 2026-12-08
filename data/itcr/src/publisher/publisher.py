@@ -49,6 +49,7 @@ class PublishReport:
     snapshot_sha256: str = ""
     coverage_entries: int = 0
     dry_run: bool = False
+    skipped: bool = False
 
     def stats(self, resource: str) -> ResourceStats:
         return self.resources.setdefault(resource, ResourceStats())
@@ -75,6 +76,7 @@ class Publisher:
         self.client = client
         self.dry_run = dry_run
         self.report = PublishReport(dry_run=dry_run)
+        self._unit_campuses: dict[str, list[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------
     # Catalog
@@ -189,7 +191,10 @@ class Publisher:
         desired = [
             {"code": code, "name": name} for code, name in sorted(units.items())
         ]
-        existing = self._get_inactive("/academicunits")
+        existing = self._get_inactive("/academicunits", {"include": "campuses"})
+        self._unit_campuses = {
+            unit_key(row): row.get("campuses") or [] for row in existing
+        }
         diff = collection_diff(
             desired,
             existing,
@@ -230,15 +235,18 @@ class Publisher:
         if not self.dry_run:
             if diff.inserted or diff.restored:
                 self.client.post_batches("/courses", diff.inserted + diff.restored)
-            for item in diff.updated:
-                row = item["payload"]
-                self.client.patch(
-                    f"/courses/{row['code']}",
-                    {
-                        "name": row["name"],
-                        "defaultCredits": row["defaultCredits"],
-                        "defaultWeeklyHours": row["defaultWeeklyHours"],
-                    },
+            if diff.updated:
+                self.client.patch_batches(
+                    "/courses",
+                    [
+                        {
+                            "code": item["payload"]["code"],
+                            "name": item["payload"]["name"],
+                            "defaultCredits": item["payload"]["defaultCredits"],
+                            "defaultWeeklyHours": item["payload"]["defaultWeeklyHours"],
+                        }
+                        for item in diff.updated
+                    ],
                 )
         self.report.pending_course_removals = sorted(
             course_key(row) for row in diff.not_seen
@@ -253,7 +261,10 @@ class Publisher:
         stats = self.report.stats("unitCampuses")
         for unit, desired in sorted(by_unit.items()):
             path = f"/academicunits/{unit}/campuses"
-            existing = self._get_inactive(path, allow_missing=True)
+            if unit in self._unit_campuses:
+                existing = self._unit_campuses[unit]
+            else:
+                existing = self._get_inactive(path, allow_missing=True)
             current = {campus_key(row) for row in existing if is_active(row)}
             self._replace_codes(stats, path, desired, current)
 
@@ -285,7 +296,15 @@ class Publisher:
 
         for unit, unit_plans in sorted(by_unit.items()):
             plans_path = f"/academicunits/{unit}/studyplans"
-            existing_plans = self._get_inactive(plans_path, allow_missing=True)
+            existing_plans = self._get_inactive(
+                plans_path,
+                {"include": "children"},
+                allow_missing=True,
+            )
+            existing_by_id = {
+                int(pick(row, "externalPlanId", "external_plan_id", "externalPlanID")): row
+                for row in existing_plans
+            }
             plan_diff = collection_diff(
                 unit_plans,
                 existing_plans,
@@ -327,18 +346,30 @@ class Publisher:
 
             for plan in unit_plans:
                 external_id = int(plan["externalPlanId"])
-                self._publish_plan_children(plan, plans_path, external_id)
+                self._publish_plan_children(
+                    plan,
+                    plans_path,
+                    external_id,
+                    existing_by_id.get(external_id),
+                )
 
     def _publish_plan_children(
         self,
         plan: dict[str, Any],
         plans_path: str,
         external_id: int,
+        existing_plan: dict[str, Any] | None = None,
     ) -> None:
         plan_path = f"{plans_path}/{external_id}"
+        nested = existing_plan or {}
 
         campus_path = f"{plan_path}/campuses"
-        existing_campuses = self._get_inactive(campus_path, allow_missing=True)
+        if existing_plan is None:
+            existing_campuses = []
+        elif "campuses" in nested:
+            existing_campuses = nested["campuses"]
+        else:
+            existing_campuses = self._get_inactive(campus_path, allow_missing=True)
         current_campuses = {
             campus_key(row) for row in existing_campuses if is_active(row)
         }
@@ -350,7 +381,16 @@ class Publisher:
         )
 
         levels_path = f"{plan_path}/levels"
-        existing_levels = self._get_inactive(levels_path, allow_missing=True)
+        if existing_plan is None:
+            existing_levels = []
+        elif "levels" in nested:
+            existing_levels = nested["levels"]
+        else:
+            existing_levels = self._get_inactive(levels_path, allow_missing=True)
+        existing_levels_by_number = {
+            int(pick(row, "levelNumber", "level_number", "number")): row
+            for row in existing_levels
+        }
         level_diff = collection_diff(
             plan["levels"],
             existing_levels,
@@ -387,7 +427,13 @@ class Publisher:
         for level in plan["levels"]:
             number = int(level["number"])
             courses_path = f"{levels_path}/{number}/courses"
-            existing_courses = self._get_inactive(courses_path, allow_missing=True)
+            nested_level = existing_levels_by_number.get(number)
+            if existing_plan is None:
+                existing_courses = []
+            elif nested_level is not None and "courses" in nested_level:
+                existing_courses = nested_level["courses"]
+            else:
+                existing_courses = self._get_inactive(courses_path, allow_missing=True)
             self._replace_collection(
                 self.report.stats("studyPlanLevelCourses"),
                 courses_path,
@@ -412,7 +458,12 @@ class Publisher:
             )
 
         relations_path = f"{plan_path}/relations"
-        existing_relations = self._get_inactive(relations_path, allow_missing=True)
+        if existing_plan is None:
+            existing_relations = []
+        elif "relations" in nested:
+            existing_relations = nested["relations"]
+        else:
+            existing_relations = self._get_inactive(relations_path, allow_missing=True)
         self._replace_collection(
             self.report.stats("courseRelations"),
             relations_path,
@@ -701,14 +752,26 @@ class Publisher:
             self._record_nested_stats(desired_by_key, existing_by_key)
             return
 
+        current_by_key = dict(existing_by_key)
         if offering_diff.inserted or offering_diff.restored:
-            self.client.post_batches(
+            responses = self.client.post_batches(
                 "/offerings",
                 [
                     self._offering_payload(row)
                     for row in offering_diff.inserted + offering_diff.restored
                 ],
             )
+            for batch_response in responses:
+                rows = (
+                    [batch_response]
+                    if isinstance(batch_response, dict)
+                    else batch_response
+                    if isinstance(batch_response, list)
+                    else []
+                )
+                for row in rows:
+                    if isinstance(row, dict):
+                        current_by_key[offering_key(row)] = row
         for item in offering_diff.updated:
             self.client.patch(
                 f"/offerings/{item['id']}",
@@ -717,8 +780,6 @@ class Publisher:
         for row in deletable:
             self.client.delete(f"/offerings/{row['id']}")
 
-        current_rows = self._fetch_offerings(years)
-        current_by_key = {offering_key(row): row for row in current_rows}
         self._apply_offering_children(desired_by_key, current_by_key)
 
     @staticmethod
@@ -864,6 +925,22 @@ class Publisher:
             "credits": row["credits"],
             "weeklyHours": row["weeklyHours"],
             "courseType": row["courseType"],
+            "groups": [
+                {
+                    "groupCode": str(group["code"]),
+                    "groupType": group["type"],
+                    "capacity": group.get("capacity", 0),
+                    "professors": [
+                        {"fullName": professor["fullName"]}
+                        for professor in group.get("professors", [])
+                    ],
+                    "meetings": [
+                        meeting_payload(meeting)
+                        for meeting in group.get("meetings", [])
+                    ],
+                }
+                for group in row.get("groups", [])
+            ],
         }
 
     @staticmethod

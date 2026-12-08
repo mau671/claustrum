@@ -36,6 +36,47 @@ const platformLayer = HttpPlatform.layer.pipe(
   Layer.provide([Etag.layer, FileSystem.layerNoop({})]),
 );
 
+const API_KEY_CACHE_TTL_SECONDS = 30;
+
+interface CachedApiKey {
+  key: ApiKeyPrincipal;
+  user: AuthUser;
+}
+
+const apiKeyCacheKey = async (key: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return `api-key:${Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")}`;
+};
+
+const readCachedApiKey = async (env: Env, key: string): Promise<CachedApiKey | null> => {
+  if (!env.API_KEY_CACHE) return null;
+  try {
+    return await env.API_KEY_CACHE.get<CachedApiKey>(await apiKeyCacheKey(key), "json");
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedApiKey = async (env: Env, key: string, value: CachedApiKey): Promise<void> => {
+  if (!env.API_KEY_CACHE) return;
+  try {
+    await env.API_KEY_CACHE.put(await apiKeyCacheKey(key), JSON.stringify(value), {
+      expirationTtl: API_KEY_CACHE_TTL_SECONDS,
+    });
+  } catch {
+    // Cache failures must never block authentication.
+  }
+};
+
+const hydrateCachedUser = (user: AuthUser): AuthUser => ({
+  ...user,
+  createdAt: user.createdAt ? new Date(user.createdAt) : undefined,
+  updatedAt: user.updatedAt ? new Date(user.updatedAt) : undefined,
+  banExpires: user.banExpires ? new Date(user.banExpires) : null,
+});
+
 const handlersLayer = Layer.mergeAll(
   universitiesHandlers,
   campusesHandlers,
@@ -229,76 +270,86 @@ export default {
       // API keys take precedence over cookies. We deliberately never call
       // getSession when the header is present.
       if (apiKeyHeader) {
-        const authPool = getDbPool(env);
-        try {
-          const auth = getAuth(env, authPool);
-          const result = await auth.api.verifyApiKey({
-            body: { key: apiKeyHeader },
-          });
+        const cached = await readCachedApiKey(env, apiKeyHeader);
+        if (cached) {
+          sessionUser = hydrateCachedUser(cached.user);
+          apiKeyPrincipal = cached.key;
+        } else {
+          const authPool = getDbPool(env);
+          try {
+            const auth = getAuth(env, authPool);
+            const result = await auth.api.verifyApiKey({
+              body: { key: apiKeyHeader },
+            });
 
-          if (!result.valid || !result.key) {
+            if (!result.valid || !result.key) {
+              return Response.json(
+                { error: "Llave de API inválida" },
+                { status: 401, headers: corsHeaders },
+              );
+            }
+
+            const owner = await authPool.query<{
+              id: string;
+              email: string;
+              name: string;
+              role: string | null;
+              banned: boolean | null;
+              banReason: string | null;
+              banExpires: Date | null;
+              emailVerified: boolean;
+              image: string | null;
+              createdAt: Date;
+              updatedAt: Date;
+            }>(
+              `SELECT id, email, name, role, banned, "banReason", "banExpires",
+                      "emailVerified", image, "createdAt", "updatedAt"
+               FROM better_auth."user"
+               WHERE id = $1
+               LIMIT 1`,
+              [result.key.referenceId],
+            );
+
+            const ownerUser = owner.rows[0];
+            if (!ownerUser) {
+              return Response.json(
+                { error: "La llave de API no tiene un usuario asociado" },
+                { status: 401, headers: corsHeaders },
+              );
+            }
+
+            const user: AuthUser = {
+              id: ownerUser.id,
+              email: ownerUser.email,
+              name: ownerUser.name,
+              role: ownerUser.role ?? null,
+              banned: ownerUser.banned ?? false,
+              banReason: ownerUser.banReason ?? null,
+              banExpires: ownerUser.banExpires ?? null,
+              emailVerified: ownerUser.emailVerified,
+              image: ownerUser.image,
+              createdAt: ownerUser.createdAt,
+              updatedAt: ownerUser.updatedAt,
+            };
+
+            const principal: ApiKeyPrincipal = {
+              id: result.key.id,
+              name: result.key.name ?? null,
+              permissions: (result.key.permissions ?? null) as ApiKeyPrincipal["permissions"],
+            };
+
+            sessionUser = user;
+            apiKeyPrincipal = principal;
+            await writeCachedApiKey(env, apiKeyHeader, { key: principal, user });
+          } catch (e) {
+            console.warn("Failed to verify API key:", e);
             return Response.json(
               { error: "Llave de API inválida" },
               { status: 401, headers: corsHeaders },
             );
+          } finally {
+            ctx.waitUntil(authPool.end());
           }
-
-          const owner = await authPool.query<{
-            id: string;
-            email: string;
-            name: string;
-            role: string | null;
-            banned: boolean | null;
-            banReason: string | null;
-            banExpires: Date | null;
-            emailVerified: boolean;
-            image: string | null;
-            createdAt: Date;
-            updatedAt: Date;
-          }>(
-            `SELECT id, email, name, role, banned, "banReason", "banExpires",
-                    "emailVerified", image, "createdAt", "updatedAt"
-             FROM better_auth."user"
-             WHERE id = $1
-             LIMIT 1`,
-            [result.key.referenceId],
-          );
-
-          const ownerUser = owner.rows[0];
-          if (!ownerUser) {
-            return Response.json(
-              { error: "La llave de API no tiene un usuario asociado" },
-              { status: 401, headers: corsHeaders },
-            );
-          }
-
-          sessionUser = {
-            id: ownerUser.id,
-            email: ownerUser.email,
-            name: ownerUser.name,
-            role: ownerUser.role ?? null,
-            banned: ownerUser.banned ?? false,
-            banReason: ownerUser.banReason ?? null,
-            banExpires: ownerUser.banExpires ?? null,
-            emailVerified: ownerUser.emailVerified,
-            image: ownerUser.image,
-            createdAt: ownerUser.createdAt,
-            updatedAt: ownerUser.updatedAt,
-          };
-
-          apiKeyPrincipal = {
-            id: result.key.id,
-            name: result.key.name ?? null,
-            permissions: result.key.permissions ?? null,
-          };
-        } catch (e) {
-          console.warn("Failed to verify API key:", e);
-          return Response.json(
-            { error: "Llave de API inválida" },
-            { status: 401, headers: corsHeaders },
-          );
-        } finally {
-          ctx.waitUntil(authPool.end());
         }
       } else {
         const cookieHeader = request.headers.get("cookie") ?? "";

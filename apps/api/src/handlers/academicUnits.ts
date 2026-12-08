@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
-import type { AcademicUnit, AcademicUnitsQuery } from "../domain/AcademicUnits";
+import type { AcademicUnit, AcademicUnitCampus, AcademicUnitsQuery } from "../domain/AcademicUnits";
 
 import { ClaustrumApi } from "../api/index";
 import { requireReadInactive } from "../domain/Auth";
@@ -93,11 +93,53 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
             )
             .pipe(Effect.orDie);
 
-          return res.map((row): AcademicUnit => ({
+          const units = res.map((row): AcademicUnit => ({
             id: Number(row.id),
             code: row.code,
             name: row.name,
             university_id: Number(row.university_id),
+          }));
+
+          if (query.include !== "campuses" || units.length === 0) {
+            return units;
+          }
+
+          const campusRows = yield* sql
+            .unsafe<{
+              academic_unit_id: string | number;
+              id: string | number;
+              code: string;
+              name: string;
+              is_active: boolean;
+            }>(
+              `SELECT auc.academic_unit_id, c.id, c.code, c.name, c.is_active
+               FROM public.academic_unit_campus auc
+               JOIN public.campus c ON c.id = auc.campus_id
+               WHERE auc.academic_unit_id = ANY($1::bigint[])
+                 AND ($2::boolean IS TRUE OR auc.is_active = TRUE)
+                 AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+               ORDER BY c.name ASC`,
+              [units.map((unit) => unit.id), includeInactive],
+            )
+            .pipe(Effect.orDie);
+
+          const campusesByUnit = new Map<number, AcademicUnitCampus[]>();
+          for (const row of campusRows) {
+            const unitId = Number(row.academic_unit_id);
+            const campus = {
+              id: Number(row.id),
+              code: row.code,
+              name: row.name,
+              active: Boolean(row.is_active),
+            };
+            const list = campusesByUnit.get(unitId);
+            if (list) list.push(campus);
+            else campusesByUnit.set(unitId, [campus]);
+          }
+
+          return units.map((unit) => ({
+            ...unit,
+            campuses: campusesByUnit.get(unit.id) ?? [],
           }));
         }),
     });

@@ -82,10 +82,15 @@ def main(
         "--dry-run",
         help="Compute and print the diff without performing HTTP writes.",
     ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Publish even when the snapshot matches the last successful run.",
+    ),
 ) -> None:
     """Extract ITCR data and publish it through the REST API."""
     try:
-        report = run(year, dry_run=dry_run)
+        report = run(year, dry_run=dry_run, force=force)
     except PublisherAbort as exc:
         typer.echo(f"ABORTED: {exc}", err=True)
         _print_summary(exc.report)
@@ -95,7 +100,9 @@ def main(
         raise typer.Exit(1) from exc
 
     _print_summary(report)
-    if not dry_run:
+    if report.skipped:
+        typer.echo("Snapshot unchanged; publish skipped.")
+    elif not dry_run:
         typer.echo("Published successfully.")
 
 

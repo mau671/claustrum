@@ -25,6 +25,10 @@ export default Alchemy.Stack(
       name: isProd ? "claustrum-files" : undefined,
     });
 
+    const apiKeyCache = yield* Cloudflare.KV.Namespace("claustrum-api-key-cache", {
+      title: isProd ? "claustrum-api-key-cache" : undefined,
+    });
+
     const dbPassword = yield* Config.Redacted("DB_PASSWORD").pipe(
       Config.withDefault(Redacted.make("development-dummy-password")),
     );
@@ -86,6 +90,7 @@ export default Alchemy.Stack(
       env: {
         HYPERDRIVE: hyperdrive,
         EVALUATIONS_BUCKET: evaluationsBucket,
+        API_KEY_CACHE: apiKeyCache,
         BETTER_AUTH_SECRET: betterAuthSecret,
         BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? "https://claustrum.maugp.com",
         TURNSTILE_SECRET_KEY: turnstileSecret,

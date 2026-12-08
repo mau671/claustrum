@@ -38,6 +38,14 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
+      - name: Restore ITCR snapshot state
+        uses: actions/cache@v4
+        with:
+          path: data/itcr/data
+          key: itcr-data-${{ env.YEAR }}-${{ github.run_id }}
+          restore-keys: |
+            itcr-data-${{ env.YEAR }}-
+
       - name: Run ITCR sync
         working-directory: data/itcr
         run: uv run itcr --year "$YEAR"

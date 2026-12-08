@@ -5,6 +5,7 @@ import type { AuthEnv } from "./auth";
 export interface Env extends AuthEnv {
   HYPERDRIVE?: Hyperdrive;
   EVALUATIONS_BUCKET: R2Bucket;
+  API_KEY_CACHE?: KVNamespace;
   TURNSTILE_SECRET_KEY: string;
   CORS_ORIGINS?: string;
 }

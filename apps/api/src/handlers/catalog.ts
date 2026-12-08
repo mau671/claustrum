@@ -40,6 +40,8 @@ import type {
   StudyPlanCreate,
   StudyPlanPatch,
   StudyPlanResponse,
+  StudyPlansListQuery,
+  StudyPlanWithChildrenResponse,
   UnitPlanLevelParams,
   UnitPlanParams,
 } from "../domain/Writes";
@@ -299,6 +301,20 @@ const resolveCampusId = (
     return Number(rows[0].id);
   });
 
+const resolveCampusIdsByCode = (
+  sql: SqlClient,
+  codes: readonly string[],
+): Effect.Effect<Map<string, number>, Error> =>
+  Effect.gen(function* () {
+    const unique = [...new Set(codes.filter((code) => code.length > 0))];
+    if (unique.length === 0) return new Map();
+    const rows = yield* sql.unsafe<{ id: number | string; code: string }>(
+      "SELECT id, code FROM public.campus WHERE code = ANY($1::text[])",
+      [unique],
+    );
+    return new Map(rows.map((row) => [row.code, Number(row.id)]));
+  });
+
 const resolveUnitId = (
   sql: SqlClient,
   code: string,
@@ -353,24 +369,18 @@ const resolveLevelId = (
     return Number(rows[0].id);
   });
 
-const resolveCourseId = (
+const resolveCourseIdsByCode = (
   sql: SqlClient,
-  courseId?: number,
-  courseCode?: string,
-): Effect.Effect<number, WriteValidationError | Error> =>
+  codes: readonly string[],
+): Effect.Effect<Map<string, number>, Error> =>
   Effect.gen(function* () {
-    if (courseId !== undefined) return courseId;
-    if (!courseCode) {
-      return yield* new WriteValidationError({ error: "Debe indicar courseId o courseCode" });
-    }
-    const rows = yield* sql.unsafe<{ id: number | string }>(
-      "SELECT id FROM public.course WHERE code = $1",
-      [courseCode],
+    const unique = [...new Set(codes.filter((code) => code.length > 0))];
+    if (unique.length === 0) return new Map();
+    const rows = yield* sql.unsafe<{ id: number | string; code: string }>(
+      "SELECT id, code FROM public.course WHERE code = ANY($1::text[])",
+      [unique],
     );
-    if (!rows[0]) {
-      return yield* new WriteValidationError({ error: `Curso ${courseCode} no encontrado` });
-    }
-    return Number(rows[0].id);
+    return new Map(rows.map((row) => [row.code, Number(row.id)]));
   });
 
 const resolveModality = (
@@ -832,16 +842,24 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replaceUnitCampuses = (params: CodeParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
         const unitId = yield* resolveUnitId(sql, params.code);
+        const uniqueCodes = [...new Set(campusCodes)];
+        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
         const campusIds: number[] = [];
-        for (const code of campusCodes) {
-          const campusId = yield* resolveCampusId(sql, code);
+        for (const code of uniqueCodes) {
+          const campusId = byCode.get(code);
+          if (campusId === undefined) {
+            return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
+          }
           campusIds.push(campusId);
+        }
+        if (campusIds.length > 0) {
           yield* sql.unsafe(
             `INSERT INTO public.academic_unit_campus (academic_unit_id, campus_id)
-             VALUES ($1, $2)
+             SELECT $1, d.campus_id
+             FROM unnest($2::bigint[]) AS d(campus_id)
              ON CONFLICT (academic_unit_id, campus_id)
              DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
-            [unitId, campusId],
+            [unitId, campusIds],
           );
         }
         yield* sql.unsafe(
@@ -875,7 +893,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       JOIN public.academic_unit au ON au.id = sp.academic_unit_id
       LEFT JOIN public.academic_modality am ON am.id = sp.academic_modality_id`;
 
-    const listStudyPlans = (params: CodeParams, query: IncludeInactiveQuery) =>
+    const listStudyPlans = (params: CodeParams, query: StudyPlansListQuery) =>
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
@@ -888,7 +906,113 @@ export const catalogHandlers = HttpApiBuilder.group(
            ORDER BY sp.external_plan_id DESC`,
           [unitId, includeInactive],
         );
-        return rows.map(mapPlan);
+        const plans = rows.map(mapPlan);
+        if (query.include !== "children" || plans.length === 0) return plans;
+
+        const planIds = plans.map((plan) => plan.id);
+
+        const campusRows = yield* sql
+          .unsafe<CampusRow & { study_plan_id: number | string }>(
+            `SELECT spc.study_plan_id, c.id, c.university_id, c.code, c.name, c.is_active
+           FROM public.study_plan_campus spc
+           JOIN public.campus c ON c.id = spc.campus_id
+           WHERE spc.study_plan_id = ANY($1::bigint[])
+             AND ($2::boolean IS TRUE OR spc.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+           ORDER BY c.name ASC`,
+            [planIds, includeInactive],
+          )
+          .pipe(Effect.orDie);
+
+        const campusesByPlan = new Map<number, CampusResponse[]>();
+        for (const row of campusRows) {
+          const planId = Number(row.study_plan_id);
+          const campus = mapCampus(row);
+          const list = campusesByPlan.get(planId);
+          if (list) list.push(campus);
+          else campusesByPlan.set(planId, [campus]);
+        }
+
+        const levelRows = yield* sql
+          .unsafe<LevelRow>(
+            `SELECT id, study_plan_id, level_number, level_label, is_active
+           FROM public.study_plan_level
+           WHERE study_plan_id = ANY($1::bigint[])
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
+           ORDER BY level_number ASC`,
+            [planIds, includeInactive],
+          )
+          .pipe(Effect.orDie);
+
+        const levelsByPlan = new Map<number, LevelResponse[]>();
+        const levelIds: number[] = [];
+        for (const row of levelRows) {
+          const planId = Number(row.study_plan_id);
+          const level = mapLevel(row);
+          levelIds.push(level.id);
+          const list = levelsByPlan.get(planId);
+          if (list) list.push(level);
+          else levelsByPlan.set(planId, [level]);
+        }
+
+        const levelCourseRows =
+          levelIds.length === 0
+            ? []
+            : yield* sql
+                .unsafe<LevelCourseRow & { study_plan_level_id: number | string }>(
+                  `SELECT splc.study_plan_level_id, splc.id, splc.course_id,
+                          c.code AS course_code, c.name AS course_name,
+                          splc.credits, splc.weekly_hours, splc.sort_order
+                   FROM public.study_plan_level_course splc
+                   JOIN public.course c ON c.id = splc.course_id
+                   WHERE splc.study_plan_level_id = ANY($1::bigint[])
+                     AND splc.is_active = TRUE
+                   ORDER BY splc.sort_order, c.code ASC`,
+                  [levelIds],
+                )
+                .pipe(Effect.orDie);
+
+        const coursesByLevel = new Map<number, LevelCourseResponse[]>();
+        for (const row of levelCourseRows) {
+          const levelId = Number(row.study_plan_level_id);
+          const course = mapLevelCourse(row);
+          const list = coursesByLevel.get(levelId);
+          if (list) list.push(course);
+          else coursesByLevel.set(levelId, [course]);
+        }
+
+        const relationRows = yield* sql
+          .unsafe<RelationRow & { from_course_code: string; to_course_code: string }>(
+            `SELECT cr.id, cr.study_plan_id, cr.from_course_id, fc.code AS from_course_code,
+                  cr.to_course_id, tc.code AS to_course_code, cr.relation_type, cr.is_active
+           FROM public.course_relation cr
+           JOIN public.course fc ON fc.id = cr.from_course_id
+           JOIN public.course tc ON tc.id = cr.to_course_id
+           WHERE cr.study_plan_id = ANY($1::bigint[])
+             AND cr.is_active = TRUE
+           ORDER BY cr.id ASC`,
+            [planIds],
+          )
+          .pipe(Effect.orDie);
+
+        const relationsByPlan = new Map<number, RelationResponse[]>();
+        for (const row of relationRows) {
+          const planId = Number(row.study_plan_id);
+          const relation = mapRelation(row);
+          const list = relationsByPlan.get(planId);
+          if (list) list.push(relation);
+          else relationsByPlan.set(planId, [relation]);
+        }
+
+        return plans.map((plan): StudyPlanWithChildrenResponse => ({
+          ...plan,
+          campuses: campusesByPlan.get(plan.id) ?? [],
+          levels: (levelsByPlan.get(plan.id) ?? []).map((level) => ({
+            ...level,
+            courses: coursesByLevel.get(level.id) ?? [],
+          })),
+          relations: relationsByPlan.get(plan.id) ?? [],
+        }));
       });
 
     const createStudyPlan = (unitCode: string, payload: StudyPlanCreate) =>
@@ -1060,16 +1184,24 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replacePlanCampuses = (params: UnitPlanParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const uniqueCodes = [...new Set(campusCodes)];
+        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
         const campusIds: number[] = [];
-        for (const code of campusCodes) {
-          const campusId = yield* resolveCampusId(sql, code);
+        for (const code of uniqueCodes) {
+          const campusId = byCode.get(code);
+          if (campusId === undefined) {
+            return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
+          }
           campusIds.push(campusId);
+        }
+        if (campusIds.length > 0) {
           yield* sql.unsafe(
             `INSERT INTO public.study_plan_campus (study_plan_id, campus_id)
-             VALUES ($1, $2)
+             SELECT $1, d.campus_id
+             FROM unnest($2::bigint[]) AS d(campus_id)
              ON CONFLICT (study_plan_id, campus_id)
              DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
-            [planId, campusId],
+            [planId, campusIds],
           );
         }
         yield* sql.unsafe(
@@ -1241,24 +1373,73 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
         const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
-        const courseIds: number[] = [];
 
+        const codeById = yield* resolveCourseIdsByCode(
+          sql,
+          courses
+            .filter((item) => item.courseId === undefined)
+            .map((item) => item.courseCode ?? ""),
+        );
+
+        const unique = new Map<
+          number,
+          { credits?: number; weeklyHours?: number; sortOrder: number }
+        >();
         for (const item of courses) {
-          const courseId = yield* resolveCourseId(sql, item.courseId, item.courseCode);
-          courseIds.push(courseId);
-          const courseRows = yield* sql.unsafe<{
-            default_credits: number | string;
-            default_weekly_hours: number | string;
-          }>("SELECT default_credits, default_weekly_hours FROM public.course WHERE id = $1", [
-            courseId,
-          ]);
-          if (!courseRows[0]) {
+          const courseId =
+            item.courseId ?? (item.courseCode ? codeById.get(item.courseCode) : undefined);
+          if (courseId === undefined) {
+            return yield* new WriteValidationError({
+              error: `Curso ${item.courseCode ?? ""} no encontrado`,
+            });
+          }
+          unique.set(courseId, {
+            credits: item.credits,
+            weeklyHours: item.weeklyHours,
+            sortOrder: item.sortOrder ?? 0,
+          });
+        }
+
+        const courseIds = [...unique.keys()];
+        const defaults =
+          courseIds.length === 0
+            ? []
+            : yield* sql.unsafe<{
+                id: number | string;
+                default_credits: number | string;
+                default_weekly_hours: number | string;
+              }>(
+                `SELECT id, default_credits, default_weekly_hours
+                 FROM public.course
+                 WHERE id = ANY($1::bigint[])`,
+                [courseIds],
+              );
+        const defaultsById = new Map(defaults.map((row) => [Number(row.id), row]));
+        for (const courseId of courseIds) {
+          if (!defaultsById.has(courseId)) {
             return yield* new WriteValidationError({ error: "Curso no encontrado" });
           }
+        }
+
+        const credits: number[] = [];
+        const weeklyHours: number[] = [];
+        const sortOrders: number[] = [];
+        for (const courseId of courseIds) {
+          const row = defaultsById.get(courseId);
+          const item = unique.get(courseId);
+          if (!row || !item) continue;
+          credits.push(item.credits ?? Number(row.default_credits));
+          weeklyHours.push(item.weeklyHours ?? Number(row.default_weekly_hours));
+          sortOrders.push(item.sortOrder);
+        }
+
+        if (courseIds.length > 0) {
           yield* sql.unsafe(
             `INSERT INTO public.study_plan_level_course
                (study_plan_level_id, course_id, credits, weekly_hours, sort_order)
-             VALUES ($1, $2, $3, $4, $5)
+             SELECT $1, d.course_id, d.credits, d.weekly_hours, d.sort_order
+             FROM unnest($2::bigint[], $3::integer[], $4::integer[], $5::integer[])
+               AS d(course_id, credits, weekly_hours, sort_order)
              ON CONFLICT (study_plan_level_id, course_id)
              DO UPDATE SET
                credits = EXCLUDED.credits,
@@ -1266,13 +1447,7 @@ export const catalogHandlers = HttpApiBuilder.group(
                sort_order = EXCLUDED.sort_order,
                is_active = TRUE,
                deactivated_at = NULL`,
-            [
-              levelId,
-              courseId,
-              item.credits ?? Number(courseRows[0].default_credits),
-              item.weeklyHours ?? Number(courseRows[0].default_weekly_hours),
-              item.sortOrder ?? 0,
-            ],
+            [levelId, courseIds, credits, weeklyHours, sortOrders],
           );
         }
 
@@ -1312,27 +1487,54 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replacePlanRelations = (params: UnitPlanParams, relations: readonly RelationInput[]) =>
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+
+        const codeById = yield* resolveCourseIdsByCode(
+          sql,
+          relations.flatMap((relation) => [
+            relation.fromCourseId === undefined ? (relation.fromCourseCode ?? "") : "",
+            relation.toCourseId === undefined ? (relation.toCourseCode ?? "") : "",
+          ]),
+        );
+
+        const unique = new Map<string, { fromId: number; toId: number; type: string }>();
+        for (const relation of relations) {
+          const fromId =
+            relation.fromCourseId ??
+            (relation.fromCourseCode ? codeById.get(relation.fromCourseCode) : undefined);
+          const toId =
+            relation.toCourseId ??
+            (relation.toCourseCode ? codeById.get(relation.toCourseCode) : undefined);
+          if (fromId === undefined || toId === undefined) {
+            return yield* new WriteValidationError({
+              error: `Curso ${relation.fromCourseCode ?? relation.toCourseCode ?? ""} no encontrado`,
+            });
+          }
+          unique.set(`${fromId}:${toId}:${relation.relationType}`, {
+            fromId,
+            toId,
+            type: relation.relationType,
+          });
+        }
+
         const fromIds: number[] = [];
         const toIds: number[] = [];
         const relationTypes: string[] = [];
+        for (const item of unique.values()) {
+          fromIds.push(item.fromId);
+          toIds.push(item.toId);
+          relationTypes.push(item.type);
+        }
 
-        for (const relation of relations) {
-          const fromId = yield* resolveCourseId(
-            sql,
-            relation.fromCourseId,
-            relation.fromCourseCode,
-          );
-          const toId = yield* resolveCourseId(sql, relation.toCourseId, relation.toCourseCode);
-          fromIds.push(fromId);
-          toIds.push(toId);
-          relationTypes.push(relation.relationType);
+        if (fromIds.length > 0) {
           yield* sql.unsafe(
             `INSERT INTO public.course_relation
                (study_plan_id, from_course_id, to_course_id, relation_type)
-             VALUES ($1, $2, $3, $4)
+             SELECT $1, d.from_id, d.to_id, d.rel_type
+             FROM unnest($2::bigint[], $3::bigint[], $4::text[])
+               AS d(from_id, to_id, rel_type)
              ON CONFLICT (study_plan_id, from_course_id, to_course_id, relation_type)
              DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
-            [planId, fromId, toId, relation.relationType],
+            [planId, fromIds, toIds, relationTypes],
           );
         }
 

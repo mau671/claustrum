@@ -160,6 +160,12 @@ class ApiClient:
             responses.append(self.post(path, batch))
         return responses
 
+    def patch_batches(self, path: str, items: list[dict[str, Any]]) -> list[Any]:
+        responses: list[Any] = []
+        for batch in _chunks(items):
+            responses.append(self.patch(path, batch))
+        return responses
+
     def delete_batches(self, path: str, items: list[dict[str, Any]]) -> None:
         for batch in _chunks(items):
             self.delete(path, batch)

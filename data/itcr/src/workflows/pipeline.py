@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,28 @@ from src.workflows.download_workflow import download_registry
 from src.workflows.download_workflow import download_study_plans
 
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshot.json"
+STATE_PATH = Path(__file__).resolve().parents[2] / "data" / "last-published.json"
+
+
+def _read_state() -> dict[str, Any]:
+    try:
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _write_state(snapshot_sha256: str) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATE_PATH.write_text(
+        json.dumps(
+            {
+                "snapshotSha256": snapshot_sha256,
+                "publishedAt": datetime.now(UTC).isoformat(),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
 
 def _print_registry(registry) -> None:
@@ -44,7 +68,7 @@ def _modalities_by_unit(plans: list[dict[str, Any]]) -> dict[str, set[str]]:
     return mapping
 
 
-def run(year: int, *, dry_run: bool = False) -> PublishReport:
+def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishReport:
     """Run registry, catalog, offering extraction and publishing."""
     client = ApiClient()
     publisher = Publisher(client, dry_run=dry_run)
@@ -108,12 +132,8 @@ def run(year: int, *, dry_run: bool = False) -> PublishReport:
             }
 
             print(
-                f"[publish:catalog] {'dry-run' if dry_run else 'applying'}",
-                flush=True,
+                f"[offering] downloading year={year}", flush=True
             )
-            publisher.publish_catalog(catalog_snapshot)
-
-            print(f"[offering] downloading year={year}", flush=True)
             download_report = download_offerings(
                 raw_dir,
                 registry,
@@ -148,11 +168,29 @@ def run(year: int, *, dry_run: bool = False) -> PublishReport:
             report.snapshot_sha256 = str(snapshot["snapshotSha256"])
             report.coverage_entries = len(coverage)
 
+            previous = _read_state()
+            if (
+                not dry_run
+                and not force
+                and previous.get("snapshotSha256") == report.snapshot_sha256
+            ):
+                print("[publish] snapshot unchanged; skipping", flush=True)
+                report.skipped = True
+                return report
+
+            print(
+                f"[publish:catalog] {'dry-run' if dry_run else 'applying'}",
+                flush=True,
+            )
+            publisher.publish_catalog(catalog_snapshot)
+
             print(
                 f"[publish:offering] {'dry-run' if dry_run else 'applying'}",
                 flush=True,
             )
             report = publisher.publish_offering(snapshot)
+            if not dry_run:
+                _write_state(report.snapshot_sha256)
             return report
     finally:
         client.close()

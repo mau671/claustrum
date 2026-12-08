@@ -72,6 +72,11 @@ export class IncludeInactiveQuery extends Schema.Class<IncludeInactiveQuery>(
   includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
 }) {}
 
+export class StudyPlansListQuery extends Schema.Class<StudyPlansListQuery>("StudyPlansListQuery")({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+  include: Schema.optional(Schema.Literals(["children"])),
+}) {}
+
 export class CodeParams extends Schema.Class<CodeParams>("CodeParams")({
   code: Schema.String,
 }) {}
@@ -463,6 +468,20 @@ export const RelationResponse = Schema.Struct({
   active: Schema.Boolean,
 });
 export type RelationResponse = typeof RelationResponse.Type;
+
+export const LevelWithCoursesResponse = Schema.Struct({
+  ...LevelResponse.fields,
+  courses: Schema.optional(Schema.Array(LevelCourseResponse)),
+});
+export type LevelWithCoursesResponse = typeof LevelWithCoursesResponse.Type;
+
+export const StudyPlanWithChildrenResponse = Schema.Struct({
+  ...StudyPlanResponse.fields,
+  campuses: Schema.optional(Schema.Array(CampusResponse)),
+  levels: Schema.optional(Schema.Array(LevelWithCoursesResponse)),
+  relations: Schema.optional(Schema.Array(RelationResponse)),
+});
+export type StudyPlanWithChildrenResponse = typeof StudyPlanWithChildrenResponse.Type;
 
 // ---------------------------------------------------------------------------
 // Offerings

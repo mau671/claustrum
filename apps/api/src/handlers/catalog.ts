@@ -553,13 +553,21 @@ export const catalogHandlers = HttpApiBuilder.group(
           `UPDATE public.campus SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
           [rows[0].id],
         );
-        yield* sql.unsafe(`DELETE FROM public.room WHERE campus_id = $1`, [rows[0].id]);
-        yield* sql.unsafe("DELETE FROM public.academic_unit_campus WHERE campus_id = $1", [
-          rows[0].id,
-        ]);
-        yield* sql.unsafe("DELETE FROM public.study_plan_campus WHERE campus_id = $1", [
-          rows[0].id,
-        ]);
+        yield* sql.unsafe(
+          `UPDATE public.room SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
         yield* deactivateOfferingsWhere(sql, "co.campus_id = $1", [rows[0].id]);
       });
 
@@ -576,12 +584,13 @@ export const catalogHandlers = HttpApiBuilder.group(
 
         const rows = yield* sql.unsafe<RoomRow>(
           `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
-                  TRUE AS is_active
+                  r.is_active
            FROM public.room r
            JOIN public.campus c ON c.id = r.campus_id
            WHERE r.campus_id = $1
+             AND ($2::boolean IS TRUE OR r.is_active = TRUE)
            ORDER BY r.building, r.number`,
-          [campusId],
+          [campusId, includeInactive],
         );
         return rows.map(mapRoom);
       });
@@ -589,16 +598,28 @@ export const catalogHandlers = HttpApiBuilder.group(
     const createRoom = (params: CodeParams, payload: RoomCreate) =>
       Effect.gen(function* () {
         const campusId = yield* resolveCampusId(sql, params.code);
-        const existing = yield* sql.unsafe<{ id: number | string }>(
-          `SELECT id FROM public.room
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.room
            WHERE campus_id = $1 AND building = $2 AND number = $3 FOR UPDATE`,
           [campusId, payload.building, payload.number],
         );
 
         if (existing[0]) {
-          return yield* new WriteConflictError({
-            error: `El aula ${params.code}/${payload.building}-${payload.number} ya existe`,
-          });
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El aula ${params.code}/${payload.building}-${payload.number} ya existe`,
+            });
+          }
+          const restored = yield* sql.unsafe<RoomRow>(
+            `UPDATE public.room r
+             SET is_active = TRUE, deactivated_at = NULL
+             WHERE r.id = $1
+             RETURNING r.id, r.campus_id,
+                       (SELECT code FROM public.campus WHERE id = r.campus_id) AS campus_code,
+                       r.building, r.number, r.code, r.is_active`,
+            [existing[0].id],
+          );
+          return mapRoom(restored[0]);
         }
 
         const rows = yield* sql.unsafe<RoomRow>(
@@ -606,7 +627,7 @@ export const catalogHandlers = HttpApiBuilder.group(
            VALUES ($1, $2, $3)
            RETURNING id, campus_id,
                      (SELECT code FROM public.campus WHERE id = $1) AS campus_code,
-                     building, number, code, TRUE AS is_active`,
+                     building, number, code, is_active`,
           [campusId, payload.building, payload.number],
         );
         return mapRoom(rows[0]);
@@ -614,22 +635,30 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchRoom = (params: RoomParams, payload: RoomPatch) =>
       Effect.gen(function* () {
-        if (payload.active === false) {
-          return yield* new WriteValidationError({
-            error: "El aula no soporta desactivación; use DELETE",
-          });
-        }
         const campusId = yield* resolveCampusId(sql, params.code);
         const rows = yield* sql.unsafe<RoomRow>(
           `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
-                  TRUE AS is_active
+                  r.is_active
            FROM public.room r
            JOIN public.campus c ON c.id = r.campus_id
-           WHERE r.campus_id = $1 AND r.building = $2 AND r.number = $3`,
+           WHERE r.campus_id = $1 AND r.building = $2 AND r.number = $3
+           FOR UPDATE`,
           [campusId, params.building, params.number],
         );
         if (!rows[0]) {
           return yield* new WriteNotFoundError({ error: "Aula no encontrada" });
+        }
+        if (payload.active !== undefined) {
+          const updated = yield* sql.unsafe<RoomRow>(
+            `UPDATE public.room r
+             SET is_active = $1,
+                 deactivated_at = CASE WHEN $1 THEN NULL ELSE NOW() END
+             WHERE r.id = $2
+             RETURNING r.id, r.campus_id, $3::text AS campus_code,
+                       r.building, r.number, r.code, r.is_active`,
+            [payload.active, rows[0].id, rows[0].campus_code],
+          );
+          return mapRoom(updated[0]);
         }
         return mapRoom(rows[0]);
       });
@@ -637,10 +666,12 @@ export const catalogHandlers = HttpApiBuilder.group(
     const deleteRoom = (params: RoomParams) =>
       Effect.gen(function* () {
         yield* sql.unsafe(
-          `DELETE FROM public.room r
-           USING public.campus c
+          `UPDATE public.room r
+           SET is_active = FALSE, deactivated_at = NOW()
+           FROM public.campus c
            WHERE r.campus_id = c.id AND c.code = $1
-             AND r.building = $2 AND r.number = $3`,
+             AND r.building = $2 AND r.number = $3
+             AND r.is_active = TRUE`,
           [params.code, params.building, params.number],
         );
       });
@@ -729,35 +760,41 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
         yield* sql.unsafe(
           `UPDATE public.study_plan SET is_active = FALSE, deactivated_at = NOW()
-           WHERE academic_unit_id = $1`,
+           WHERE academic_unit_id = $1 AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
           `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
-           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)`,
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
-          `DELETE FROM public.study_plan_level_course
+          `UPDATE public.study_plan_level_course SET is_active = FALSE, deactivated_at = NOW()
            WHERE study_plan_level_id IN (
              SELECT id FROM public.study_plan_level
              WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
-           )`,
+           )
+             AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
-          `DELETE FROM public.course_relation
-           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)`,
+          `UPDATE public.course_relation SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
-          `DELETE FROM public.study_plan_campus
-           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)`,
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
           [rows[0].id],
         );
-        yield* sql.unsafe(`DELETE FROM public.academic_unit_campus WHERE academic_unit_id = $1`, [
-          rows[0].id,
-        ]);
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_unit_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
         yield* deactivateOfferingsWhere(sql, "co.academic_unit_id = $1", [rows[0].id]);
       });
 
@@ -776,6 +813,7 @@ export const catalogHandlers = HttpApiBuilder.group(
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
              AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR auc.is_active = TRUE)
            ORDER BY c.name`,
           [unitId, includeInactive],
         );
@@ -785,25 +823,32 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replaceUnitCampuses = (params: CodeParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
         const unitId = yield* resolveUnitId(sql, params.code);
-        yield* sql.unsafe("DELETE FROM public.academic_unit_campus WHERE academic_unit_id = $1", [
-          unitId,
-        ]);
-
+        const campusIds: number[] = [];
         for (const code of campusCodes) {
           const campusId = yield* resolveCampusId(sql, code);
+          campusIds.push(campusId);
           yield* sql.unsafe(
             `INSERT INTO public.academic_unit_campus (academic_unit_id, campus_id)
              VALUES ($1, $2)
-             ON CONFLICT (academic_unit_id, campus_id) DO NOTHING`,
+             ON CONFLICT (academic_unit_id, campus_id)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
             [unitId, campusId],
           );
         }
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_unit_id = $1 AND is_active = TRUE
+             AND NOT (campus_id = ANY($2::bigint[]))`,
+          [unitId, campusIds],
+        );
 
         const rows = yield* sql.unsafe<CampusRow>(
           `SELECT c.id, c.university_id, c.code, c.name, c.is_active
            FROM public.academic_unit_campus auc
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
+             AND auc.is_active = TRUE
            ORDER BY c.name`,
           [unitId],
         );
@@ -954,20 +999,27 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
         yield* sql.unsafe(
           `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
-           WHERE study_plan_id = $1`,
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
           [planId],
         );
-        yield* sql.unsafe("DELETE FROM public.study_plan_campus WHERE study_plan_id = $1", [
-          planId,
-        ]);
         yield* sql.unsafe(
-          `DELETE FROM public.study_plan_level_course
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
+          [planId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course SET is_active = FALSE, deactivated_at = NOW()
            WHERE study_plan_level_id IN (
              SELECT id FROM public.study_plan_level WHERE study_plan_id = $1
-           )`,
+           )
+             AND is_active = TRUE`,
           [planId],
         );
-        yield* sql.unsafe("DELETE FROM public.course_relation WHERE study_plan_id = $1", [planId]);
+        yield* sql.unsafe(
+          `UPDATE public.course_relation SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
+          [planId],
+        );
       });
 
     // -------------------------------------------------------------------
@@ -985,6 +1037,7 @@ export const catalogHandlers = HttpApiBuilder.group(
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
              AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR spc.is_active = TRUE)
            ORDER BY c.name`,
           [planId, includeInactive],
         );
@@ -994,25 +1047,32 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replacePlanCampuses = (params: UnitPlanParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
-        yield* sql.unsafe("DELETE FROM public.study_plan_campus WHERE study_plan_id = $1", [
-          planId,
-        ]);
-
+        const campusIds: number[] = [];
         for (const code of campusCodes) {
           const campusId = yield* resolveCampusId(sql, code);
+          campusIds.push(campusId);
           yield* sql.unsafe(
             `INSERT INTO public.study_plan_campus (study_plan_id, campus_id)
              VALUES ($1, $2)
-             ON CONFLICT (study_plan_id, campus_id) DO NOTHING`,
+             ON CONFLICT (study_plan_id, campus_id)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
             [planId, campusId],
           );
         }
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE
+             AND NOT (campus_id = ANY($2::bigint[]))`,
+          [planId, campusIds],
+        );
 
         const rows = yield* sql.unsafe<CampusRow>(
           `SELECT c.id, c.university_id, c.code, c.name, c.is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
+             AND spc.is_active = TRUE
            ORDER BY c.name`,
           [planId],
         );
@@ -1119,11 +1179,14 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!levelRows[0]) return;
         const levelId = Number(levelRows[0].id);
         yield* sql.unsafe(
-          `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [levelId],
         );
         yield* sql.unsafe(
-          "DELETE FROM public.study_plan_level_course WHERE study_plan_level_id = $1",
+          `UPDATE public.study_plan_level_course
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id = $1 AND is_active = TRUE`,
           [levelId],
         );
       });
@@ -1151,6 +1214,7 @@ export const catalogHandlers = HttpApiBuilder.group(
            FROM public.study_plan_level_course splc
            JOIN public.course c ON c.id = splc.course_id
            WHERE splc.study_plan_level_id = $1
+             AND splc.is_active = TRUE
            ORDER BY splc.sort_order, c.code`,
           [levelId],
         );
@@ -1164,13 +1228,11 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
         const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
-        yield* sql.unsafe(
-          "DELETE FROM public.study_plan_level_course WHERE study_plan_level_id = $1",
-          [levelId],
-        );
+        const courseIds: number[] = [];
 
         for (const item of courses) {
           const courseId = yield* resolveCourseId(sql, item.courseId, item.courseCode);
+          courseIds.push(courseId);
           const courseRows = yield* sql.unsafe<{
             default_credits: number | string;
             default_weekly_hours: number | string;
@@ -1183,7 +1245,14 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* sql.unsafe(
             `INSERT INTO public.study_plan_level_course
                (study_plan_level_id, course_id, credits, weekly_hours, sort_order)
-             VALUES ($1, $2, $3, $4, $5)`,
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (study_plan_level_id, course_id)
+             DO UPDATE SET
+               credits = EXCLUDED.credits,
+               weekly_hours = EXCLUDED.weekly_hours,
+               sort_order = EXCLUDED.sort_order,
+               is_active = TRUE,
+               deactivated_at = NULL`,
             [
               levelId,
               courseId,
@@ -1193,6 +1262,14 @@ export const catalogHandlers = HttpApiBuilder.group(
             ],
           );
         }
+
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id = $1 AND is_active = TRUE
+             AND NOT (course_id = ANY($2::bigint[]))`,
+          [levelId, courseIds],
+        );
 
         return yield* listLevelCourses(params);
       });
@@ -1213,7 +1290,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
         const rows = yield* sql.unsafe<RelationRow>(
-          `${relationSelect} WHERE cr.study_plan_id = $1 ORDER BY cr.id`,
+          `${relationSelect} WHERE cr.study_plan_id = $1 AND cr.is_active = TRUE ORDER BY cr.id`,
           [planId],
         );
         return rows.map(mapRelation);
@@ -1222,7 +1299,9 @@ export const catalogHandlers = HttpApiBuilder.group(
     const replacePlanRelations = (params: UnitPlanParams, relations: readonly RelationInput[]) =>
       Effect.gen(function* () {
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
-        yield* sql.unsafe("DELETE FROM public.course_relation WHERE study_plan_id = $1", [planId]);
+        const fromIds: number[] = [];
+        const toIds: number[] = [];
+        const relationTypes: string[] = [];
 
         for (const relation of relations) {
           const fromId = yield* resolveCourseId(
@@ -1231,13 +1310,33 @@ export const catalogHandlers = HttpApiBuilder.group(
             relation.fromCourseCode,
           );
           const toId = yield* resolveCourseId(sql, relation.toCourseId, relation.toCourseCode);
+          fromIds.push(fromId);
+          toIds.push(toId);
+          relationTypes.push(relation.relationType);
           yield* sql.unsafe(
             `INSERT INTO public.course_relation
                (study_plan_id, from_course_id, to_course_id, relation_type)
-             VALUES ($1, $2, $3, $4)`,
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (study_plan_id, from_course_id, to_course_id, relation_type)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
             [planId, fromId, toId, relation.relationType],
           );
         }
+
+        yield* sql.unsafe(
+          `UPDATE public.course_relation cr
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE cr.study_plan_id = $1 AND cr.is_active = TRUE
+             AND NOT EXISTS (
+               SELECT 1
+               FROM unnest($2::bigint[], $3::bigint[], $4::text[])
+                 AS d(from_id, to_id, rel_type)
+               WHERE d.from_id = cr.from_course_id
+                 AND d.to_id = cr.to_course_id
+                 AND d.rel_type = cr.relation_type::text
+             )`,
+          [planId, fromIds, toIds, relationTypes],
+        );
 
         return yield* listPlanRelations(params);
       });
@@ -1521,9 +1620,12 @@ export const catalogHandlers = HttpApiBuilder.group(
           `UPDATE public.academic_term SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
           [termId],
         );
-        yield* sql.unsafe(`DELETE FROM public.academic_term_event WHERE academic_term_id = $1`, [
-          termId,
-        ]);
+        yield* sql.unsafe(
+          `UPDATE public.academic_term_event
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_term_id = $1 AND is_active = TRUE`,
+          [termId],
+        );
         yield* deactivateOfferingsWhere(sql, "co.academic_term_id = $1", [termId]);
       });
 
@@ -1539,11 +1641,12 @@ export const catalogHandlers = HttpApiBuilder.group(
         const term = yield* resolveTermByPath(sql, params);
 
         const rows = yield* sql.unsafe<EventRow>(
-          `SELECT id, academic_term_id, type, name, starts_on, ends_on, TRUE AS is_active
+          `SELECT id, academic_term_id, type, name, starts_on, ends_on, is_active
            FROM public.academic_term_event
            WHERE academic_term_id = $1
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
            ORDER BY starts_on, ends_on, id`,
-          [term.id],
+          [term.id, includeInactive],
         );
         return rows.map(mapEvent);
       });
@@ -1554,23 +1657,35 @@ export const catalogHandlers = HttpApiBuilder.group(
     ) =>
       Effect.gen(function* () {
         const term = yield* resolveTermByPath(sql, params);
-        const existing = yield* sql.unsafe<{ id: number | string }>(
-          `SELECT id FROM public.academic_term_event
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.academic_term_event
            WHERE academic_term_id = $1 AND type = $2 AND name = $3
-             AND starts_on = $4::date AND ends_on = $5::date
            FOR UPDATE`,
-          [term.id, payload.type, payload.name, payload.startsOn, payload.endsOn],
+          [term.id, payload.type, payload.name],
         );
 
         if (existing[0]) {
-          return yield* new WriteConflictError({ error: "El evento ya existe" });
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({ error: "El evento ya existe" });
+          }
+          const restored = yield* sql.unsafe<EventRow>(
+            `UPDATE public.academic_term_event
+             SET is_active = TRUE,
+                 deactivated_at = NULL,
+                 starts_on = $2::date,
+                 ends_on = $3::date
+             WHERE id = $1
+             RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
+            [existing[0].id, payload.startsOn, payload.endsOn],
+          );
+          return mapEvent(restored[0]);
         }
 
         const rows = yield* sql.unsafe<EventRow>(
           `INSERT INTO public.academic_term_event
              (academic_term_id, type, name, starts_on, ends_on)
            VALUES ($1, $2, $3, $4::date, $5::date)
-           RETURNING id, academic_term_id, type, name, starts_on, ends_on, TRUE AS is_active`,
+           RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
           [term.id, payload.type, payload.name, payload.startsOn, payload.endsOn],
         );
         return mapEvent(rows[0]);
@@ -1597,13 +1712,18 @@ export const catalogHandlers = HttpApiBuilder.group(
           values.push(payload.endsOn);
           assignments.push(`ends_on = $${values.length}::date`);
         }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
         if (assignments.length === 0) {
           return yield* new WriteValidationError({ error: "Nada que actualizar" });
         }
         const rows = yield* sql.unsafe<EventRow>(
           `UPDATE public.academic_term_event SET ${assignments.join(", ")}
            WHERE id = $1 AND academic_term_id = $2
-           RETURNING id, academic_term_id, type, name, starts_on, ends_on, TRUE AS is_active`,
+           RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
           values,
         );
         if (!rows[0]) {
@@ -1623,7 +1743,12 @@ export const catalogHandlers = HttpApiBuilder.group(
           [params.eventId, params.year, params.modality, params.period],
         );
         if (!rows[0]) return;
-        yield* sql.unsafe(`DELETE FROM public.academic_term_event WHERE id = $1`, [rows[0].id]);
+        yield* sql.unsafe(
+          `UPDATE public.academic_term_event
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
       });
 
     // -------------------------------------------------------------------

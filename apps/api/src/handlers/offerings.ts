@@ -409,28 +409,23 @@ const loadGroupProfessors = (
 const loadGroupMeetings = (
   sql: SqlClient,
   groupId: number,
-  includeInactive = false,
 ): Effect.Effect<MeetingResponse[], Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<MeetingRow>(
       `SELECT id, weekday, starts_at, ends_at, classroom, room_id
        FROM public.course_offering_meeting
        WHERE course_offering_group_id = $1
-         AND ($2::boolean IS TRUE OR is_active = TRUE)
+         AND is_active = TRUE
        ORDER BY weekday, starts_at`,
-      [groupId, includeInactive],
+      [groupId],
     );
     return rows.map(mapMeeting);
   });
 
-const loadGroup = (
-  sql: SqlClient,
-  row: GroupRow,
-  includeInactive = false,
-): Effect.Effect<GroupResponse, Error> =>
+const loadGroup = (sql: SqlClient, row: GroupRow): Effect.Effect<GroupResponse, Error> =>
   Effect.gen(function* () {
     const professors = yield* loadGroupProfessors(sql, Number(row.id));
-    const meetings = yield* loadGroupMeetings(sql, Number(row.id), includeInactive);
+    const meetings = yield* loadGroupMeetings(sql, Number(row.id));
     return {
       id: Number(row.id),
       offeringId: Number(row.course_offering_id),
@@ -458,7 +453,7 @@ const loadGroups = (
     );
     const groups: GroupResponse[] = [];
     for (const row of rows) {
-      groups.push(yield* loadGroup(sql, row, includeInactive));
+      groups.push(yield* loadGroup(sql, row));
     }
     return groups;
   });
@@ -734,7 +729,7 @@ const patchGroup = (sql: SqlClient, offeringId: number, groupCode: string, paylo
                  group_type, capacity, is_active`,
       values,
     );
-    return yield* loadGroup(sql, rows[0], true);
+    return yield* loadGroup(sql, rows[0]);
   });
 
 const deleteGroup = (sql: SqlClient, offeringId: number, groupCode: string) =>

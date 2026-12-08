@@ -20,8 +20,8 @@ from .courses import (
     is_course_confidence_accepted,
     split_primary_and_related_course_matches,
 )
-from reviews.console import progress_iter
-from reviews.db import get_existing_import_keys, load_all_courses, load_course_decisions, load_course_family_decisions, load_course_prefix_affinity, load_course_variations, load_env_file, load_professor_courses, save_json
+from reviews.console import progress_iter, warning
+from reviews.db import load_all_courses, load_course_decisions, load_course_family_decisions, load_course_prefix_affinity, load_course_variations, load_env_file, load_professor_courses, save_json
 from .normalizers import (
     is_pending_review_comment,
     normalize_attendance,
@@ -39,10 +39,10 @@ from reviews.paths import (
     PROCESSED_REPORTS_ROOT,
     RAW_PROFESSORS_ROOT,
     ROOT,
-    SEED_REVIEWS_ROOT,
 )
+from reviews.publisher.payload import build_review_payloads, iter_ready_reviews
+from reviews.publisher.publisher import PublishResult, load_professor_names, publish_reviews
 from .reports import collect_reports
-from .sql_export import write_professor_sql
 
 
 def process_review(*, review: dict[str, Any], course_match: dict[str, Any], min_course_confidence: str, counters: Counter[str]) -> dict[str, Any]:
@@ -296,13 +296,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reset-course-cache", action="store_true", help="Ignore existing data/state/courses/decisions.json.")
     parser.add_argument("--reset-variation-cache", action="store_true", help="Ignore existing data/state/courses/variations.json.")
     parser.add_argument("--clean-output", action="store_true", help="Remove data/processed/professors and data/processed/reports before writing this run.")
-    parser.add_argument("--write-sql", action="store_true", help="Write idempotent SQL files under data/seeds/reviews/seed_YYYYMMDDTHHMMSSZ_{professor_id}.sql.")
+    parser.add_argument("--publish", action="store_true", help="Publish ready reviews to the API.")
+    parser.add_argument("--dry-run", action="store_true", help="Build the review payloads without issuing any POST request.")
     parser.add_argument("--only-changed", action="store_true", help="Process only raw pages newer than their processed output (incremental runs).")
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> dict[str, Any]:
     args = parse_args()
+    publish = args.publish
     load_env_file(ROOT / ".env")
     if args.llm_timeout is not None:
         os.environ["OPENROUTER_TIMEOUT_SECONDS"] = str(args.llm_timeout)
@@ -379,29 +381,27 @@ def main() -> None:
         processed_files.append(output_path)
         processed_page_data_by_professor[int(output["professor_id"])].append(output)
 
-    sql_review_count = 0
-    if args.write_sql:
+    publish_result = PublishResult(dry_run=args.dry_run)
+    payloads: list[dict[str, Any]] = []
+    if publish:
+        professor_names = load_professor_names()
         professor_items = sorted(processed_page_data_by_professor.items())
-        timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        sql_dir = SEED_REVIEWS_ROOT
-        sql_dir.mkdir(parents=True, exist_ok=True)
-        for _, item in progress_iter(professor_items, total=len(professor_items), label="Writing SQL"):
+        for _, item in progress_iter(professor_items, total=len(professor_items), label="Building review payloads"):
             professor_id, changed_page_data = item
             # With --only-changed the run may hold a subset of pages. Read every
-            # processed page for the professor so the seed stays complete; the
-            # import_key filter still prevents duplicate rows.
+            # processed page for the professor so the payload includes the full
+            # history; the API deduplicates by content hash.
             page_data = load_processed_pages_for_professor(professor_id) or changed_page_data
-            try:
-                existing_keys = get_existing_import_keys(professor_id)
-            except Exception as e:
-                print(f"Warning: Could not fetch existing keys for {professor_id}: {e}")
-                existing_keys = set()
-            sql_path = sql_dir / f"seed_{timestamp_str}_{professor_id}.sql"
-            count = write_professor_sql(professor_id, page_data, sql_path, existing_keys)
-            sql_review_count += count
-            if count == 0:
-                sql_path.unlink(missing_ok=True)
-        counters["sql_ready_reviews"] = sql_review_count
+            payloads.extend(
+                build_review_payloads(
+                    professor_id,
+                    iter_ready_reviews(page_data),
+                    professor_name=professor_names.get(professor_id),
+                )
+            )
+        print(f"Ready reviews selected for publishing: {len(payloads):,}")
+        publish_result = publish_reviews(payloads, dry_run=args.dry_run)
+        counters["published_reviews"] = publish_result.published_reviews
 
     save_json(COURSE_DECISIONS_PATH, decisions)
     save_json(COURSE_VARIATIONS_PATH, variations)
@@ -416,7 +416,12 @@ def main() -> None:
         "course_decisions": len(decisions),
         "course_variations": len(variations),
         "course_family_decisions": len(family_decisions),
-        "sql_ready_reviews": sql_review_count if args.write_sql else None,
+        "published_reviews": publish_result.published_reviews if publish else None,
+        "created": publish_result.created if publish else None,
+        "skipped": publish_result.skipped if publish else None,
+        "failed": publish_result.failed if publish else None,
+        "restored": publish_result.restored if publish else None,
+        "publish_dry_run": args.dry_run if publish else None,
         "limits": {
             "professor_ids": args.professor_id,
             "limit_professors": args.limit_professors,
@@ -446,23 +451,32 @@ def main() -> None:
     table.add_column("Raw")
     table.add_column("Ready")
     table.add_column("Incomplete")
-    table.add_column("SQL")
+    table.add_column("Published")
+    table.add_column("Created")
+    table.add_column("Skipped")
+    table.add_column("Failed")
     table.add_column("Course Decisions")
     table.add_column("Variation Groups")
-    
+
     table.add_row(
         str(len(processed_files)),
         str(counters["raw_reviews"]),
         str(counters["ready_reviews"]),
         str(counters["incomplete_reviews"]),
-        str(sql_review_count) if args.write_sql else "-",
+        str(publish_result.published_reviews) if publish else "-",
+        str(publish_result.created) if publish else "-",
+        str(publish_result.skipped) if publish else "-",
+        str(publish_result.failed) if publish else "-",
         str(len(decisions)),
         str(len(variations)),
     )
     console.print()
     console.print(table)
     console.print()
-    
+
+    if publish and publish_result.failed:
+        warning(f"{publish_result.failed} review(s) failed to publish.")
+
     home_dir = Path.home()
     try:
         if PROCESSED_PROFESSORS_ROOT.is_relative_to(home_dir):
@@ -471,9 +485,11 @@ def main() -> None:
             saved_path = str(PROCESSED_PROFESSORS_ROOT)
     except ValueError:
         saved_path = str(PROCESSED_PROFESSORS_ROOT)
-        
+
     success(f"Saved under: {saved_path}")
+    return summary
 
 
 if __name__ == "__main__":
-    main()
+    result = main()
+    raise SystemExit(1 if result.get("failed") else 0)

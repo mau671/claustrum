@@ -202,9 +202,8 @@ agregar primero el valor al enum/mapeo.
 
 ## Tablas operativas relacionadas
 
-`sync_seed_run` no representa una entidad académica del TEC. Es el ledger de
-sincronización: registra seeds generados/aplicados, hash, scope, años, términos,
-estado y metadata.
+`audit_event` registra cambios de catálogo, oferta, reseñas y evaluaciones con
+actor, origen y snapshot before/after. No existe una tabla de ledger de seeds.
 
 `schedule_equivalence_placeholder_course` configura placeholders de equivalencia
 para el planificador de horarios. Depende conceptualmente de códigos de curso,

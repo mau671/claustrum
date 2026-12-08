@@ -20,6 +20,11 @@ export const GetEvaluationsQuery = Schema.Struct({
 });
 export type GetEvaluationsQuery = typeof GetEvaluationsQuery.Type;
 
+export const GetEvaluationQuery = Schema.Struct({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+});
+export type GetEvaluationQuery = typeof GetEvaluationQuery.Type;
+
 export const SearchEvaluationsQuery = Schema.Struct({
   q: Schema.optional(Schema.String),
   type: Schema.optional(EvaluationType),
@@ -109,8 +114,9 @@ export const EvaluationDetail = Schema.Struct({
 export type EvaluationDetail = typeof EvaluationDetail.Type;
 
 export const ModerateEvaluationPayload = Schema.Struct({
-  status: Schema.Literals(["approved", "rejected"]),
+  status: Schema.optional(Schema.Literals(["approved", "rejected"])),
   note: Schema.optional(Schema.NullOr(Schema.String)),
+  active: Schema.optional(Schema.Boolean),
 });
 export type ModerateEvaluationPayload = typeof ModerateEvaluationPayload.Type;
 
@@ -119,6 +125,7 @@ export const ModerateEvaluationResponse = Schema.Struct({
   evaluation: Schema.Struct({
     id: Schema.Number,
     status: Schema.String,
+    active: Schema.Boolean,
   }),
 });
 export type ModerateEvaluationResponse = typeof ModerateEvaluationResponse.Type;
@@ -126,8 +133,62 @@ export type ModerateEvaluationResponse = typeof ModerateEvaluationResponse.Type;
 export const UploadEvaluationResponse = Schema.Struct({
   success: Schema.Boolean,
   message: Schema.String,
+  id: Schema.optional(Schema.Number),
+  created: Schema.optional(Schema.Boolean),
+  restored: Schema.optional(Schema.Boolean),
+  status: Schema.optional(Schema.String),
+  fileSha256: Schema.optional(Schema.String),
 });
 export type UploadEvaluationResponse = typeof UploadEvaluationResponse.Type;
+
+export const EvaluationFileRef = Schema.Struct({
+  key: Schema.String,
+  sha256: Schema.String,
+  size: Schema.Number,
+});
+export type EvaluationFileRef = typeof EvaluationFileRef.Type;
+
+export const EvaluationImportTerm = Schema.Struct({
+  year: Schema.Number,
+  modality: Schema.String,
+  period: Schema.Number,
+});
+export type EvaluationImportTerm = typeof EvaluationImportTerm.Type;
+
+export const EvaluationImportItem = Schema.Struct({
+  courseCode: Schema.String,
+  term: Schema.optional(Schema.NullOr(EvaluationImportTerm)),
+  professorId: Schema.optional(Schema.NullOr(Schema.Number)),
+  professorName: Schema.optional(Schema.NullOr(Schema.String)),
+  type: EvaluationType,
+  number: Schema.optional(Schema.NullOr(Schema.Number)),
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+  coordinated: Schema.optional(Schema.Boolean),
+  answersIncluded: Schema.optional(Schema.Boolean),
+  answersSeparate: Schema.optional(Schema.Boolean),
+  extraordinary: Schema.optional(Schema.Boolean),
+  variant: Schema.optional(Schema.NullOr(Schema.Number)),
+  file: EvaluationFileRef,
+  answerFile: Schema.optional(Schema.NullOr(EvaluationFileRef)),
+});
+export type EvaluationImportItem = typeof EvaluationImportItem.Type;
+
+export const EvaluationImportBatch = Schema.Array(EvaluationImportItem).check(
+  Schema.isMaxLength(200),
+);
+export type EvaluationImportBatch = typeof EvaluationImportBatch.Type;
+
+export const EvaluationImportResult = Schema.Struct({
+  id: Schema.Number,
+  created: Schema.Boolean,
+  restored: Schema.Boolean,
+  status: Schema.String,
+  fileSha256: Schema.String,
+});
+export type EvaluationImportResult = typeof EvaluationImportResult.Type;
+
+export const UploadEvaluationBatchResponse = Schema.Array(EvaluationImportResult);
+export type UploadEvaluationBatchResponse = typeof UploadEvaluationBatchResponse.Type;
 
 export function formatFileName(
   courseCode: string | null,
@@ -150,10 +211,7 @@ export function formatFileName(
   return `${withVariant}.pdf`;
 }
 
-export interface EvaluationUploadPayload {
-  readonly courseId: number;
-  readonly termId: number | null;
-  readonly professorId: number | null;
+export interface EvaluationFields {
   readonly type: EvaluationType;
   readonly number: number | null;
   readonly name: string | null;
@@ -162,35 +220,23 @@ export interface EvaluationUploadPayload {
   readonly answersSeparate: boolean;
   readonly extraordinary: boolean;
   readonly variant: number | null;
+}
+
+export interface EvaluationUploadFields extends EvaluationFields {
+  readonly courseId: number;
+  readonly termId: number | null;
+  readonly professorId: number | null;
+}
+
+export interface EvaluationUploadPayload extends EvaluationUploadFields {
   readonly turnstileToken: string;
 }
 
-export function validateUploadPayload(
+export function validateEvaluationFields(
   payload: Record<string, unknown>,
 ):
-  | { readonly valid: true; readonly data: EvaluationUploadPayload }
+  | { readonly valid: true; readonly data: EvaluationFields }
   | { readonly valid: false; readonly error: string } {
-  const courseId = Number(payload.courseId);
-  if (!Number.isInteger(courseId) || courseId <= 0) {
-    return { valid: false, error: "courseId debe ser un entero positivo" };
-  }
-
-  const termId =
-    payload.termId === null || payload.termId === undefined || payload.termId === ""
-      ? null
-      : Number(payload.termId);
-  if (termId !== null && (!Number.isInteger(termId) || termId <= 0)) {
-    return { valid: false, error: "termId invalido" };
-  }
-
-  const professorId =
-    payload.professorId === null || payload.professorId === undefined || payload.professorId === ""
-      ? null
-      : Number(payload.professorId);
-  if (professorId !== null && (!Number.isInteger(professorId) || professorId <= 0)) {
-    return { valid: false, error: "professorId invalido" };
-  }
-
   const validTypes = [
     "parcial",
     "quiz",
@@ -209,6 +255,9 @@ export function validateUploadPayload(
     payload.number === null || payload.number === undefined || payload.number === ""
       ? null
       : Number(payload.number);
+  if (number !== null && (!Number.isInteger(number) || number <= 0)) {
+    return { valid: false, error: "number invalido" };
+  }
 
   const name =
     typeof payload.name === "string" && payload.name.trim() !== ""
@@ -224,7 +273,7 @@ export function validateUploadPayload(
     return { valid: false, error: "name solo se permite cuando type es 'otro'" };
   }
 
-  if (requiresNumber.includes(type) && (number === null || number <= 0)) {
+  if (requiresNumber.includes(type) && number === null) {
     return { valid: false, error: "number es requerido para este tipo de evaluacion" };
   }
 
@@ -248,6 +297,69 @@ export function validateUploadPayload(
   const answersIncluded = payload.answersIncluded === true || payload.answersIncluded === "true";
   const answersSeparate = payload.answersSeparate === true || payload.answersSeparate === "true";
 
+  return {
+    valid: true,
+    data: {
+      type,
+      number,
+      name,
+      coordinated,
+      answersIncluded,
+      answersSeparate,
+      extraordinary,
+      variant,
+    },
+  };
+}
+
+export function validateUploadFields(
+  payload: Record<string, unknown>,
+):
+  | { readonly valid: true; readonly data: EvaluationUploadFields }
+  | { readonly valid: false; readonly error: string } {
+  const courseId = Number(payload.courseId);
+  if (!Number.isInteger(courseId) || courseId <= 0) {
+    return { valid: false, error: "courseId debe ser un entero positivo" };
+  }
+
+  const termId =
+    payload.termId === null || payload.termId === undefined || payload.termId === ""
+      ? null
+      : Number(payload.termId);
+  if (termId !== null && (!Number.isInteger(termId) || termId <= 0)) {
+    return { valid: false, error: "termId invalido" };
+  }
+
+  const professorId =
+    payload.professorId === null || payload.professorId === undefined || payload.professorId === ""
+      ? null
+      : Number(payload.professorId);
+  if (professorId !== null && (!Number.isInteger(professorId) || professorId <= 0)) {
+    return { valid: false, error: "professorId invalido" };
+  }
+
+  const fields = validateEvaluationFields(payload);
+  if (!fields.valid) return fields;
+
+  return {
+    valid: true,
+    data: {
+      courseId,
+      termId,
+      professorId,
+      ...fields.data,
+    },
+  };
+}
+
+export function validateUploadPayload(
+  payload: Record<string, unknown>,
+):
+  | { readonly valid: true; readonly data: EvaluationUploadPayload }
+  | { readonly valid: false; readonly error: string } {
+  const fields = validateUploadFields(payload);
+  if (!fields.valid) return fields;
+
   const turnstileToken =
     typeof payload.turnstileToken === "string" ? payload.turnstileToken.trim() : "";
   if (!turnstileToken) {
@@ -257,17 +369,7 @@ export function validateUploadPayload(
   return {
     valid: true,
     data: {
-      courseId,
-      termId,
-      professorId,
-      type,
-      number,
-      name,
-      coordinated,
-      answersIncluded,
-      answersSeparate,
-      extraordinary,
-      variant,
+      ...fields.data,
       turnstileToken,
     },
   };

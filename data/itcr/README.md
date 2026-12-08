@@ -1,328 +1,171 @@
 # ITCR Data CLI
 
-Herramienta CLI para descargar y procesar datos del Instituto Tecnológico de Costa Rica (ITCR).
-Los comandos pueden ejecutarse indistintamente como `uv run itcr <comando>` o `uv run tec-data <comando>`.
+Extrae el catálogo y la oferta académica del Instituto Tecnológico de Costa Rica
+(ITCR) desde sus fuentes públicas y los publica a través de la API REST. Todo el
+flujo se ejecuta con un único comando:
+
+```bash
+uv run itcr --year 2026
+```
+
+No hay subcomandos, ni pipeline SQL, ni seeds, ni estado persistente en
+`data/raw`. Cada corrida descarga todo desde cero en un directorio temporal
+vacío y publica el resultado por HTTP.
 
 ## Requisitos
 
-- Python 3.11+
-- uv (gestor de paquetes)
-
-## Instalación
+- Python 3.14+
+- [uv](https://docs.astral.sh/uv/)
 
 ```bash
 uv sync
 ```
 
-## Flujo de Trabajo Completo
-
-Esta sección describe todos los comandos necesarios para descargar y procesar todas las entidades de datos.
-
-### Dependencias entre Entidades
-
-```
-campus
-   └── academic_unit (requiere campus)
-            └── academic_unit_campus (generado durante process)
-   └── study_plan (requiere academic_unit_campus)
-            └── course (generado durante process)
-
-academic_period (independiente)
-
-course_offer (requiere academic_unit)
-   └── schedule_guia (requiere course_offer)
-
-course_offering (requiere course_offer, schedule_guia, campus, academic_unit, academic_term, course, professor)
-```
-
-### Descarga de Datos
-
-#### Paso 1: Descargar datos base
+## Comando
 
 ```bash
-uv run tec-data download
+uv run itcr --year 2026
+uv run itcr --year 2026 --dry-run
 ```
 
-Este comando descarga:
+| Opción      | Descripción                                                                 |
+| ----------- | --------------------------------------------------------------------------- |
+| `--year`    | Año académico a extraer y publicar (por defecto `2026`).                    |
+| `--dry-run` | Calcula e imprime el diff completo, sin realizar escrituras HTTP.           |
 
-- `data/raw/campus/` - Sedes del TEC
-- `data/raw/academic_unit/` - Escuelas/carreras
-- `data/raw/academic_period/` - Modalidades y períodos académicos
+`--dry-run` sí ejecuta los `GET` necesarios para calcular el diff; solo omite
+`POST`, `PATCH` y `DELETE`.
 
-#### Paso 2: Descargar planes de estudio
+## Variables de entorno
+
+| Variable       | Uso                                                             |
+| -------------- | --------------------------------------------------------------- |
+| `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
+| `CLAUSTRUM_API_KEY` | Valor enviado en el header `x-api-key`.                         |
+
+Ambas son obligatorias. El script falla con un error claro si faltan. La API key
+debe tener permiso de escritura `catalog` y `offering`, y de lectura de filas
+inactivas (`includeInactive`).
+
+## Flujo
+
+1. **Registry**: descarga sedes (`carga_sedes_json`), carreras por sede
+   (`carga_carreras_json`) y modalidades/períodos (`cargaModalidadPeriodos`).
+   Construye `campuses[]` con sus unidades y los términos
+   `{year, modality, period}`.
+2. **Catálogo**: descarga los planes de estudio por combinación sede-escuela y
+   extrae cursos, planes, niveles, cursos por nivel y relaciones.
+3. **Publicación del catálogo**: upsert por llave natural en orden de
+   dependencia (sedes → unidades → cursos → sedes por unidad → planes → niveles
+   → cursos por nivel → relaciones → términos).
+4. **Oferta**: descarga `course_offer` por escuela y año y `schedule_guia` por
+   combinación sede-escuela-período. La guía se consulta usando el registry de
+   la corrida, no un `academic_unit/data.json` exportado de la base.
+5. **Publicación de la oferta**: profesores y ofertas, con diff anidado de
+   grupos, profesores por grupo y reuniones.
+6. **Resumen**: conteos del registry, inserciones/actualizaciones/borrados/
+   restauraciones por recurso, huecos de cobertura y profesores/cursos
+   pendientes de retiro.
+
+## Snapshot canónico
+
+El snapshot se escribe en `data/itcr/data/snapshot.json` (ignorado por git) y
+tiene llaves de negocio, sin ids ni `external_key`:
+
+```json
+{
+  "generatedAt": "2026-12-08T12:00:00Z",
+  "snapshotSha256": "...",
+  "registry": {
+    "campuses": [{ "code": "CA", "name": "...", "units": ["AE"] }],
+    "modalities": [{ "code": "S", "periods": 2 }]
+  },
+  "terms": [{ "year": 2026, "modality": "S", "period": 1, "events": [] }],
+  "catalog": {
+    "courses": [],
+    "plans": [],
+    "unitCampuses": [{ "unit": "AE", "unitName": "...", "campus": "CA" }]
+  },
+  "offerings": [
+    {
+      "course": "AE1219",
+      "campus": "CA",
+      "unit": "AE",
+      "term": { "year": 2026, "modality": "S", "period": 2 },
+      "credits": 4,
+      "weeklyHours": 11,
+      "courseType": "CURSO UNICO",
+      "groups": [
+        {
+          "code": 1,
+          "type": "REGULAR",
+          "capacity": 35,
+          "professors": [{ "fullName": "..." }],
+          "meetings": [
+            {
+              "weekday": 3,
+              "startsAt": "13:00",
+              "endsAt": "15:50",
+              "classroom": "A4-04"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "term": { "year": 2026, "modality": "S", "period": 2 },
+      "campus": "CA",
+      "unit": "AE",
+      "complete": true
+    }
+  ]
+}
+```
+
+`snapshotSha256` es el SHA-256 del JSON canónico del snapshot sin ese mismo
+campo, y permite verificar su integridad.
+
+## Reglas de publicación
+
+- El diff se calcula contra `GET ...?includeInactive=true`; para ofertas se usa
+  además `include=groups`.
+- `POST` inserta o restaura llaves naturales inactivas. `PATCH` actualiza.
+  `DELETE` hace soft-delete con cascada. Las colecciones anidadas que la API
+  expone como reemplazo (campus por unidad, campus por plan, cursos por nivel,
+  relaciones y reuniones) se publican con `PUT`.
+- Las colecciones se envían en lotes de máximo 200 y son todo-o-nada.
+- **Cursos y profesores nunca se borran automáticamente.** Solo se insertan,
+  actualizan o restauran. Los que existen y ya no aparecen se reportan como
+  “not seen”.
+- Los borrados de oferta (`offering`, grupos, profesores por grupo y reuniones)
+  solo se aplican para un `(term, campus, unit)` cuyo `coverage.complete` sea
+  `true`.
+- **Guardrail de borrados**: si el diff de borrados supera 50 en absoluto o el
+  5% del set activo, el proceso aborta sin escribir el scope de oferta. No
+  existe ningún override ni variable de entorno para saltarlo. Un retiro masivo
+  legítimo se resuelve retirando el término, la sede o la unidad en el catálogo.
+- Si cualquier entrada de `coverage` tiene `complete: false`, el proceso aborta
+  la publicación de la oferta, reporta los huecos y sale con código distinto de
+  cero. Tampoco escribe profesores en ese scope.
+
+### Cobertura de horarios
+
+`coverage` se registra por `(year, modality, period, campus, unit)`. Una
+respuesta HTTP correcta con tabla vacía cuenta como cobertura completa (la
+fuente dice “no hay cursos”); un error HTTP o de red cuenta como incompleta.
+Los archivos o períodos vacíos no se borran.
+
+## Pruebas
 
 ```bash
-uv run tec-data download --scope catalog
+uv run python -m unittest discover -s tests -v
+uv run ruff check src
 ```
 
-**Nota**: Este comando requiere que primero se ejecute `uv run tec-data process` para generar `academic_unit_campus`.
-
-#### Paso 3: Descargar oferta de cursos
-
-```bash
-uv run tec-data download --scope offering --years 2026
-
-# O varios años en una sola ejecución
-uv run tec-data download --scope offering --years 2024,2025,2026
-```
-
-**Parámetros**:
-
-- `--years`: Lista separada por coma para múltiples años (ej: 2024,2025,2026)
-
-**Requiere**: `academic_unit/data.json` generado durante el process.
-
-Archivos generados:
-
-- `data/raw/course_offer/{year}/*.json`
-
-#### Paso 4: Descargar horarios (schedule_guia)
-
-```bash
-uv run tec-data download --scope offering --years 2026
-
-# O varios años en una sola ejecución
-uv run tec-data download --scope offering --years 2024,2025,2026
-```
-
-**Requiere**: Datos de `course_offer` del mismo año.
-
-Archivos generados:
-
-- `data/raw/schedule_guia/{year}/*.json`
-
-#### Paso 4.1: Descargar oferta + horarios en un solo comando
-
-```bash
-uv run tec-data download --scope offering --years 2024,2025,2026
-```
-
-Este comando descarga por cada año:
-
-- `course_offer`
-- `schedule_guia`
-
-### Procesamiento de Datos
-
-#### Paso 1: Procesar datos base
-
-```bash
-uv run tec-data process
-```
-
-Este comando procesa:
-
-- `data/raw/country/` y `data/raw/university/` (datos de referencia estáticos)
-- `data/raw/campus/data.json`
-- `data/raw/academic_unit/data.json` y `data/raw/academic_unit_campus/data.json`
-- `data/raw/academic_modality/data.json` y `data/raw/academic_term/data.json`
-
-#### Paso 2: Procesar planes de estudio
-
-```bash
-uv run tec-data process --scope catalog
-```
-
-**Requiere**: `academic_unit_campus/data.json` generado en el paso 1.
-
-Genera:
-
-- `data/raw/study_plan/data.json`
-- `data/raw/study_plan_campus/data.json`
-- `data/raw/study_plan_level/data.json`
-- `data/raw/study_plan_level_course/data.json`
-- `data/raw/course/data.json`
-- `data/raw/course_relation/data.json`
-
-#### Paso 3: Procesar oferta de cursos y horarios
-
-```bash
-uv run tec-data process --scope offering --years 2026
-```
-
-**Requiere**:
-
-- `data/raw/course_offer/2026/`
-- `data/raw/schedule_guia/2026/`
-- `data/raw/campus/data.json`
-- `data/raw/academic_unit/data.json`
-- `data/raw/academic_term/data.json`
-- `data/raw/course/data.json`
-- `data/raw/professor/data.json`
-
-**Acciones**:
-
-- Mezcla datos de `course_offer` y `schedule_guia`
-- Actualiza nombres de cursos vacíos en `course/data.json`
-- Genera 875 profesores nuevos
-- Genera registros en:
-  - `data/raw/course_offering/data.json` (1140 ofertas)
-  - `data/raw/course_offering_group/data.json` (2845 grupos)
-  - `data/raw/course_offering_group_professor/data.json` (2751 relaciones)
-  - `data/raw/course_offering_meeting/data.json` (2845 reuniones)
-
-## Comandos por Entity
-
-### Download
-
-| Entity            | Requiere                       | Genera                                                            |
-| ----------------- | ------------------------------ | ----------------------------------------------------------------- |
-| `campus`          | -                              | `data/raw/campus/`                                                |
-| `academic_unit`   | campus                         | `data/raw/academic_unit/`                                         |
-| `academic_period` | -                              | `data/raw/academic_period/`                                       |
-| `study_plan`      | process (academic_unit_campus) | `data/raw/study_plan/`                                            |
-| `course_offer`    | process (academic_unit)        | `data/raw/course_offer/{year}/`                                   |
-| `schedule_guia`   | course_offer                   | `data/raw/schedule_guia/{year}/`                                  |
-| `offering`        | process (academic_unit)        | `data/raw/course_offer/{year}/`, `data/raw/schedule_guia/{year}/` |
-
-### Process
-
-| Entity            | Requiere                                                                  | Genera                                                                     |
-| ----------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `campus`          | -                                                                         | `data/raw/campus/data.json`                                                |
-| `academic_unit`   | campus                                                                    | `data/raw/academic_unit/data.json`, `academic_unit_campus/data.json`       |
-| `academic_period` | -                                                                         | `data/raw/academic_modality/data.json`, `data/raw/academic_term/data.json` |
-| `study_plan`      | campus, academic_unit, academic_period, academic_unit_campus              | `data/raw/study_plan/`, `data/raw/course/data.json`                        |
-| `course_offering` | course_offer, schedule_guia, campus, academic_unit, academic_term, course | `data/raw/course_offering/`, `data/raw/professor/data.json`                |
-
-## Resumen de Comandos en Orden
-
-```bash
-# 1. Descargar datos base
-uv run tec-data download
-
-# 2. Procesar datos base
-uv run tec-data process
-
-# 3. Descargar planes de estudio
-uv run tec-data download --scope catalog
-
-# 4. Procesar planes de estudio
-uv run tec-data process --scope catalog
-
-# 5. Descargar oferta de cursos (año específico)
-uv run tec-data download --scope offering --years 2026
-
-# 6. Descargar horarios (año específico)
-uv run tec-data download --scope offering --years 2026
-
-# Alternativa: descargar oferta + horarios para varios años
-uv run tec-data download --scope offering --years 2024,2025,2026
-
-# 7. Procesar oferta de cursos y horarios (año específico)
-uv run tec-data process --scope offering --years 2026
-```
-
-## Generación de SQL
-
-Por defecto `itcr sql` (o `tec-data sql`) ahora genera un delta versionado con timestamp UTC en
-`../seeds/itcr/seed_YYYYMMDDTHHMMSSZ.sql`.
-
-```bash
-uv run itcr sql
-```
-
-Para generar un archivo puntual (modo full tradicional) en una ruta fija:
-
-```bash
-uv run itcr sql --mode full --output ../seed.sql
-```
-
-O para entidades específicas:
-
-```bash
-uv run itcr sql --tables campus,university,country
-```
-
-Opciones nuevas relevantes:
-
-- `--mode delta|full`: `delta` (default) genera archivos versionados, `full` mantiene salida fija.
-- `--scope catalog|offering|all`: define alcance lógico de la corrida para trazabilidad.
-- `--years 2026,2027`: metadata de años sincronizados.
-- `--terms 2026_A_1,2026_A_2`: metadata de periodos sincronizados.
-- `--history-dir ../seeds/itcr`: carpeta de salida para deltas.
-- `--manifest`: genera JSON acompañante con metadata del seed.
-
-## Sincronización unificada de catálogo + oferta (local/prod)
-
-Para ejecutar una sincronización idempotente completa (catálogo, planes, cursos, relaciones,
-profesores y oferta), usa el comando unificado `sync`:
-
-```bash
-# Local (usa postgres local)
-uv run itcr sync --target local --years 2026
-
-# Remoto (lee .env.prod por defecto)
-uv run itcr sync --target remote --years 2026
-
-# O especificando archivo explícito
-uv run itcr sync --target remote --years 2026 --env-file ../../.env.prod
-
-# DB URL explícita
-uv run itcr sync --target db-url --db-url "postgresql://..." --years 2026
-
-# Historial de seeds con Postgres efimero
-uv run itcr sync --target seed-history --seed-dir ../seeds/itcr --scope offering --years 2026 --no-apply
-
-# En CI (GitHub service container) URL explicita
-uv run itcr sync --target seed-history --seed-history-db-url "postgresql://postgres:postgres@127.0.0.1:5432/postgres" --seed-dir ../seeds/itcr --scope offering --years 2026 --no-apply
-```
-
-`--target seed-history` replaya las migraciones y los seeds históricos como una sola
-línea de tiempo: para cada seed aplica las migraciones pendientes hasta la revisión de
-esquema que el seed declara (`-- TEC-DATA-META schema_revision=...`), replaya el seed y
-continúa; después del último seed aplica las migraciones restantes. La base apuntada
-por `--seed-history-db-url` debe estar vacía (sin tablas de usuario en `public`, `auth`
-ni `better_auth`, y sin `public.__drizzle_migrations`); el replay falla si ya contiene
-datos y deja el estado final en esa misma base para que el llamador lo inspeccione. No
-requiere `--skip-migrations` ni Supabase CLI: si se pasa `--seed-history-db-url` se usa
-esa base; si no, se levanta un contenedor temporal.
-
-Qué hace `sync`:
-
-1. Ejecuta el pipeline completo de `download + process`.
-2. Remapea IDs de todas las tablas sincronizadas por llaves naturales contra la DB destino.
-3. Genera SQL delta mínimo (solo inserts/updates/soft-delete necesarios).
-4. Aplica el seed generado en la DB destino.
-5. Ejecuta verificaciones post-sync.
-
-Opciones útiles:
-
-- `--skip-pipeline`: no vuelve a descargar/procesar; usa `data/raw` actual.
-- `--no-apply`: solo genera SQL (no aplica).
-- `--keep-sql/--no-keep-sql`: conserva o elimina el SQL generado (por defecto se conserva).
-- `--scope catalog|offering|all`: alcance lógico para diff/soft-delete.
-- `--seed-dir ../seeds/itcr`: carpeta de historial para `--target seed-history`.
-- `--seed-history-db-url`: URL Postgres para `--target seed-history` (por defecto `127.0.0.1:5432`).
-
-Cada seed generado incluye `-- TEC-DATA-META schema_revision=<sha256>`: el hash de los
-nombres de las migraciones presentes al generarlo. El replay rechaza seeds sin esa
-cabecera, revisiones desconocidas o una secuencia que no sea no decreciente.
-
-### Ledger de seeds aplicados
-
-Cada seed delta se registra en `public.sync_seed_run` con:
-
-- hash SHA256 del archivo
-- alcance (`scope`), años y periodos sincronizados
-- timestamps UTC de generación/aplicación
-- estado: `generated`, `applied`, `failed`, `skipped_duplicate`
-
-Esto permite histórico tipo migraciones y evita reaplicar el mismo archivo.
-
-### Metadata estricta por entorno
-
-Cada seed generado incluye metadata `environment_id` (project_ref + host + db) y
-`data_fingerprint` en cabecera SQL y manifest. Al aplicar, `sync` valida de forma
-estricta que el seed corresponda al entorno destino:
-
-- si no coincide, aborta la ejecución
-- no existe override para cross-environment apply
-
-Si no hay cambios de datos, `sync` genera un seed **NOOP** para auditoría.
-
-### Garantías de alcance por periodo
-
-- Para oferta (`course_offering*`), los soft-delete se aplican solo a términos sincronizados en la corrida.
-- Correr `--years 2026` no afecta oferta 2025.
-- No se generan `DELETE`, solo `INSERT/UPDATE` y soft-delete (`is_active=false`).
+## Integración continua
+
+`.github/workflows/sync-itcr.yml` corre semanalmente y por `workflow_dispatch`.
+No levanta Postgres. Ejecuta `uv run itcr --year "$YEAR"` con los secretos
+`API_BASE_URL` y `CLAUSTRUM_API_KEY`.

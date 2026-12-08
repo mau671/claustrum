@@ -1,3 +1,4 @@
+import { apiKey } from "@better-auth/api-key";
 import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -240,6 +241,16 @@ export function createAuth(env: AuthEnv, pool: Pool) {
         ac,
         roles,
         defaultRole: "user",
+      }),
+      apiKey({
+        references: "user",
+        enableSessionForAPIKeys: false,
+        defaultPrefix: "clsk_",
+        rateLimit: {
+          enabled: true,
+          timeWindow: 60_000,
+          maxRequests: 120,
+        },
       }),
     ],
   });

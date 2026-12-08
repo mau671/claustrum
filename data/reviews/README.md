@@ -19,7 +19,7 @@ Proyecto Python con `uv` para importar reseñas de MisProfesores y asociarlas a 
 - `data/processed/professors/{professor_id}/source-{source_id}/pages/page-XXX.json`: salida normalizada por página.
 - `data/processed/reports/`: reportes del procesamiento.
 - `data/reports/professors/`: auditorías de matching.
-- `../../data/seeds/reviews/seed_YYYYMMDDTHHMMSSZ_{professor_id}.sql`: seeds SQL generados, junto a los de ITCR.
+- `src/reviews/publisher/`: cliente HTTP que publica reseñas normalizadas en `POST /api/v1/reviews`.
 
 ## Configuración de base de datos
 
@@ -55,16 +55,16 @@ uv run reviews-download --include-unmatched --candidate-pages 2
 Descarga evidencia limitada para perfiles unmatched en `data/raw/candidates/`.
 
 ```bash
-uv run reviews-process --write-sql
+uv run reviews-process --publish
 ```
 
-Procesa `data/raw/professors/` hacia `data/processed/professors/` y genera SQL por profesor.
+Procesa `data/raw/professors/` hacia `data/processed/professors/` y publica las reseñas listas en `POST /api/v1/reviews`. Usa `--dry-run` para construir los payloads sin enviar nada.
 
 ```bash
-uv run reviews-import --professor-id 278 --complete-history --write-sql --no-openrouter
+uv run reviews-import --professor-id 278 --complete-history --publish --no-openrouter
 ```
 
-Descarga y procesa uno o varios profesores confirmados. `--complete-history` y `--write-sql` son opcionales y se activan manualmente. Con `--write-sql`, el seed se escribe en `data/seeds/reviews/seed_YYYYMMDDTHHMMSSZ_{professor_id}.sql`. `reviews-import-professor` queda como alias compatible.
+Descarga y procesa uno o varios profesores confirmados. `--complete-history` y `--publish` son opcionales y se activan manualmente. Con `--publish`, las reseñas se envían a la API.
 
 ```bash
 uv run reviews-refresh-matches
@@ -85,16 +85,16 @@ uv run reviews-audit
 Audita matches existentes contra la evidencia.
 
 ```bash
-uv run reviews-sync --include-unmatched --write-sql
+uv run reviews-sync --include-unmatched --publish
 ```
 
-Ejecuta el flujo completo: matching, evidencia unmatched, rematch, descarga, procesamiento y auditoría.
+Ejecuta el flujo completo: matching, evidencia unmatched, rematch, descarga, procesamiento y publicación por API.
 
 ```bash
 uv run reviews-sync-daily               # Python directo
-pnpm run sync:reviews                   # Tarea diaria unificada (detecta, descarga, procesa y aplica seeds)
-pnpm run sync:reviews -- --dry-run      # Vista previa sin descargar ni alterar la base
-pnpm run sync:reviews -- --prod         # Aplica a base de datos en producción
+pnpm run sync:reviews                   # Tarea diaria unificada (detecta, descarga, procesa y publica)
+pnpm run sync:reviews -- --dry-run      # Vista previa sin descargar ni publicar
+pnpm run sync:reviews -- --prod         # Publica contra la API de producción
 pnpm run sync:reviews -- --skip-summaries  # Omite la fase de AI summaries
 pnpm run sync:reviews -- --push-branch mi-rama  # Rama destino del push (default: development)
 pnpm run check:models                   # Verifica los modelos LLM configurados
@@ -125,21 +125,21 @@ Los mismos valores se pueden pasar por flag (`--model`, `--llm-timeout`, `--llm-
 
 Para usar los modelos free de `opencode` el provider debe estar habilitado en la configuración de OpenCode. Una política `provider.use` que solo permita `opencode-go` los oculta del catálogo y `check:models` lo reporta como `MISS`.
 
-Sincronización diaria rápida basada en snapshot del directorio de ITCR. En una única llamada HTTP (~1.5s) calcula si hubo incremento en el contador de reseñas de algún profesor (`m`), descarga y procesa únicamente los perfiles con cambios, y aplica los seeds generados.
+Sincronización diaria rápida basada en snapshot del directorio de ITCR. En una única llamada HTTP (~1.5s) calcula si hubo incremento en el contador de reseñas de algún profesor (`m`), descarga y procesa únicamente los perfiles con cambios, y publica las reseñas resultantes por API.
+
+## Publicación por API
+
+El publisher envía `POST /api/v1/reviews` en lotes de 200 con el header `x-api-key`. Requiere:
+
+| Variable | Uso |
+| --- | --- |
+| `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
+| `CLAUSTRUM_API_KEY` | API key de servicio con permiso `reviews:write`. |
+
+Cada payload incluye `professorId`, `professorName` opcional, `courseCodes`, `term`, comentario, scores, asistencia, nota, engagement, tags y `createdAt`. No se envían `source`, `sourceKey` ni `importKey`: el servidor calcula el `content_hash` y deduplica por él. Los reintentos con backoff exponencial solo aplican a `429` y `5xx`; un `409 ProfessorAmbiguousError` imprime los candidatos y aborta la corrida para que se resuelva con un `professorId` explícito. `--dry-run` construye los lotes sin hacer `POST`.
 
 ## Idempotencia
 
 Cada reseña cruda incluye `source_review_id`, derivado de `Reportar-Comentario_*` cuando existe. Si no existe, se usa un hash estable de fecha, curso, comentario y scores. El índice global está en `data/state/downloads/index.json`, mientras que cada perfil tiene su propio `data/raw/.../index.json`.
 
-La importación a la base es idempotente por `professor_review.import_key`: antes de emitir SQL se revisan los seeds ya generados en `data/seeds/reviews/` y, si la base está accesible, los `import_key` ya presentes en la tabla. Aplicar el mismo seed dos veces no duplica filas.
-
-## Aplicar seeds de reviews
-
-Los seeds de reviews se aplican con el seeder unificado (no hay script aparte):
-
-```bash
-pnpm run db:seed -- --reviews            # local
-pnpm run db:seed -- --reviews --prod     # producción
-```
-
-El seeder registra cada archivo en `public.sync_seed_run` con `scope = 'reviews'`, igual que los seeds de ITCR.
+La idempotencia de la importación vive en el servidor: `professor_review.content_hash` se calcula a partir del contenido de la reseña y el `POST` reactiva una fila inactiva con el mismo hash. El publisher no lee ni escribe `import_key` ni archivos SQL.

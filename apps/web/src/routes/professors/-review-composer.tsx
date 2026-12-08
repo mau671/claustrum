@@ -445,7 +445,7 @@ export function ReviewComposer({
                   {(term: (typeof termOptions)[number]) => (
                     <ComboboxItem key={term.id} value={term}>
                       <span className="block min-w-0 flex-1 truncate">
-                        {formatTermNameWithoutYear(term.display_name)}
+                        {formatTermNameWithoutYear(term.displayName)}
                       </span>
                     </ComboboxItem>
                   )}

@@ -35,10 +35,11 @@ This document provides guidelines for AI agents operating in this repository.
 - Run migrations locally: `pnpm run db:migrate`
 - Run migrations in production: `pnpm run db:migrate -- --prod`
 - Preview migrations (dry-run): `pnpm run db:migrate -- --dry-run`
-- Seed database locally: `pnpm run db:seed`
+- Seed database locally: `pnpm run db:seed` (applies `data/seeds/review_summaries`)
 - Seed database in production: `pnpm run db:seed -- --prod`
-- Seed reviews: `pnpm run db:seed -- --reviews` (add `-- --prod` for production)
-- Seed AI review summaries: `pnpm run db:seed -- --summaries` (add `-- --prod` for production)
+- Preview a seed run without writing: `pnpm run db:seed -- --dry-run`
+- Seed another seed directory: `pnpm run db:seed -- --dir <path>`
+- Review and evaluation imports are API-only: `POST /api/v1/reviews` and `POST /api/v1/evaluations`.
 - Generate AI review summaries: `pnpm run generate:summaries` (supports `--prod`, `--professor-id <ID>`, `--limit <N>`, `--dry-run`)
 - Open Drizzle Studio: `pnpm run db:studio` (add `-- --prod` for production)
 - Full local setup: `pnpm run db:setup`

@@ -6,15 +6,18 @@ import { Client } from "pg";
 import type { Env } from "./types";
 
 import { ClaustrumApi } from "./api/index";
-import { CurrentUser, type AuthUser } from "./domain/Auth";
+import { CurrentApiKey, CurrentUser, type ApiKeyPrincipal, type AuthUser } from "./domain/Auth";
 import { ApiEnv } from "./domain/Reviews";
 import { academicUnitsHandlers } from "./handlers/academicUnits";
+import { apiKeysHandlers } from "./handlers/apiKeys";
 import { campusesHandlers } from "./handlers/campuses";
+import { catalogHandlers } from "./handlers/catalog";
 import { coursesHandlers } from "./handlers/courses";
 import { EvaluationsHandlers } from "./handlers/evaluations";
 import { FeedbackHandlers } from "./handlers/feedback";
 import { ModerationHandlers } from "./handlers/moderation";
 import { notificationsHandlers } from "./handlers/notifications";
+import { offeringsHandlers } from "./handlers/offerings";
 import { ProfessorsApiHandlers } from "./handlers/professors";
 import { ReportsHandlers } from "./handlers/reports";
 import { ReviewsApiHandlers } from "./handlers/reviews";
@@ -50,6 +53,9 @@ const handlersLayer = Layer.mergeAll(
   ReportsHandlers,
   UsersHandlers,
   notificationsHandlers,
+  catalogHandlers,
+  offeringsHandlers,
+  apiKeysHandlers,
 );
 
 export default {
@@ -215,45 +221,164 @@ export default {
 
     // Effect HttpApi endpoints (/api/v1/*)
     if (url.pathname.startsWith("/api/v1")) {
+      let sessionUser: AuthUser | null = null;
+      let apiKeyPrincipal: ApiKeyPrincipal | null = null;
+
+      const apiKeyHeader = request.headers.get("x-api-key");
+
+      // API keys take precedence over cookies. We deliberately never call
+      // getSession when the header is present.
+      if (apiKeyHeader) {
+        const authPool = getDbPool(env);
+        try {
+          const auth = getAuth(env, authPool);
+          const result = await auth.api.verifyApiKey({
+            body: { key: apiKeyHeader },
+          });
+
+          if (!result.valid || !result.key) {
+            return Response.json(
+              { error: "Llave de API inválida" },
+              { status: 401, headers: corsHeaders },
+            );
+          }
+
+          const owner = await authPool.query<{
+            id: string;
+            email: string;
+            name: string;
+            role: string | null;
+            banned: boolean | null;
+            banReason: string | null;
+            banExpires: Date | null;
+            emailVerified: boolean;
+            image: string | null;
+            createdAt: Date;
+            updatedAt: Date;
+          }>(
+            `SELECT id, email, name, role, banned, "banReason", "banExpires",
+                    "emailVerified", image, "createdAt", "updatedAt"
+             FROM better_auth."user"
+             WHERE id = $1
+             LIMIT 1`,
+            [result.key.referenceId],
+          );
+
+          const ownerUser = owner.rows[0];
+          if (!ownerUser) {
+            return Response.json(
+              { error: "La llave de API no tiene un usuario asociado" },
+              { status: 401, headers: corsHeaders },
+            );
+          }
+
+          sessionUser = {
+            id: ownerUser.id,
+            email: ownerUser.email,
+            name: ownerUser.name,
+            role: ownerUser.role ?? null,
+            banned: ownerUser.banned ?? false,
+            banReason: ownerUser.banReason ?? null,
+            banExpires: ownerUser.banExpires ?? null,
+            emailVerified: ownerUser.emailVerified,
+            image: ownerUser.image,
+            createdAt: ownerUser.createdAt,
+            updatedAt: ownerUser.updatedAt,
+          };
+
+          apiKeyPrincipal = {
+            id: result.key.id,
+            name: result.key.name ?? null,
+            permissions: result.key.permissions ?? null,
+          };
+        } catch (e) {
+          console.warn("Failed to verify API key:", e);
+          return Response.json(
+            { error: "Llave de API inválida" },
+            { status: 401, headers: corsHeaders },
+          );
+        } finally {
+          ctx.waitUntil(authPool.end());
+        }
+      } else {
+        const cookieHeader = request.headers.get("cookie") ?? "";
+        const hasAuth =
+          cookieHeader.includes("session_token") || request.headers.has("authorization");
+
+        if (hasAuth) {
+          const authPool = getDbPool(env);
+          try {
+            const auth = getAuth(env, authPool);
+            const session = await auth.api.getSession({
+              headers: request.headers,
+            });
+            if (session?.user) {
+              sessionUser = {
+                id: session.user.id,
+                email: session.user.email,
+                name: session.user.name,
+                role: session.user.role ?? null,
+                banned: session.user.banned ?? false,
+                banReason: session.user.banReason ?? null,
+              };
+            }
+          } catch (e) {
+            console.warn("Failed to retrieve user session:", e);
+          } finally {
+            ctx.waitUntil(authPool.end());
+          }
+        }
+      }
+
+      // API keys are scoped to the catalog/offering surface. They must never
+      // read or mutate user-owned data even when they belong to an admin.
+      if (apiKeyPrincipal) {
+        const catalogPrefixes = [
+          "/api/v1/universities",
+          "/api/v1/campuses",
+          "/api/v1/academicunits",
+          "/api/v1/studyplans",
+          "/api/v1/terms",
+          "/api/v1/courses",
+          "/api/v1/professors",
+          "/api/v1/offerings",
+          "/api/v1/schedules/courses",
+        ];
+        const isReviewWrite = request.method === "POST" && url.pathname === "/api/v1/reviews";
+        const isEvaluationWrite =
+          request.method === "POST" && url.pathname === "/api/v1/evaluations";
+        const allowed =
+          url.pathname === "/api/v1/openapi.json" ||
+          url.pathname === "/api/v1/docs" ||
+          url.pathname.startsWith("/api/v1/docs/") ||
+          isReviewWrite ||
+          isEvaluationWrite ||
+          catalogPrefixes.some(
+            (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
+          );
+
+        if (!allowed) {
+          return Response.json(
+            { error: "Las llaves de API no pueden acceder a datos de usuarios" },
+            { status: 403, headers: corsHeaders },
+          );
+        }
+      }
+
       const client = new Client({
         connectionString: env.HYPERDRIVE ? env.HYPERDRIVE.connectionString : env.DATABASE_URL,
       });
       await client.connect();
 
-      let sessionUser: AuthUser | null = null;
-      let pool: ReturnType<typeof getDbPool> | null = null;
-
-      const cookieHeader = request.headers.get("cookie") ?? "";
-      const hasAuth =
-        cookieHeader.includes("session_token") || request.headers.has("authorization");
-
-      if (hasAuth) {
-        pool = getDbPool(env);
-        try {
-          const auth = getAuth(env, pool);
-          const session = await auth.api.getSession({
-            headers: request.headers,
-          });
-          if (session?.user) {
-            sessionUser = {
-              id: session.user.id,
-              email: session.user.email,
-              name: session.user.name,
-              role: session.user.role ?? null,
-              banned: session.user.banned ?? false,
-              banReason: session.user.banReason ?? null,
-            };
-          }
-        } catch (e) {
-          console.warn("Failed to retrieve user session:", e);
-        }
-      }
-
-      const databaseLayer = createDatabaseLayer(client);
+      const databaseLayer = createDatabaseLayer(client, {
+        id: sessionUser?.id ?? null,
+        source: apiKeyPrincipal ? "api_key" : sessionUser ? "session" : "system",
+      });
       const storageLayer = Layer.succeed(Storage, makeStorageService(env.EVALUATIONS_BUCKET));
       const envLayer = Layer.succeed(ApiEnv, env);
 
       const userLayer = Layer.succeed(CurrentUser, sessionUser);
+      const apiKeyLayer = Layer.succeed(CurrentApiKey, apiKeyPrincipal);
 
       const isDocs = url.pathname.startsWith("/api/v1/docs");
       const isOpenApi = url.pathname === "/api/v1/openapi.json";
@@ -266,6 +391,7 @@ export default {
         Layer.provide(storageLayer),
         Layer.provide(envLayer),
         Layer.provide(userLayer),
+        Layer.provide(apiKeyLayer),
         Layer.provide(platformLayer),
         Layer.provide(Etag.layer),
       );
@@ -295,6 +421,8 @@ export default {
         if (
           request.method === "GET" &&
           response.status === 200 &&
+          !request.headers.has("x-api-key") &&
+          url.searchParams.get("includeInactive") !== "true" &&
           !responseHeaders.has("Cache-Control")
         ) {
           const path = url.pathname;
@@ -338,14 +466,12 @@ export default {
         });
       } catch (error) {
         console.error("Effect HttpApi error:", error);
-        const message = error instanceof Error ? error.message : String(error);
-        const stack = error instanceof Error ? error.stack : undefined;
         return Response.json(
-          { error: "Internal server error", message, stack },
+          { error: "Internal server error" },
           { status: 500, headers: corsHeaders },
         );
       } finally {
-        ctx.waitUntil(Promise.all([client.end(), pool ? pool.end() : Promise.resolve()]));
+        ctx.waitUntil(client.end());
       }
     }
 

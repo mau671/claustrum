@@ -4,6 +4,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import type { AcademicUnit, AcademicUnitsQuery } from "../domain/AcademicUnits";
 
 import { ClaustrumApi } from "../api/index";
+import { requireReadInactive } from "../domain/Auth";
 import { Database, type SqlClient } from "../services/Database";
 
 export const academicUnitsHandlers = HttpApiBuilder.group(
@@ -16,6 +17,11 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       list: ({ query }: { query: AcademicUnitsQuery }) =>
         Effect.gen(function* () {
+          const includeInactive = query.includeInactive === "true";
+          if (includeInactive) {
+            yield* requireReadInactive();
+          }
+
           if (query.withProfessors === "true") {
             const res = yield* sql
               .unsafe<{
@@ -25,7 +31,8 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
               }>(
                 `SELECT au.id, au.code, au.name
                  FROM public.academic_unit au
-                 WHERE EXISTS (
+                 WHERE ($1::boolean IS TRUE OR au.is_active = TRUE)
+                   AND EXISTS (
                    SELECT 1
                    FROM public.course_offering co
                    JOIN public.course_offering_group cog ON cog.course_offering_id = co.id
@@ -33,6 +40,7 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
                    WHERE co.academic_unit_id = au.id
                  )
                  ORDER BY au.name ASC`,
+                [includeInactive],
               )
               .pipe(Effect.orDie);
 
@@ -68,7 +76,17 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
               name: string;
               university_id: string | number;
             }>(
-              "SELECT id, university_id, code, name FROM public.v_academic_units_with_plans ORDER BY name ASC",
+              `SELECT au.id, au.university_id, au.code, au.name
+               FROM public.academic_unit au
+               WHERE ($1::boolean IS TRUE OR au.is_active = TRUE)
+                 AND EXISTS (
+                   SELECT 1
+                   FROM public.study_plan sp
+                   WHERE sp.academic_unit_id = au.id
+                     AND sp.is_active = TRUE
+                 )
+               ORDER BY au.name ASC`,
+              [includeInactive],
             )
             .pipe(Effect.orDie);
 

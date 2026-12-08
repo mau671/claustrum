@@ -135,11 +135,11 @@ export type ProfessorReviewCourseOption = {
 
 export type ProfessorReviewTermOption = {
   id: number;
-  academic_modality_id: number;
   year: number;
-  period_number: number;
-  external_key: string;
-  display_name: string;
+  modality: string;
+  period: number;
+  displayName: string;
+  active: boolean;
 };
 
 export type ProfessorTeachingHistoryCourse = {

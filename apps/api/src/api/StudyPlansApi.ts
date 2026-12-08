@@ -12,12 +12,14 @@ import {
   StudyPlanRelationsQuery,
   StudyPlansQuery,
 } from "../domain/StudyPlans";
+import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 
 export class StudyPlansApiGroup extends HttpApiGroup.make("studyPlans")
   .add(
     HttpApiEndpoint.get("list", "/", {
       query: StudyPlansQuery,
       success: Schema.Array(StudyPlan),
+      error: [UnauthorizedError, ForbiddenError],
     }),
   )
   .add(

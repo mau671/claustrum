@@ -1,8 +1,8 @@
 import type { Env } from "../types";
 
 export const baseCorsHeaders = {
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, x-api-key, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS, PUT, PATCH, DELETE",
   "Access-Control-Expose-Headers": "Content-Disposition",
 };
 

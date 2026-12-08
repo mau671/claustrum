@@ -1,12 +1,15 @@
 import { HttpApi } from "effect/http-api";
 
 import { AcademicUnitsApiGroup } from "./AcademicUnitsApi";
+import { ApiKeysApiGroup } from "./ApiKeysApi";
 import { CampusesApiGroup } from "./CampusesApi";
+import { CatalogApiGroup } from "./CatalogApi";
 import { CoursesApiGroup } from "./CoursesApi";
 import { EvaluationsApiGroup } from "./EvaluationsApi";
 import { FeedbackApiGroup } from "./FeedbackApi";
 import { ModerationApiGroup } from "./ModerationApi";
 import { NotificationsApiGroup } from "./NotificationsApi";
+import { OfferingsApiGroup } from "./OfferingsApi";
 import { ProfessorsApiGroup } from "./ProfessorsApi";
 import { ReportsApiGroup } from "./ReportsApi";
 import { ReviewsApiGroup } from "./ReviewsApi";
@@ -34,4 +37,7 @@ export class ClaustrumApi extends HttpApi.make("ClaustrumApi")
   .add(ReportsApiGroup)
   .add(UsersApiGroup)
   .add(NotificationsApiGroup)
+  .add(CatalogApiGroup)
+  .add(OfferingsApiGroup)
+  .add(ApiKeysApiGroup)
   .prefix("/api/v1") {}

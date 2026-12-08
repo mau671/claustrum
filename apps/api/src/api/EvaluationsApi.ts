@@ -5,9 +5,11 @@ import {
   BrowseEvaluationsQuery,
   EvaluationCourseItem,
   EvaluationDetail,
+  EvaluationImportResult,
   EvaluationItem,
   EvaluationSearchRow,
   EvaluationTermItem,
+  GetEvaluationQuery,
   GetEvaluationsQuery,
   ModerateEvaluationPayload,
   ModerateEvaluationResponse,
@@ -22,6 +24,12 @@ import {
   SuccessResponse,
   UnauthorizedError,
 } from "../domain/Users";
+import { WriteErrors } from "../domain/Writes";
+
+const uploadSuccess = Schema.Union([
+  UploadEvaluationResponse,
+  Schema.Array(EvaluationImportResult),
+]);
 
 export class EvaluationsApiGroup extends HttpApiGroup.make("evaluations")
   .add(
@@ -56,13 +64,21 @@ export class EvaluationsApiGroup extends HttpApiGroup.make("evaluations")
       error: [BadRequestError, InternalServerError],
     }),
     HttpApiEndpoint.post("upload", "/", {
-      success: UploadEvaluationResponse,
-      error: [BadRequestError, InternalServerError],
+      success: uploadSuccess,
+      error: [
+        BadRequestError,
+        UnauthorizedError,
+        ForbiddenError,
+        NotFoundError,
+        InternalServerError,
+        ...WriteErrors,
+      ],
     }),
     HttpApiEndpoint.get("getById", "/:id", {
       params: { id: Schema.NumberFromString },
+      query: GetEvaluationQuery,
       success: EvaluationDetail,
-      error: [NotFoundError, InternalServerError],
+      error: [UnauthorizedError, ForbiddenError, NotFoundError, InternalServerError],
     }),
     HttpApiEndpoint.get("getFile", "/:id/file", {
       params: { id: Schema.NumberFromString },
@@ -78,7 +94,13 @@ export class EvaluationsApiGroup extends HttpApiGroup.make("evaluations")
       params: { id: Schema.NumberFromString },
       payload: ModerateEvaluationPayload,
       success: ModerateEvaluationResponse,
-      error: [UnauthorizedError, ForbiddenError, NotFoundError, InternalServerError],
+      error: [
+        BadRequestError,
+        UnauthorizedError,
+        ForbiddenError,
+        NotFoundError,
+        InternalServerError,
+      ],
     }),
     HttpApiEndpoint.delete("deleteEvaluation", "/:id", {
       params: { id: Schema.NumberFromString },

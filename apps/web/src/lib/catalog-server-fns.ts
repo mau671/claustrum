@@ -35,11 +35,11 @@ export interface StudyPlanItem {
 
 export interface AcademicTermItem {
   id: number;
-  academic_modality_id: number;
   year: number;
-  period_number: number;
-  external_key: string;
-  display_name: string;
+  modality: string;
+  period: number;
+  displayName: string;
+  active: boolean;
 }
 
 const cache = new Map<string, { data: unknown; timestamp: number }>();

@@ -402,30 +402,18 @@ erDiagram
     TEXT note
     UUID moderated_by FK
   }
-
-  SYNC_SEED_RUN {
-    BIGINT id PK
-    TEXT seed_file_name
-    TEXT seed_sha256 UK
-    TEXT scope
-    INTEGER[] years
-    TEXT[] term_external_keys
-    TEXT status
-    JSONB metadata
-    TIMESTAMPTZ generated_at_utc
-    TIMESTAMPTZ applied_at_utc
-  }
 ```
 
 ## Dominios del esquema
 
 ### Datos sincronizados del TEC
 
-Las tablas de catálogo y oferta son administradas por `data/itcr`. Usan
-llaves naturales para upsert y columnas de lifecycle (`is_active`, `updated_at`,
-`deactivated_at`) para evitar borrados físicos. El sync remapea IDs contra la
-base destino antes de generar deltas, por lo que el ID es una PK interna y la
-llave natural es el contrato de sincronización.
+Las tablas de catálogo y oferta son administradas por `data/itcr`, que publica
+deltas por la API REST (`/api/v1/campuses`, `/academicunits`, `/courses`,
+`/terms`, `/offerings`). Usan llaves naturales para upsert y columnas de
+lifecycle (`is_active`, `updated_at`, `deactivated_at`) para evitar borrados
+físicos. El ID es una PK interna y la llave natural es el contrato de
+publicación.
 
 Las entidades base son `country`, `university`, `campus`, `academic_unit`,
 `academic_unit_campus`, `academic_modality`, `academic_term`, `study_plan`,
@@ -452,15 +440,16 @@ separan en `professor_review_reaction` y `professor_review_report`.
 
 Las evaluaciones subidas por usuarios se guardan en `course_evaluations`. Desde
 la carga anónima ya no existe `uploaded_by`; la moderación se representa con
-`moderated_by`, `moderated_at`, `status` y `moderation_note`. `course_id` y
-`academic_term_id` son `BIGINT` para alinearse con las tablas académicas.
+`moderated_by`, `moderated_at`, `status` y `note`. `course_id` y `term_id` son
+`BIGINT` para alinearse con las tablas académicas. Reseñas y evaluaciones usan
+`is_active`/`deactivated_at` para soft delete y reactivación.
 
-### Operación de sync
+### Publicación por API
 
-`sync_seed_run` registra el lifecycle de seeds generados/aplicados por `data/itcr` (o comando `itcr` / `tec-data`):
-archivo, SHA256, scope, años, términos, status y metadata. Los scopes válidos son
-`catalog`, `offering` y `all`; los estados válidos son `generated`, `applied`,
-`failed` y `skipped_duplicate`.
+`data/itcr` publica catálogo y oferta por REST; `data/reviews` publica reseñas en
+`POST /api/v1/reviews`. Las evaluaciones se publican en
+`POST /api/v1/evaluations`. No hay tablas de ledger de seeds: la idempotencia vive
+en las llaves únicas de cada recurso y la trazabilidad en `audit_event`.
 
 ## Enums principales
 

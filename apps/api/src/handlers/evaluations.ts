@@ -1,37 +1,46 @@
-import type { PgClient } from "@effect/sql-pg";
-
 import * as Effect from "effect/Effect";
 import { HttpApiBuilder } from "effect/http-api";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
-
-import type { Env } from "../types";
+import * as Schema from "effect/Schema";
 
 import { ClaustrumApi } from "../api/index";
 import {
+  CurrentApiKey,
+  CurrentUser,
+  requireApiKeyWrite,
+  requireModeratorSession,
+} from "../domain/Auth";
+import {
   type EvaluationCourseItem,
   type EvaluationDetail,
+  type EvaluationFields,
+  type EvaluationFileRef,
+  type EvaluationImportResult,
   type EvaluationItem,
   type EvaluationSearchRow,
   type EvaluationTermItem,
+  EvaluationImportBatch,
   formatFileName,
-  validateUploadPayload,
+  validateEvaluationFields,
+  validateUploadFields,
 } from "../domain/Evaluations";
+import { ApiEnv } from "../domain/Reviews";
 import {
   BadRequestError,
-  checkAuth,
-  checkRole,
-  CurrentUser,
   ForbiddenError,
   InternalServerError,
   NotFoundError,
   UnauthorizedError,
 } from "../domain/Users";
+import { WriteServerError, WriteValidationError } from "../domain/Writes";
 import { toIsoString } from "../lib/date";
 import { verifyTurnstileToken } from "../lib/security";
-import { Database } from "../services/Database";
+import { Database, type SqlClient } from "../services/Database";
 import { Storage, type StorageService } from "../services/Storage";
+import { resolveCourseCodes, resolveProfessor, resolveTermId } from "./referenceSupport";
+import { mapTransaction, runBatch } from "./writeSupport";
 
 interface EvaluationDbRow {
   readonly id: number | string;
@@ -62,6 +71,38 @@ interface EvaluationSearchDbRow extends EvaluationDbRow {
   readonly total_count: number | string;
 }
 
+interface ExistingEvaluationRow {
+  readonly id: number | string;
+  readonly status: string;
+  readonly is_active: boolean;
+}
+
+interface EvaluationFileRow {
+  readonly id: number | string;
+  readonly status: string;
+  readonly file_key: string;
+  readonly answer_file_key?: string | null;
+  readonly type: string;
+  readonly number: number | string | null;
+  readonly name: string | null;
+  readonly course_code: string;
+  readonly extraordinary: boolean;
+  readonly variant: number | string | null;
+}
+
+interface PreparedImportItem {
+  readonly courseId: number;
+  readonly termId: number | null;
+  readonly professorId: number | null;
+  readonly fields: EvaluationFields;
+  readonly file: EvaluationFileRef;
+  readonly answerFile: EvaluationFileRef | null;
+  readonly fileSha256: string;
+}
+
+const MAX_PDF_SIZE = 10 * 1024 * 1024;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
+
 function mapEvaluationRow(r: EvaluationDbRow): EvaluationItem {
   return {
     id: Number(r.id),
@@ -88,29 +129,614 @@ function mapEvaluationRow(r: EvaluationDbRow): EvaluationItem {
   };
 }
 
-interface EvaluationFileRow {
-  readonly id: number | string;
-  readonly status: string;
-  readonly file_key: string;
-  readonly answer_file_key?: string | null;
-  readonly type: string;
-  readonly number: number | string | null;
-  readonly name: string | null;
-  readonly course_code: string;
-  readonly extraordinary: boolean;
-  readonly variant: number | string | null;
-}
-
 function parseNullableNumber(value: unknown): number | null {
   if (typeof value !== "string" || value.trim() === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+function isPdfFile(file: File): boolean {
+  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+}
+
+async function sha256Hex(data: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function toEvaluationResult(
+  row: ExistingEvaluationRow,
+  created: boolean,
+  restored: boolean,
+  fileSha256: string,
+): EvaluationImportResult {
+  return {
+    id: Number(row.id),
+    created,
+    restored,
+    status: row.status,
+    fileSha256,
+  };
+}
+
+function validateFileRef(file: EvaluationFileRef, field: string): string | null {
+  if (file.key.trim() === "") {
+    return `${field}.key es requerido`;
+  }
+  if (!SHA256_PATTERN.test(file.sha256)) {
+    return `${field}.sha256 debe ser un SHA-256 hexadecimal de 64 caracteres`;
+  }
+  if (!Number.isInteger(file.size) || file.size <= 0) {
+    return `${field}.size debe ser un entero positivo`;
+  }
+  if (file.size > MAX_PDF_SIZE) {
+    return `${field}.size excede el limite de 10 MB`;
+  }
+  return null;
+}
+
+function normalizeFileRef(file: EvaluationFileRef): EvaluationFileRef {
+  return {
+    key: file.key.trim(),
+    sha256: file.sha256.toLowerCase(),
+    size: file.size,
+  };
+}
+
+function uploadMessage(existing: { created: boolean; restored: boolean }): string {
+  if (existing.created) return "Evaluacion subida correctamente";
+  if (existing.restored) return "Evaluacion restaurada correctamente";
+  return "La evaluacion ya existe";
+}
+
 export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluations", (handlers) =>
   Effect.gen(function* () {
-    const sql = (yield* Database) as unknown as PgClient.PgClient;
-    const storage = (yield* Storage) as unknown as StorageService;
+    const sql = (yield* Database) as SqlClient;
+    const storage = (yield* Storage) as StorageService;
+
+    const lookupByHash = (
+      fileSha256: string,
+    ): Effect.Effect<ExistingEvaluationRow | null, InternalServerError> =>
+      Effect.gen(function* () {
+        const rows = yield* sql<ExistingEvaluationRow>`
+            SELECT id, status::TEXT AS status, is_active
+            FROM public.course_evaluations
+            WHERE file_sha256 = ${fileSha256}
+            LIMIT 1
+          `.pipe(
+          Effect.mapError(
+            (e) =>
+              new InternalServerError({
+                error: `Database error: ${e.message}`,
+              }),
+          ),
+        );
+        return rows[0] ?? null;
+      });
+
+    const reactivate = (
+      id: number | string,
+    ): Effect.Effect<ExistingEvaluationRow, InternalServerError> =>
+      Effect.gen(function* () {
+        const rows = yield* sql<ExistingEvaluationRow>`
+            UPDATE public.course_evaluations
+            SET is_active = TRUE,
+                deactivated_at = NULL,
+                updated_at = NOW()
+            WHERE id = ${id}
+            RETURNING id, status::TEXT AS status, is_active
+          `.pipe(
+          Effect.mapError(
+            (e) =>
+              new InternalServerError({
+                error: `Database error: ${e.message}`,
+              }),
+          ),
+        );
+        if (!rows[0]) {
+          return yield* new InternalServerError({
+            error: "No se pudo restaurar la evaluacion",
+          });
+        }
+        return rows[0];
+      });
+
+    const verifyTurnstile = (
+      token: string,
+      webReq: Request,
+    ): Effect.Effect<void, BadRequestError | InternalServerError> =>
+      Effect.gen(function* () {
+        const envOpt = yield* Effect.serviceOption(ApiEnv);
+        if (envOpt._tag === "None" || !envOpt.value.TURNSTILE_SECRET_KEY) {
+          return yield* new InternalServerError({
+            error: "Turnstile no esta configurado en el servidor",
+          });
+        }
+
+        const remoteIp =
+          webReq.headers.get("CF-Connecting-IP") || webReq.headers.get("cf-connecting-ip") || null;
+
+        const isHuman = yield* Effect.tryPromise({
+          try: () => verifyTurnstileToken(token, envOpt.value, remoteIp),
+          catch: (e) =>
+            new BadRequestError({
+              error: `Turnstile verification failed: ${e instanceof Error ? e.message : String(e)}`,
+            }),
+        });
+
+        if (!isHuman) {
+          return yield* new BadRequestError({
+            error: "No se pudo verificar el captcha",
+          });
+        }
+      });
+
+    const uploadEvaluation = (webReq: Request) =>
+      Effect.gen(function* () {
+        const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+        const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+
+        if (apiKey) {
+          yield* requireApiKeyWrite("evaluations");
+        } else if (user?.banned) {
+          return yield* new ForbiddenError({
+            error: "Cuenta suspendida",
+            reason: user.banReason ?? null,
+          });
+        }
+
+        const formData = yield* Effect.tryPromise({
+          try: () => webReq.formData(),
+          catch: () => new BadRequestError({ error: "Invalid form data" }),
+        });
+
+        const evaluationFile = formData.get("evaluationFile");
+        const answersFile = formData.get("answersFile");
+
+        if (!(evaluationFile instanceof File) || !isPdfFile(evaluationFile)) {
+          return yield* new BadRequestError({
+            error: "Se requiere un archivo PDF valido",
+          });
+        }
+
+        if (evaluationFile.size > MAX_PDF_SIZE) {
+          return yield* new BadRequestError({
+            error: "El archivo excede el limite de 10 MB",
+          });
+        }
+
+        const rawName = formData.get("name");
+        const validation = validateUploadFields({
+          courseId: parseNullableNumber(formData.get("courseId")),
+          termId: parseNullableNumber(formData.get("termId")),
+          professorId: parseNullableNumber(formData.get("professorId")),
+          type: formData.get("type"),
+          number: parseNullableNumber(formData.get("number")),
+          name: typeof rawName === "string" ? rawName : null,
+          coordinated: formData.get("coordinated") === "true",
+          answersIncluded: formData.get("answersIncluded") === "true",
+          answersSeparate: formData.get("answersSeparate") === "true",
+          extraordinary: formData.get("extraordinary") === "true",
+          variant: parseNullableNumber(formData.get("variant")),
+        });
+
+        if (!validation.valid) {
+          return yield* new BadRequestError({ error: validation.error });
+        }
+
+        const payload = validation.data;
+
+        if (!apiKey) {
+          const rawToken = formData.get("turnstileToken");
+          const turnstileToken = typeof rawToken === "string" ? rawToken.trim() : "";
+          if (!turnstileToken) {
+            return yield* new BadRequestError({
+              error: "turnstileToken es requerido",
+            });
+          }
+          yield* verifyTurnstile(turnstileToken, webReq);
+        }
+
+        if (payload.answersSeparate && !(answersFile instanceof File)) {
+          return yield* new BadRequestError({
+            error: "Debes adjuntar el archivo de respuestas",
+          });
+        }
+
+        if (answersFile instanceof File) {
+          if (!isPdfFile(answersFile)) {
+            return yield* new BadRequestError({
+              error: "El archivo de respuestas debe ser PDF",
+            });
+          }
+          if (answersFile.size > MAX_PDF_SIZE) {
+            return yield* new BadRequestError({
+              error: "El archivo de respuestas excede el limite de 10 MB",
+            });
+          }
+        }
+
+        const evaluationBuffer = yield* Effect.tryPromise({
+          try: () => evaluationFile.arrayBuffer(),
+          catch: () => new BadRequestError({ error: "No se pudo leer el archivo PDF" }),
+        });
+        const fileSha256 = yield* Effect.tryPromise({
+          try: () => sha256Hex(evaluationBuffer),
+          catch: () => new InternalServerError({ error: "No se pudo calcular el SHA-256" }),
+        });
+
+        const existing = yield* lookupByHash(fileSha256);
+        if (existing) {
+          if (existing.is_active) {
+            return {
+              success: true,
+              message: uploadMessage({ created: false, restored: false }),
+              ...toEvaluationResult(existing, false, false, fileSha256),
+            };
+          }
+
+          const restored = yield* reactivate(existing.id);
+          return {
+            success: true,
+            message: uploadMessage({ created: false, restored: true }),
+            ...toEvaluationResult(restored, false, true, fileSha256),
+          };
+        }
+
+        const fileKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}.pdf`;
+        let answersKey: string | null = null;
+        let answersSha256: string | null = null;
+        let answersSize: number | null = null;
+
+        yield* storage
+          .put(fileKey, evaluationBuffer, {
+            contentType: "application/pdf",
+          })
+          .pipe(
+            Effect.mapError(
+              (e) =>
+                new InternalServerError({
+                  error: `Storage upload error: ${e.message}`,
+                }),
+            ),
+          );
+
+        if (payload.answersSeparate && answersFile instanceof File) {
+          const answersBuffer = yield* Effect.tryPromise({
+            try: () => answersFile.arrayBuffer(),
+            catch: () => new BadRequestError({ error: "No se pudo leer el archivo de respuestas" }),
+          });
+          answersSha256 = yield* Effect.tryPromise({
+            try: () => sha256Hex(answersBuffer),
+            catch: () => new InternalServerError({ error: "No se pudo calcular el SHA-256" }),
+          });
+          answersSize = answersFile.size;
+          answersKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}_answers.pdf`;
+          yield* storage
+            .put(answersKey, answersBuffer, {
+              contentType: "application/pdf",
+            })
+            .pipe(
+              Effect.mapError(
+                (e) =>
+                  new InternalServerError({
+                    error: `Storage upload error: ${e.message}`,
+                  }),
+              ),
+            );
+        }
+
+        const status = apiKey ? "approved" : "pending";
+
+        const insertedRows = yield* sql<ExistingEvaluationRow>`
+            INSERT INTO public.course_evaluations (
+              course_id, term_id, professor_id, type, number,
+              name, coordinated, answers_included, answers_separate,
+              file_key, file_size, file_sha256, answer_file_key, answer_file_size, answer_file_sha256,
+              extraordinary, variant, status
+            ) VALUES (
+              ${payload.courseId},
+              ${payload.termId},
+              ${payload.professorId},
+              ${payload.type},
+              ${payload.number},
+              ${payload.name},
+              ${payload.coordinated},
+              ${payload.answersIncluded},
+              ${payload.answersSeparate},
+              ${fileKey},
+              ${evaluationFile.size},
+              ${fileSha256},
+              ${answersKey},
+              ${answersSize},
+              ${answersSha256},
+              ${payload.extraordinary},
+              ${payload.variant},
+              ${status}
+            )
+            ON CONFLICT (file_sha256) WHERE file_sha256 IS NOT NULL DO NOTHING
+            RETURNING id, status::TEXT AS status, is_active
+          `.pipe(
+          Effect.mapError(
+            (e) =>
+              new InternalServerError({
+                error: `Database insertion error: ${e.message}`,
+              }),
+          ),
+          Effect.tapError(() =>
+            Effect.gen(function* () {
+              yield* storage.delete(fileKey).pipe(Effect.ignore);
+              if (answersKey) {
+                yield* storage.delete(answersKey).pipe(Effect.ignore);
+              }
+            }),
+          ),
+        );
+
+        if (insertedRows[0]) {
+          return {
+            success: true,
+            message: uploadMessage({ created: true, restored: false }),
+            ...toEvaluationResult(insertedRows[0], true, false, fileSha256),
+          };
+        }
+
+        yield* storage.delete(fileKey).pipe(Effect.ignore);
+        if (answersKey) {
+          yield* storage.delete(answersKey).pipe(Effect.ignore);
+        }
+
+        const raced = yield* lookupByHash(fileSha256);
+        if (!raced) {
+          return yield* new InternalServerError({
+            error: "No se pudo registrar la evaluacion",
+          });
+        }
+
+        if (raced.is_active) {
+          return {
+            success: true,
+            message: uploadMessage({ created: false, restored: false }),
+            ...toEvaluationResult(raced, false, false, fileSha256),
+          };
+        }
+
+        const restored = yield* reactivate(raced.id);
+        return {
+          success: true,
+          message: uploadMessage({ created: false, restored: true }),
+          ...toEvaluationResult(restored, false, true, fileSha256),
+        };
+      });
+
+    const importEvaluations = (webReq: Request) =>
+      Effect.gen(function* () {
+        yield* requireApiKeyWrite("evaluations");
+
+        const body = yield* Effect.tryPromise({
+          try: () => webReq.json(),
+          catch: () => new BadRequestError({ error: "JSON invalido" }),
+        });
+
+        const payload = yield* Schema.decodeUnknownEffect(EvaluationImportBatch)(body).pipe(
+          Effect.mapError(
+            (e) =>
+              new BadRequestError({
+                error: "Payload de evaluaciones invalido",
+                details: String(e),
+              }),
+          ),
+        );
+
+        const prepared: PreparedImportItem[] = [];
+
+        for (let index = 0; index < payload.length; index++) {
+          const item = payload[index];
+          const basePath = `/evaluations[${index}]`;
+
+          const fieldsValidation = validateEvaluationFields({
+            type: item.type,
+            number: item.number ?? null,
+            name: item.name ?? null,
+            coordinated: item.coordinated ?? false,
+            answersIncluded: item.answersIncluded ?? false,
+            answersSeparate: item.answersSeparate ?? false,
+            extraordinary: item.extraordinary ?? false,
+            variant: item.variant ?? null,
+          });
+          if (!fieldsValidation.valid) {
+            return yield* new WriteValidationError({
+              error: fieldsValidation.error,
+              path: basePath,
+            });
+          }
+          const fields = fieldsValidation.data;
+
+          const file = normalizeFileRef(item.file);
+          const fileError = validateFileRef(file, `${basePath}.file`);
+          if (fileError) {
+            return yield* new WriteValidationError({ error: fileError, path: basePath });
+          }
+
+          const answerFile = item.answerFile ? normalizeFileRef(item.answerFile) : null;
+          if (answerFile) {
+            const answerError = validateFileRef(answerFile, `${basePath}.answerFile`);
+            if (answerError) {
+              return yield* new WriteValidationError({ error: answerError, path: basePath });
+            }
+          }
+
+          if (fields.answersSeparate && !answerFile) {
+            return yield* new WriteValidationError({
+              error: "answerFile es requerido cuando answersSeparate es true",
+              path: basePath,
+            });
+          }
+
+          const fileHead = yield* storage.head(file.key).pipe(
+            Effect.mapError(
+              (e) =>
+                new WriteServerError({
+                  error: `Storage error: ${e.message}`,
+                }),
+            ),
+          );
+          if (!fileHead) {
+            return yield* new WriteValidationError({
+              error: `El archivo no existe en R2: ${file.key}`,
+              path: `${basePath}.file`,
+            });
+          }
+          if (fileHead.size !== file.size) {
+            return yield* new WriteValidationError({
+              error: "El tamaño del archivo no coincide con el objeto de R2",
+              path: `${basePath}.file`,
+            });
+          }
+
+          if (answerFile) {
+            const answerHead = yield* storage.head(answerFile.key).pipe(
+              Effect.mapError(
+                (e) =>
+                  new WriteServerError({
+                    error: `Storage error: ${e.message}`,
+                  }),
+              ),
+            );
+            if (!answerHead) {
+              return yield* new WriteValidationError({
+                error: `El archivo de respuestas no existe en R2: ${answerFile.key}`,
+                path: `${basePath}.answerFile`,
+              });
+            }
+            if (answerHead.size !== answerFile.size) {
+              return yield* new WriteValidationError({
+                error: "El tamaño del archivo de respuestas no coincide con el objeto de R2",
+                path: `${basePath}.answerFile`,
+              });
+            }
+          }
+
+          const courses = yield* mapTransaction(
+            resolveCourseCodes(sql, [item.courseCode]),
+            `${basePath}.courseCode`,
+          );
+          const courseId = courses[0].id;
+
+          const termId = item.term
+            ? yield* mapTransaction(resolveTermId(sql, item.term), `${basePath}.term`)
+            : null;
+
+          const hasProfessorId = item.professorId !== undefined && item.professorId !== null;
+          const hasProfessorName =
+            typeof item.professorName === "string" && item.professorName.trim() !== "";
+          const professorId =
+            hasProfessorId || hasProfessorName
+              ? (yield* mapTransaction(
+                  resolveProfessor(sql, {
+                    professorId: hasProfessorId ? Number(item.professorId) : undefined,
+                    professorName: hasProfessorName ? (item.professorName ?? undefined) : undefined,
+                  }),
+                  `${basePath}.professor`,
+                )).id
+              : null;
+
+          prepared.push({
+            courseId,
+            termId,
+            professorId,
+            fields,
+            file,
+            answerFile,
+            fileSha256: file.sha256,
+          });
+        }
+
+        const results = yield* runBatch(sql, prepared, "/evaluations", (item) =>
+          Effect.gen(function* () {
+            const rows = yield* sql<ExistingEvaluationRow>`
+                INSERT INTO public.course_evaluations (
+                  course_id, term_id, professor_id, type, number,
+                  name, coordinated, answers_included, answers_separate,
+                  file_key, file_size, file_sha256, answer_file_key, answer_file_size, answer_file_sha256,
+                  extraordinary, variant, status
+                ) VALUES (
+                  ${item.courseId},
+                  ${item.termId},
+                  ${item.professorId},
+                  ${item.fields.type},
+                  ${item.fields.number},
+                  ${item.fields.name},
+                  ${item.fields.coordinated},
+                  ${item.fields.answersIncluded},
+                  ${item.fields.answersSeparate},
+                  ${item.file.key},
+                  ${item.file.size},
+                  ${item.fileSha256},
+                  ${item.answerFile?.key ?? null},
+                  ${item.answerFile?.size ?? null},
+                  ${item.answerFile?.sha256 ?? null},
+                  ${item.fields.extraordinary},
+                  ${item.fields.variant},
+                  'approved'
+                )
+                ON CONFLICT (file_sha256) WHERE file_sha256 IS NOT NULL
+                DO UPDATE SET
+                  is_active = TRUE,
+                  deactivated_at = NULL,
+                  updated_at = NOW()
+                WHERE course_evaluations.is_active = FALSE
+                RETURNING id, status::TEXT AS status, is_active, (xmax = '0'::xid) AS created
+              `.pipe(
+              Effect.mapError(
+                (e) =>
+                  new WriteServerError({
+                    error: `Database error: ${e.message}`,
+                  }),
+              ),
+            );
+
+            const row = rows[0];
+            if (row) {
+              const created = Boolean(
+                (row as ExistingEvaluationRow & { created: boolean }).created,
+              );
+              return toEvaluationResult(
+                row,
+                created,
+                !created,
+                item.fileSha256,
+              ) satisfies EvaluationImportResult;
+            }
+
+            const existingRows = yield* sql<ExistingEvaluationRow>`
+                SELECT id, status::TEXT AS status, is_active
+                FROM public.course_evaluations
+                WHERE file_sha256 = ${item.fileSha256}
+                LIMIT 1
+              `.pipe(
+              Effect.mapError(
+                (e) =>
+                  new WriteServerError({
+                    error: `Database error: ${e.message}`,
+                  }),
+              ),
+            );
+
+            if (!existingRows[0]) {
+              return yield* new WriteServerError({
+                error: "No se pudo registrar la evaluacion",
+              });
+            }
+
+            return toEvaluationResult(existingRows[0], false, false, item.fileSha256);
+          }),
+        );
+
+        return Array.isArray(results) ? results : [results];
+      });
 
     return handlers
       .handle("list", ({ query }) =>
@@ -153,6 +779,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.course_id IN (SELECT course_id FROM target_courses)
                 AND e.status = 'approved'
+                AND e.is_active = TRUE
               ORDER BY
                 e.type,
                 e.number NULLS LAST,
@@ -208,6 +835,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.academic_term at ON at.id = e.term_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
+                AND e.is_active = TRUE
                 AND (${pattern}::text IS NULL OR
                      c.code ILIKE ${pattern} OR
                      c.name ILIKE ${pattern} OR
@@ -254,6 +882,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
+                AND e.is_active = TRUE
                 AND (${pattern}::text IS NULL OR
                      c.code ILIKE ${pattern} OR
                      c.name ILIKE ${pattern} OR
@@ -309,6 +938,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.academic_term at ON at.id = e.term_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
+                AND e.is_active = TRUE
                 AND e.course_id = ${params.courseId}
                 AND (${pattern}::text IS NULL OR
                      c.code ILIKE ${pattern} OR
@@ -376,6 +1006,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.academic_term at ON at.id = e.term_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
+                AND e.is_active = TRUE
                 AND e.course_id = ${params.courseId}
                 AND (${noTerm} OR e.term_id = ${termId})
                 AND (${pattern}::text IS NULL OR
@@ -407,193 +1038,33 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 }),
             ),
           );
-          const formData = yield* Effect.tryPromise({
-            try: () => webReq.formData(),
-            catch: () => new BadRequestError({ error: "Invalid form data" }),
-          });
 
-          const evaluationFile = formData.get("evaluationFile");
-          const answersFile = formData.get("answersFile");
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
 
-          if (!(evaluationFile instanceof File) || evaluationFile.type !== "application/pdf") {
-            return yield* new BadRequestError({
-              error: "Se requiere un archivo PDF valido",
+          if (!apiKey && user?.banned) {
+            return yield* new ForbiddenError({
+              error: "Cuenta suspendida",
+              reason: user.banReason ?? null,
             });
           }
 
-          if (evaluationFile.size > 10 * 1024 * 1024) {
-            return yield* new BadRequestError({
-              error: "El archivo excede el limite de 10 MB",
-            });
+          const contentType = webReq.headers.get("content-type") ?? "";
+          if (contentType.toLowerCase().includes("application/json")) {
+            return yield* importEvaluations(webReq);
           }
 
-          const rawName = formData.get("name");
-          const name = typeof rawName === "string" ? rawName : null;
-
-          const validation = validateUploadPayload({
-            courseId: parseNullableNumber(formData.get("courseId")),
-            termId: parseNullableNumber(formData.get("termId")),
-            professorId: parseNullableNumber(formData.get("professorId")),
-            type: formData.get("type"),
-            number: parseNullableNumber(formData.get("number")),
-            name,
-            coordinated: formData.get("coordinated") === "true",
-            answersIncluded: formData.get("answersIncluded") === "true",
-            answersSeparate: formData.get("answersSeparate") === "true",
-            extraordinary: formData.get("extraordinary") === "true",
-            variant: parseNullableNumber(formData.get("variant")),
-            turnstileToken: formData.get("turnstileToken"),
-          });
-
-          if (!validation.valid) {
-            return yield* new BadRequestError({
-              error: validation.error,
-            });
-          }
-
-          const payload = validation.data;
-
-          const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
-          if (!turnstileSecret) {
-            return yield* new InternalServerError({
-              error: "Turnstile no esta configurado en el servidor",
-            });
-          }
-
-          const remoteIp =
-            webReq.headers.get("CF-Connecting-IP") ||
-            webReq.headers.get("cf-connecting-ip") ||
-            null;
-
-          const isHuman = yield* Effect.tryPromise({
-            try: () =>
-              verifyTurnstileToken(
-                payload.turnstileToken,
-                { TURNSTILE_SECRET_KEY: turnstileSecret } as unknown as Env,
-                remoteIp,
-              ),
-            catch: (e) =>
-              new BadRequestError({
-                error: `Turnstile verification failed: ${e instanceof Error ? e.message : String(e)}`,
-              }),
-          });
-
-          if (!isHuman) {
-            return yield* new BadRequestError({
-              error: "No se pudo verificar el captcha",
-            });
-          }
-
-          if (payload.answersSeparate && !(answersFile instanceof File)) {
-            return yield* new BadRequestError({
-              error: "Debes adjuntar el archivo de respuestas",
-            });
-          }
-
-          if (answersFile instanceof File) {
-            if (answersFile.type !== "application/pdf") {
-              return yield* new BadRequestError({
-                error: "El archivo de respuestas debe ser PDF",
-              });
-            }
-            if (answersFile.size > 10 * 1024 * 1024) {
-              return yield* new BadRequestError({
-                error: "El archivo de respuestas excede el limite de 10 MB",
-              });
-            }
-          }
-
-          const fileSha256Raw = formData.get("fileSha256");
-          const fileSha256 = typeof fileSha256Raw === "string" ? fileSha256Raw : "";
-          const answersFileSha256Raw = formData.get("answersFileSha256");
-          const answersFileSha256 =
-            typeof answersFileSha256Raw === "string" ? answersFileSha256Raw : null;
-
-          const fileKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}.pdf`;
-          let answersKey: string | null = null;
-
-          yield* storage
-            .put(fileKey, evaluationFile.stream(), {
-              contentType: "application/pdf",
-            })
-            .pipe(
-              Effect.mapError(
-                (e) =>
-                  new InternalServerError({
-                    error: `Storage upload error: ${e.message}`,
-                  }),
-              ),
-            );
-
-          if (payload.answersSeparate && answersFile instanceof File) {
-            answersKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}_answers.pdf`;
-            yield* storage
-              .put(answersKey, answersFile.stream(), {
-                contentType: "application/pdf",
-              })
-              .pipe(
-                Effect.mapError(
-                  (e) =>
-                    new InternalServerError({
-                      error: `Storage upload error: ${e.message}`,
-                    }),
-                ),
-              );
-          }
-
-          const insertResult = yield* sql`
-              INSERT INTO public.course_evaluations (
-                course_id, term_id, professor_id, type, number,
-                name, coordinated, answers_included, answers_separate,
-                file_key, file_size, file_sha256, answer_file_key, answer_file_size, answer_file_sha256,
-                extraordinary, variant, status
-              ) VALUES (
-                ${payload.courseId},
-                ${payload.termId},
-                ${payload.professorId},
-                ${payload.type},
-                ${payload.number},
-                ${payload.name},
-                ${payload.coordinated},
-                ${payload.answersIncluded},
-                ${payload.answersSeparate},
-                ${fileKey},
-                ${evaluationFile.size},
-                ${fileSha256},
-                ${answersKey},
-                ${answersFile instanceof File ? answersFile.size : null},
-                ${answersFileSha256},
-                ${payload.extraordinary},
-                ${payload.variant},
-                'pending'
-              )
-            `.pipe(
-            Effect.mapError(
-              (e) =>
-                new InternalServerError({
-                  error: `Database insertion error: ${e.message}`,
-                }),
-            ),
-            Effect.tapError(() =>
-              Effect.gen(function* () {
-                yield* storage.delete(fileKey).pipe(Effect.ignore);
-                if (answersKey) {
-                  yield* storage.delete(answersKey).pipe(Effect.ignore);
-                }
-              }),
-            ),
-          );
-
-          void insertResult;
-
-          return {
-            success: true,
-            message: "Evaluacion subida correctamente",
-          };
+          return yield* uploadEvaluation(webReq);
         }),
       )
-      .handle("getById", ({ params }) =>
+      .handle("getById", ({ params, query }) =>
         Effect.gen(function* () {
+          const includeInactive = query.includeInactive === "true";
+
+          if (includeInactive) {
+            yield* requireModeratorSession();
+          }
+
           const rows = yield* sql<EvaluationDbRow>`
               SELECT
                 e.id,
@@ -623,6 +1094,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.academic_term at ON at.id = e.term_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.id = ${params.id}
+                AND (${includeInactive} OR e.is_active = TRUE)
             `.pipe(
             Effect.mapError(
               (e) =>
@@ -678,6 +1150,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               WHERE e.id = ${params.id}
+                AND e.is_active = TRUE
             `.pipe(
             Effect.mapError(
               (e) =>
@@ -751,6 +1224,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               WHERE e.id = ${params.id}
+                AND e.is_active = TRUE
             `.pipe(
             Effect.mapError(
               (e) =>
@@ -822,29 +1296,56 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("moderate", ({ params, payload }) =>
         Effect.gen(function* () {
-          const userOption = yield* Effect.serviceOption(CurrentUser);
-          const user = yield* checkAuth(Option.getOrNull(userOption));
-          yield* checkRole(user, ["admin", "moderator"]);
+          const user = yield* requireModeratorSession();
 
-          const note = payload.note ?? null;
+          if (payload.status === undefined && payload.active === undefined) {
+            return yield* new BadRequestError({
+              error: "Debes indicar status, active o ambos",
+            });
+          }
 
-          const rows = yield* sql<{ id: number | string; status: string }>`
-              UPDATE public.course_evaluations
-              SET status = ${payload.status},
-                  note = ${note},
-                  moderated_by = ${user.id},
-                  moderated_at = NOW(),
-                  updated_at = NOW()
-              WHERE id = ${params.id}
-              RETURNING id, status
-            `.pipe(
-            Effect.mapError(
-              (e) =>
-                new InternalServerError({
-                  error: `Database error: ${e.message}`,
-                }),
-            ),
-          );
+          const assignments: string[] = ["updated_at = NOW()"];
+          const values: unknown[] = [];
+
+          const add = (fragment: string, value: unknown): void => {
+            values.push(value);
+            assignments.push(fragment.replace("?", `$${values.length}`));
+          };
+
+          if (payload.status !== undefined) {
+            add("status = ?::evaluation_status", payload.status);
+            add("note = ?", payload.note ?? null);
+            add("moderated_by = ?::uuid", user.id);
+            assignments.push("moderated_at = NOW()");
+          }
+
+          if (payload.active !== undefined) {
+            add("is_active = ?", payload.active);
+            assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+          }
+
+          values.push(params.id);
+
+          const rows = yield* sql
+            .unsafe<{
+              id: number | string;
+              status: string;
+              is_active: boolean;
+            }>(
+              `UPDATE public.course_evaluations
+             SET ${assignments.join(", ")}
+             WHERE id = $${values.length}
+             RETURNING id, status::TEXT AS status, is_active`,
+              values,
+            )
+            .pipe(
+              Effect.mapError(
+                (e) =>
+                  new InternalServerError({
+                    error: `Database error: ${e.message}`,
+                  }),
+              ),
+            );
 
           if (rows.length === 0) {
             return yield* new NotFoundError({
@@ -857,21 +1358,23 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             evaluation: {
               id: Number(rows[0].id),
               status: String(rows[0].status),
+              active: Boolean(rows[0].is_active),
             },
           };
         }),
       )
       .handle("deleteEvaluation", ({ params }) =>
         Effect.gen(function* () {
-          const userOption = yield* Effect.serviceOption(CurrentUser);
-          const user = yield* checkAuth(Option.getOrNull(userOption));
-          yield* checkRole(user, ["admin"]);
+          yield* requireModeratorSession();
 
-          const rows = yield* sql<{
-            file_key: string | null;
-            answer_file_key: string | null;
-          }>`
-              SELECT file_key, answer_file_key FROM public.course_evaluations WHERE id = ${params.id}
+          const rows = yield* sql<{ id: number | string }>`
+              UPDATE public.course_evaluations
+              SET is_active = FALSE,
+                  deactivated_at = NOW(),
+                  updated_at = NOW()
+              WHERE id = ${params.id}
+                AND is_active = TRUE
+              RETURNING id
             `.pipe(
             Effect.mapError(
               (e) =>
@@ -886,26 +1389,6 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               error: "Evaluacion no encontrada",
             });
           }
-
-          const { file_key, answer_file_key } = rows[0];
-
-          if (file_key) {
-            yield* storage.delete(file_key).pipe(Effect.ignore);
-          }
-          if (answer_file_key) {
-            yield* storage.delete(answer_file_key).pipe(Effect.ignore);
-          }
-
-          yield* sql`
-              DELETE FROM public.course_evaluations WHERE id = ${params.id}
-            `.pipe(
-            Effect.mapError(
-              (e) =>
-                new InternalServerError({
-                  error: `Database error: ${e.message}`,
-                }),
-            ),
-          );
 
           return { success: true };
         }),

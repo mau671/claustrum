@@ -2,8 +2,9 @@ import { Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import {
-  CreateReviewPayload,
+  CreateReviewPayloadBatch,
   CreateReviewResponse,
+  GetReviewQuery,
   ListReviewsQuery,
   ModerateReviewPayload,
   ModerateReviewResponse,
@@ -22,6 +23,9 @@ import {
   SuccessResponse,
 } from "../domain/Reviews";
 import { ForbiddenError, UnauthorizedError } from "../domain/Users";
+import { WriteErrors } from "../domain/Writes";
+
+const oneOrMany = <S extends Schema.Top>(schema: S) => Schema.Union([schema, Schema.Array(schema)]);
 
 export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
   .add(
@@ -31,8 +35,8 @@ export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
       error: ReviewForbidden,
     }),
     HttpApiEndpoint.post("create", "/", {
-      payload: CreateReviewPayload,
-      success: CreateReviewResponse,
+      payload: CreateReviewPayloadBatch,
+      success: oneOrMany(CreateReviewResponse),
       error: [
         ReviewBadRequest,
         ReviewUnauthorized,
@@ -40,10 +44,12 @@ export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
         ReviewInternalServerError,
         UnauthorizedError,
         ForbiddenError,
+        ...WriteErrors,
       ],
     }),
     HttpApiEndpoint.get("getById", "/:id", {
       params: ReviewIdParam,
+      query: GetReviewQuery,
       success: ReviewDetail,
       error: ReviewNotFound,
     }),

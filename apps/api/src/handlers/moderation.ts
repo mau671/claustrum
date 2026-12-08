@@ -82,8 +82,8 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
 
           const rows = yield* sql<ModerationCountsSummaryRow>`
             SELECT
-              (SELECT COUNT(*)::bigint FROM public.professor_review WHERE status = 'pending') AS pending_reviews,
-              (SELECT COUNT(*)::bigint FROM public.course_evaluations WHERE status = 'pending') AS pending_evaluations,
+              (SELECT COUNT(*)::bigint FROM public.professor_review WHERE status = 'pending' AND is_active = TRUE) AS pending_reviews,
+              (SELECT COUNT(*)::bigint FROM public.course_evaluations WHERE status = 'pending' AND is_active = TRUE) AS pending_evaluations,
               (SELECT COUNT(*)::bigint FROM public.professor_review_report WHERE status = 'pending') AS pending_reports,
               (SELECT COUNT(*)::bigint FROM public.user_feedback WHERE is_reviewed = false) AS pending_feedback
           `.pipe(
@@ -162,7 +162,8 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               FROM public.professor_review pr
               JOIN public.professor p ON p.id = pr.professor_id
               LEFT JOIN review_courses rc ON rc.review_id = pr.id
-              WHERE (${statusFilter}::text IS NULL OR pr.status::text = ${statusFilter})
+              WHERE pr.is_active = TRUE
+                AND (${statusFilter}::text IS NULL OR pr.status::text = ${statusFilter})
               ORDER BY pr.created_at DESC, pr.id DESC
               LIMIT ${limit} OFFSET ${offset}
             `.pipe(
@@ -259,7 +260,8 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
-              WHERE e.status = ${status}
+              WHERE e.is_active = TRUE
+                AND e.status = ${status}
               ORDER BY e.created_at DESC, e.id DESC
               LIMIT ${limit} OFFSET ${offset}
             `.pipe(

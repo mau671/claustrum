@@ -22,6 +22,21 @@ export class WriteValidationError extends Schema.TaggedError<WriteValidationErro
   { httpApiStatus: 400 },
 ) {}
 
+export const ProfessorCandidate = Schema.Struct({
+  id: Schema.Number,
+  fullName: Schema.String,
+});
+export type ProfessorCandidate = typeof ProfessorCandidate.Type;
+
+export class ProfessorAmbiguousError extends Schema.TaggedError<ProfessorAmbiguousError>()(
+  "ProfessorAmbiguousError",
+  {
+    error: Schema.String,
+    candidates: Schema.Array(ProfessorCandidate),
+  },
+  { httpApiStatus: 409 },
+) {}
+
 export class WriteBatchError extends Schema.TaggedError<WriteBatchError>()(
   "WriteBatchError",
   {
@@ -44,6 +59,7 @@ export const WriteErrors = [
   WriteValidationError,
   WriteBatchError,
   WriteServerError,
+  ProfessorAmbiguousError,
 ] as const;
 
 // ---------------------------------------------------------------------------

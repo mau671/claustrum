@@ -5,9 +5,10 @@ import { HttpApiBuilder } from "effect/http-api";
 import type { SqlClient } from "../services/Database";
 
 import { ClaustrumApi } from "../api/index";
-import { CurrentApiKey, CurrentUser, requireApiKeyWrite } from "../domain/Auth";
+import { type AuthUser, CurrentApiKey, CurrentUser, requireApiKeyWrite } from "../domain/Auth";
 import {
   ApiEnv,
+  type CreateReviewPayload,
   type CreateReviewResponse,
   type ListReviewsQuery,
   type ModerateReviewResponse,
@@ -22,9 +23,12 @@ import {
   ReviewUnauthorized,
   type SuccessResponse,
 } from "../domain/Reviews";
+import { WriteValidationError } from "../domain/Writes";
 import { toIsoString } from "../lib/date";
 import { verifyTurnstileToken } from "../lib/security";
 import { Database } from "../services/Database";
+import { resolveCourseCodes, resolveProfessor, resolveTermId } from "./referenceSupport";
+import { runBatch } from "./writeSupport";
 
 function isRealProfessorName(fullName: string): boolean {
   const name = fullName.trim();
@@ -59,7 +63,83 @@ interface RawReviewDetailRow extends RawReviewRow {
   professor_name: string;
   reviewed_at: unknown;
   moderation_note: string | null;
+  is_active: boolean | null;
 }
+
+interface InsertedReviewRow {
+  id: number | string;
+  status: string;
+  created_at: unknown;
+  is_active: boolean | null;
+  inserted: boolean;
+}
+
+interface ExistingReviewRow {
+  id: number | string;
+  status: string;
+  created_at: unknown;
+  is_active: boolean | null;
+  inserted?: boolean;
+}
+
+const hasModeratorRole = (user: AuthUser): boolean => {
+  const roles = (user.role ?? "user").split(",").map((role) => role.trim());
+  return roles.some((role) => role === "admin" || role === "moderator");
+};
+
+/**
+ * Replicates the Python `str(value)` formatting used by the review importer so
+ * both paths generate the same `content_hash`.
+ */
+const pythonFloat = (value: number): string => {
+  if (value === 0) return "";
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+};
+
+const pythonText = (value: string | number | null | undefined): string => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return value === 0 ? "" : String(value);
+  return value;
+};
+
+interface ContentHashInput {
+  professorId: number;
+  createdAt: string | null;
+  comment: string;
+  qualityScore: number;
+  easeScore: number;
+  gradeReceived: string | number | null | undefined;
+  tags: readonly string[];
+  courseIds: readonly number[];
+}
+
+const sha256Hex = (value: string): Effect.Effect<string, Error> =>
+  Effect.tryPromise({
+    try: async () => {
+      const bytes = new TextEncoder().encode(value);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+    },
+    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+  });
+
+const buildContentHash = (input: ContentHashInput): Effect.Effect<string, Error> => {
+  const courseIds = input.courseIds.map((id) => String(id)).sort();
+  const payload = [
+    String(input.professorId),
+    input.createdAt ?? "",
+    input.comment,
+    pythonFloat(input.qualityScore),
+    pythonFloat(input.easeScore),
+    pythonText(input.gradeReceived),
+    input.tags.map((tag) => String(tag)).join(","),
+    courseIds.join(","),
+  ].join("|");
+
+  return sha256Hex(payload);
+};
 
 export const ReviewsApiHandlers = HttpApiBuilder.group(
   ClaustrumApi,
@@ -67,6 +147,42 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const db = yield* Database;
     const sql = db as unknown as SqlClient;
+
+    const requireModeratorSession = (): Effect.Effect<
+      AuthUser,
+      ReviewUnauthorized | ReviewForbidden
+    > =>
+      Effect.gen(function* () {
+        const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+        if (apiKey) {
+          return yield* Effect.fail(
+            new ReviewForbidden({
+              error: "Las llaves de API no pueden moderar reseñas",
+            }),
+          );
+        }
+
+        const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+        if (!user) {
+          return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
+        }
+        if (user.banned) {
+          return yield* Effect.fail(
+            new ReviewForbidden({
+              error: "Cuenta suspendida",
+              reason: user.banReason ?? null,
+            }),
+          );
+        }
+        if (!hasModeratorRole(user)) {
+          return yield* Effect.fail(
+            new ReviewForbidden({
+              error: "Acceso denegado: permisos insuficientes",
+            }),
+          );
+        }
+        return user;
+      });
 
     return handlers.handleAll({
       list: ({ query }: { query: ListReviewsQuery }) =>
@@ -140,10 +256,19 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
       create: ({ payload }) =>
         Effect.gen(function* () {
           const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          const isBatch = Array.isArray(payload);
 
           if (apiKey) {
             yield* requireApiKeyWrite("reviews");
           } else {
+            if (isBatch) {
+              return yield* Effect.fail(
+                new ReviewForbidden({
+                  error: "Las reseñas por lote requieren una llave de API con reviews:write",
+                }),
+              );
+            }
+
             const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
             if (user?.banned) {
               return yield* Effect.fail(
@@ -154,7 +279,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
               );
             }
 
-            const turnstileToken = payload.turnstileToken;
+            const turnstileToken = (payload as CreateReviewPayload).turnstileToken;
             if (!turnstileToken) {
               return yield* Effect.fail(
                 new ReviewBadRequest({ error: "Falta el token anti-spam" }),
@@ -184,117 +309,183 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
             }
           }
 
-          return yield* sql
-            .withTransaction(
-              Effect.gen(function* () {
-                const courses = yield* sql.unsafe<{ id: number; code: string }>(
-                  "SELECT id, code FROM public.course WHERE code = ANY($1::text[])",
-                  [payload.courseCodes],
+          const createOne = (item: CreateReviewPayload) =>
+            Effect.gen(function* () {
+              const rawProfessorId = item.professorId;
+              const professorId =
+                rawProfessorId === null || rawProfessorId === undefined
+                  ? undefined
+                  : typeof rawProfessorId === "number"
+                    ? rawProfessorId
+                    : Number(rawProfessorId);
+
+              if (
+                professorId !== undefined &&
+                (!Number.isInteger(professorId) || professorId <= 0)
+              ) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: "Profesor inválido",
+                    path: "professorId",
+                  }),
                 );
-                if (courses.length !== payload.courseCodes.length) {
-                  return yield* Effect.fail(
-                    new ReviewBadRequest({
-                      error: "One or more course codes do not exist",
-                    }),
-                  );
-                }
+              }
 
-                const profId = Number(payload.professorId);
-                if (!Number.isInteger(profId) || profId <= 0) {
-                  return yield* Effect.fail(
-                    new ReviewBadRequest({ error: "Professor does not exist" }),
-                  );
-                }
-
-                const profRows = yield* sql.unsafe<{ id: string; full_name: string }>(
-                  "SELECT id, full_name FROM public.professor WHERE id = $1",
-                  [profId],
+              const professorName = item.professorName?.trim() || undefined;
+              if (professorId === undefined && !professorName) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: "Debe indicar professorId o professorName",
+                  }),
                 );
-                if (profRows.length === 0) {
-                  return yield* Effect.fail(
-                    new ReviewBadRequest({ error: "Professor does not exist" }),
-                  );
-                }
+              }
 
-                const professor = profRows[0];
-                if (!isRealProfessorName(professor.full_name)) {
-                  return yield* Effect.fail(
-                    new ReviewBadRequest({
-                      error: "Professor is not eligible for reviews",
-                    }),
-                  );
-                }
+              const professor = yield* resolveProfessor(sql, { professorId, professorName });
+              if (!isRealProfessorName(professor.fullName)) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: "Professor is not eligible for reviews",
+                    path: "professorId",
+                  }),
+                );
+              }
 
-                if (payload.academicTermId) {
-                  const termCheckRows = yield* sql.unsafe<{ "?column?": number }>(
-                    `SELECT 1
+              const courses = yield* resolveCourseCodes(sql, item.courseCodes);
+
+              let academicTermId = item.academicTermId ?? null;
+              if (item.term) {
+                academicTermId = yield* resolveTermId(sql, item.term);
+              }
+
+              if (!apiKey && academicTermId !== null) {
+                const termCheckRows = yield* sql.unsafe<{ exists: boolean }>(
+                  `SELECT EXISTS (
+                     SELECT 1
                      FROM public.course_offering_group_professor cogp
                      JOIN public.course_offering_group cog ON cog.id = cogp.course_offering_group_id
                      JOIN public.course_offering co ON co.id = cog.course_offering_id
                      WHERE cogp.professor_id = $1
                        AND co.academic_term_id = $2
-                     LIMIT 1`,
-                    [profId, payload.academicTermId],
+                   ) AS exists`,
+                  [professor.id, academicTermId],
+                );
+                if (!termCheckRows[0]?.exists) {
+                  return yield* Effect.fail(
+                    new WriteValidationError({
+                      error: "Professor has no offering records for that academic term",
+                      path: "academicTermId",
+                    }),
                   );
-                  if (termCheckRows.length === 0) {
-                    return yield* Effect.fail(
-                      new ReviewBadRequest({
-                        error: "Professor has no offering records for that academic term",
-                      }),
-                    );
-                  }
                 }
+              }
 
-                const insertRes = yield* sql.unsafe<{
-                  id: number | string;
-                  status: string;
-                  created_at: unknown;
-                }>(
+              const contentHash = yield* buildContentHash({
+                professorId: professor.id,
+                createdAt: apiKey ? (item.createdAt ?? null) : null,
+                comment: item.comment,
+                qualityScore: item.qualityScore,
+                easeScore: item.easeScore,
+                gradeReceived: item.gradeReceived,
+                tags: item.tags,
+                courseIds: courses.map((course) => course.id),
+              });
+
+              const gradeReceived =
+                item.gradeReceived !== null &&
+                item.gradeReceived !== undefined &&
+                item.gradeReceived !== ""
+                  ? Number(item.gradeReceived)
+                  : null;
+
+              const params: unknown[] = [
+                professor.id,
+                academicTermId,
+                item.comment,
+                item.easeScore,
+                item.qualityScore,
+                item.clarityScore ?? null,
+                item.fairnessScore ?? null,
+                item.attendanceRequired ?? null,
+                gradeReceived,
+                item.engagementLevel ?? null,
+                [...item.tags],
+                contentHash,
+              ];
+
+              let insertRows: InsertedReviewRow[];
+              if (apiKey) {
+                params.push(item.createdAt ?? null);
+                insertRows = yield* sql.unsafe<InsertedReviewRow>(
                   `INSERT INTO public.professor_review (
                      professor_id, academic_term_id, comment, ease_score, quality_score,
                      clarity_score, fairness_score, attendance_required, grade_received,
-                     engagement_level, tags, status
-                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending')
-                   RETURNING id, status, created_at`,
-                  [
-                    payload.professorId,
-                    payload.academicTermId ?? null,
-                    payload.comment,
-                    payload.easeScore,
-                    payload.qualityScore,
-                    payload.clarityScore,
-                    payload.fairnessScore,
-                    payload.attendanceRequired,
-                    payload.gradeReceived !== null &&
-                    payload.gradeReceived !== undefined &&
-                    payload.gradeReceived !== ""
-                      ? Number(payload.gradeReceived)
-                      : null,
-                    payload.engagementLevel,
-                    payload.tags,
-                  ],
+                     engagement_level, tags, status, reviewed_at, content_hash, created_at
+                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved', NOW(), $12, COALESCE($13::timestamptz, NOW()))
+                   ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
+                   DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+                   WHERE public.professor_review.is_active = FALSE
+                   RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,
+                  params,
                 );
+              } else {
+                insertRows = yield* sql.unsafe<InsertedReviewRow>(
+                  `INSERT INTO public.professor_review (
+                     professor_id, academic_term_id, comment, ease_score, quality_score,
+                     clarity_score, fairness_score, attendance_required, grade_received,
+                     engagement_level, tags, status, reviewed_at, content_hash
+                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, $12)
+                   ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
+                   DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+                   WHERE public.professor_review.is_active = FALSE
+                   RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,
+                  params,
+                );
+              }
 
-                const insertedReview = insertRes[0];
+              let reviewRow: ExistingReviewRow | undefined = insertRows[0];
+              let created = false;
+              let restored = false;
 
-                for (const course of courses) {
-                  yield* sql.unsafe(
-                    "INSERT INTO public.professor_review_course (review_id, course_id) VALUES ($1, $2)",
-                    [insertedReview.id, course.id],
+              if (reviewRow) {
+                created = reviewRow.inserted === true;
+                restored = !created && reviewRow.is_active === true;
+              } else {
+                const existingRows = yield* sql.unsafe<ExistingReviewRow>(
+                  `SELECT id, status, created_at, is_active
+                   FROM public.professor_review
+                   WHERE content_hash = $1`,
+                  [contentHash],
+                );
+                reviewRow = existingRows[0];
+                if (!reviewRow) {
+                  return yield* Effect.fail(
+                    new WriteValidationError({
+                      error: "No se pudo resolver la reseña existente",
+                    }),
                   );
                 }
+              }
 
-                return {
-                  success: true,
-                  review: {
-                    id: Number(insertedReview.id),
-                    status: insertedReview.status,
-                    created_at: toIsoString(insertedReview.created_at) ?? "",
-                  },
-                } satisfies CreateReviewResponse;
-              }),
-            )
-            .pipe(Effect.orDie);
+              yield* sql.unsafe(
+                `INSERT INTO public.professor_review_course (review_id, course_id)
+                 SELECT $1, unnest($2::bigint[])
+                 ON CONFLICT DO NOTHING`,
+                [reviewRow.id, courses.map((course) => course.id)],
+              );
+
+              return {
+                success: true,
+                review: {
+                  id: Number(reviewRow.id),
+                  status: reviewRow.status,
+                  created_at: toIsoString(reviewRow.created_at) ?? "",
+                  created,
+                  restored,
+                },
+              } satisfies CreateReviewResponse;
+            });
+
+          return yield* runBatch(sql, payload, "/reviews", createOne);
         }),
 
       getById: ({ params }) =>
@@ -330,7 +521,8 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                  pr.status,
                  pr.created_at,
                  pr.reviewed_at,
-                 pr.moderation_note
+                 pr.moderation_note,
+                 pr.is_active
                FROM public.professor_review pr
                JOIN public.professor p ON p.id = pr.professor_id
                LEFT JOIN review_courses rc ON rc.review_id = pr.id
@@ -344,6 +536,15 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
           }
 
           const r = rows[0];
+
+          if (r.is_active === false) {
+            const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+            const canReadInactive = user !== null && !user.banned && hasModeratorRole(user);
+
+            if (!canReadInactive) {
+              return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
+            }
+          }
           return {
             review_id: Number(r.review_id),
             professor_id: r.professor_id,
@@ -386,43 +587,53 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       moderate: ({ params, payload }) =>
         Effect.gen(function* () {
-          const userOpt = yield* Effect.serviceOption(CurrentUser);
-          if (userOpt._tag === "None" || !userOpt.value) {
-            return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
-          }
-          const user = userOpt.value;
-          if (user.banned) {
+          const user = yield* requireModeratorSession();
+
+          const hasStatus = payload.status !== undefined;
+          const activate = payload.active === true;
+
+          if (payload.active === false) {
             return yield* Effect.fail(
-              new ReviewForbidden({
-                error: "Cuenta suspendida",
-                reason: user.banReason ?? null,
+              new ReviewBadRequest({
+                error: "Use DELETE para desactivar una reseña",
+              }),
+            );
+          }
+          if (!hasStatus && !activate) {
+            return yield* Effect.fail(
+              new ReviewBadRequest({
+                error: "Debe indicar status o active: true",
               }),
             );
           }
 
-          const userRole = user.role ?? "user";
-          const userRoles = userRole.split(",").map((r) => r.trim());
-          const hasPermission = userRoles.some((r) => ["admin", "moderator"].includes(r));
-          if (!hasPermission) {
-            return yield* Effect.fail(
-              new ReviewForbidden({
-                error: "Acceso denegado: permisos insuficientes",
-              }),
-            );
-          }
-
-          const rows = yield* sql
-            .unsafe<{ id: number | string; status: string }>(
-              `UPDATE public.professor_review
-               SET status = $1,
-                   moderation_note = $2,
-                   reviewed_by = $3,
-                   reviewed_at = NOW()
-               WHERE id = $4
-               RETURNING id, status`,
-              [payload.status, payload.reason ?? null, user.id, params.id],
-            )
-            .pipe(Effect.orDie);
+          const rows = hasStatus
+            ? yield* sql
+                .unsafe<{ id: number | string; status: string }>(
+                  `UPDATE public.professor_review
+                   SET status = $1,
+                       moderation_note = $2,
+                       reviewed_by = $3,
+                       reviewed_at = NOW(),
+                       is_active = CASE WHEN $5::boolean THEN TRUE ELSE is_active END,
+                       deactivated_at = CASE WHEN $5::boolean THEN NULL ELSE deactivated_at END,
+                       updated_at = NOW()
+                   WHERE id = $4
+                   RETURNING id, status`,
+                  [payload.status, payload.reason ?? null, user.id, params.id, activate],
+                )
+                .pipe(Effect.orDie)
+            : yield* sql
+                .unsafe<{ id: number | string; status: string }>(
+                  `UPDATE public.professor_review
+                   SET is_active = TRUE,
+                       deactivated_at = NULL,
+                       updated_at = NOW()
+                   WHERE id = $1
+                   RETURNING id, status`,
+                  [params.id],
+                )
+                .pipe(Effect.orDie);
 
           if (rows.length === 0) {
             return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
@@ -439,31 +650,16 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       remove: ({ params }) =>
         Effect.gen(function* () {
-          const userOpt = yield* Effect.serviceOption(CurrentUser);
-          if (userOpt._tag === "None" || !userOpt.value) {
-            return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
-          }
-          const user = userOpt.value;
-          if (user.banned) {
-            return yield* Effect.fail(
-              new ReviewForbidden({
-                error: "Cuenta suspendida",
-                reason: user.banReason ?? null,
-              }),
-            );
-          }
-
-          if (user.role !== "admin") {
-            return yield* Effect.fail(
-              new ReviewForbidden({
-                error: "No autorizado para eliminar esta reseña",
-              }),
-            );
-          }
+          yield* requireModeratorSession();
 
           const rows = yield* sql
             .unsafe<{ id: number | string }>(
-              "DELETE FROM public.professor_review WHERE id = $1 RETURNING id",
+              `UPDATE public.professor_review
+               SET is_active = FALSE,
+                   deactivated_at = NOW(),
+                   updated_at = NOW()
+               WHERE id = $1
+               RETURNING id`,
               [params.id],
             )
             .pipe(Effect.orDie);
@@ -471,6 +667,18 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
           if (rows.length === 0) {
             return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
           }
+
+          yield* sql
+            .unsafe(
+              `UPDATE public.professor_review_report
+               SET status = 'resolved',
+                   resolution_note = COALESCE(resolution_note, 'Reseña retirada por moderación'),
+                   resolved_at = NOW()
+               WHERE review_id = $1
+                 AND status = 'pending'`,
+              [params.id],
+            )
+            .pipe(Effect.orDie);
 
           return { success: true } satisfies SuccessResponse;
         }),

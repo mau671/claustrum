@@ -5,6 +5,7 @@ import type { SqlClient } from "../services/Database";
 import { requireReadInactive } from "../domain/Auth";
 import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 import {
+  ProfessorAmbiguousError,
   WriteBatchError,
   WriteConflictError,
   WriteServerError,
@@ -84,7 +85,11 @@ export const runBatch = <I, O, E, R>(
   runOne: (item: I, index: number) => Effect.Effect<O, E, R>,
 ): Effect.Effect<
   O | O[],
-  Exclude<E, Error> | WriteBatchError | WriteValidationError | WriteConflictError,
+  | Exclude<E, Error>
+  | WriteBatchError
+  | WriteValidationError
+  | WriteConflictError
+  | ProfessorAmbiguousError,
   R
 > => {
   const items = Array.isArray(input) ? input : [input];
@@ -116,13 +121,14 @@ export const runBatch = <I, O, E, R>(
         for (let index = 0; index < items.length; index++) {
           const item = items[index];
           const result = yield* runOne(item, index).pipe(
-            Effect.mapError(
-              (error) =>
-                new WriteBatchError({
-                  index,
-                  path: `${path}[${index}]`,
-                  message: errorMessage(error),
-                }),
+            Effect.mapError((error) =>
+              isTagged(error) && error._tag === "ProfessorAmbiguousError"
+                ? (error as unknown as ProfessorAmbiguousError)
+                : new WriteBatchError({
+                    index,
+                    path: `${path}[${index}]`,
+                    message: errorMessage(error),
+                  }),
             ),
           );
           output.push(result);

@@ -126,6 +126,28 @@ export const requireAdminSession = (): Effect.Effect<
   });
 
 /**
+ * Requires an interactive moderator/admin session. API keys are rejected.
+ */
+export const requireModeratorSession = (): Effect.Effect<
+  AuthUser,
+  UnauthorizedError | ForbiddenError
+> =>
+  Effect.gen(function* () {
+    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+    if (apiKey) {
+      return yield* Effect.fail(
+        new ForbiddenError({
+          error: "Las llaves de API no pueden moderar contenido",
+        }),
+      );
+    }
+
+    const user = yield* checkAuth(Option.getOrNull(yield* Effect.serviceOption(CurrentUser)));
+    yield* checkRole(user, ["admin", "moderator"]);
+    return user;
+  });
+
+/**
  * Reads of inactive records require an admin session or a key with
  * `read:inactive`. Public callers receive only active rows.
  */

@@ -73,6 +73,8 @@ def _api_base_url() -> str:
         raise ValueError(message)
     if raw.endswith("/api/v1"):
         return raw
+    if raw.endswith("/api"):
+        return f"{raw}/v1"
     return f"{raw}/api/v1"
 
 

@@ -123,7 +123,7 @@ export const apiKeysHandlers = HttpApiBuilder.group(
 
             const rows = yield* sql.unsafe<ApiKeyRow>(
               `${apiKeySelect}
-             WHERE ($1::text IS NULL OR k."referenceId" = $1)
+             WHERE ($1::text IS NULL OR k."referenceId" = $1::uuid)
                AND (
                  $2::text IS NULL
                  OR u.name ILIKE '%' || $2 || '%'
@@ -139,7 +139,7 @@ export const apiKeysHandlers = HttpApiBuilder.group(
               `SELECT COUNT(*) AS total
              FROM better_auth.apikey k
              LEFT JOIN better_auth."user" u ON u.id = k."referenceId"
-             WHERE ($1::text IS NULL OR k."referenceId" = $1)
+             WHERE ($1::text IS NULL OR k."referenceId" = $1::uuid)
                AND (
                  $2::text IS NULL
                  OR u.name ILIKE '%' || $2 || '%'

@@ -36,7 +36,7 @@ const platformLayer = HttpPlatform.layer.pipe(
   Layer.provide([Etag.layer, FileSystem.layerNoop({})]),
 );
 
-const API_KEY_CACHE_TTL_SECONDS = 30;
+const API_KEY_CACHE_TTL_SECONDS = 60;
 
 interface CachedApiKey {
   key: ApiKeyPrincipal;

@@ -1529,7 +1529,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* sql.unsafe(
             `INSERT INTO public.course_relation
                (study_plan_id, from_course_id, to_course_id, relation_type)
-             SELECT $1, d.from_id, d.to_id, d.rel_type
+             SELECT $1, d.from_id, d.to_id, d.rel_type::public.course_relation_type
              FROM unnest($2::bigint[], $3::bigint[], $4::text[])
                AS d(from_id, to_id, rel_type)
              ON CONFLICT (study_plan_id, from_course_id, to_course_id, relation_type)

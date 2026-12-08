@@ -22,10 +22,10 @@ const isTagged = (value: unknown): value is { _tag: string } =>
 export const errorMessage = (error: unknown): string => {
   if (isTagged(error)) {
     const record = error as Record<string, unknown>;
-    if (typeof record.message === "string") return record.message;
-    if (typeof record.error === "string") return record.error;
+    if (typeof record.error === "string" && record.error.length > 0) return record.error;
+    if (typeof record.message === "string" && record.message.length > 0) return record.message;
   }
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error && error.message.length > 0) return error.message;
   return String(error);
 };
 

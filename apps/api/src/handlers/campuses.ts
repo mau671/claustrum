@@ -55,7 +55,11 @@ export const campusesHandlers = HttpApiBuilder.group(
                FROM public.campus
                WHERE ($3::boolean IS TRUE OR is_active = true)
                  AND ($1::bigint IS NULL OR university_id = $1)
-                 AND ($2::boolean IS TRUE OR code = ANY(ARRAY['AL', 'CA', 'LM', 'SC', 'SJ']::TEXT[]))
+                 AND (
+                   $3::boolean IS TRUE
+                   OR $2::boolean IS TRUE
+                   OR code = ANY(ARRAY['AL', 'CA', 'LM', 'SC', 'SJ']::TEXT[])
+                 )
                ORDER BY name ASC`,
               [query.universityId ?? null, includeAll, includeInactive],
             )

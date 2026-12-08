@@ -79,11 +79,14 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
               `SELECT au.id, au.university_id, au.code, au.name
                FROM public.academic_unit au
                WHERE ($1::boolean IS TRUE OR au.is_active = TRUE)
-                 AND EXISTS (
-                   SELECT 1
-                   FROM public.study_plan sp
-                   WHERE sp.academic_unit_id = au.id
-                     AND sp.is_active = TRUE
+                 AND (
+                   $1::boolean IS TRUE
+                   OR EXISTS (
+                     SELECT 1
+                     FROM public.study_plan sp
+                     WHERE sp.academic_unit_id = au.id
+                       AND sp.is_active = TRUE
+                   )
                  )
                ORDER BY au.name ASC`,
               [includeInactive],

@@ -143,7 +143,10 @@ class Publisher:
         update_path,
         update_payload,
     ) -> CollectionDiff:
-        existing = self._get_inactive(path)
+        existing = self._get_inactive(
+            path,
+            {"all": "true"} if path == "/campuses" else None,
+        )
         diff = collection_diff(
             desired,
             existing,
@@ -261,10 +264,10 @@ class Publisher:
         desired: set[str],
         current: set[str],
     ) -> None:
-        if len(desired) > 200:
+        if len(desired) > 2000:
             msg = (
                 f"{path} has {len(desired)} codes; the API replaces nested "
-                "codes in a single request with a maximum of 200"
+                "codes in a single request with a maximum of 2000"
             )
             raise ValueError(msg)
         added = desired - current
@@ -444,10 +447,10 @@ class Publisher:
         key_fn,
         value_fn,
     ) -> None:
-        if len(desired) > 200:
+        if len(desired) > 2000:
             msg = (
                 f"{path} has {len(desired)} items; the API replaces nested "
-                "collections in a single request with a maximum of 200"
+                "collections in a single request with a maximum of 2000"
             )
             raise ValueError(msg)
         desired_by_key = {key_fn(row): row for row in desired}

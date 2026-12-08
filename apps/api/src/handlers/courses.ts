@@ -125,7 +125,7 @@ export const coursesHandlers = HttpApiBuilder.group(
                  )
                )
                ORDER BY c.code ASC
-               LIMIT 50`,
+               LIMIT CASE WHEN $2::boolean IS TRUE THEN NULL ELSE 50 END`,
               [withOfferings, includeInactive],
             )
             .pipe(Effect.orDie);

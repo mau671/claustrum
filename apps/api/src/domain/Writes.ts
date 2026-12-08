@@ -336,7 +336,7 @@ export const LevelCourseInput = Schema.Struct({
 });
 export type LevelCourseInput = typeof LevelCourseInput.Type;
 
-export const LevelCoursesPut = Schema.Array(LevelCourseInput).check(Schema.isMaxLength(200));
+export const LevelCoursesPut = Schema.Array(LevelCourseInput).check(Schema.isMaxLength(2000));
 export type LevelCoursesPut = typeof LevelCoursesPut.Type;
 
 export const LevelCourseResponse = Schema.Struct({
@@ -446,7 +446,7 @@ export const RelationInput = Schema.Struct({
 });
 export type RelationInput = typeof RelationInput.Type;
 
-export const RelationsPut = Schema.Array(RelationInput).check(Schema.isMaxLength(200));
+export const RelationsPut = Schema.Array(RelationInput).check(Schema.isMaxLength(2000));
 export type RelationsPut = typeof RelationsPut.Type;
 
 export const CodesPut = Schema.Array(Schema.String).check(Schema.isMaxLength(200));

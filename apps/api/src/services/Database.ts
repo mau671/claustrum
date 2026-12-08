@@ -47,7 +47,30 @@ export function getDatabaseConnectionString(env: Env): string {
 
 export type DbExecutor = Client | PoolClient | Pool;
 
-export function makeSqlClient(executor: DbExecutor): SqlClient {
+export type AuditActorSource = "session" | "api_key" | "system";
+
+export interface AuditActor {
+  readonly id: string | null;
+  readonly source: AuditActorSource;
+}
+
+/**
+ * Audit triggers read these transaction-local settings. They must be applied
+ * inside the transaction, before the first statement, so every row written by
+ * the request is attributed to the same actor.
+ */
+function setAuditActor(executor: DbExecutor, actor: AuditActor | undefined): Promise<unknown> {
+  if (!actor?.id) {
+    return executor.query("SELECT set_config('app.actor_source', 'system', true)");
+  }
+
+  return executor.query(
+    "SELECT set_config('app.actor_id', $1, true), set_config('app.actor_source', $2, true)",
+    [actor.id, actor.source],
+  );
+}
+
+export function makeSqlClient(executor: DbExecutor, actor?: AuditActor): SqlClient {
   const sqlFn = (<T extends QueryResultRow = any>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -89,6 +112,10 @@ export function makeSqlClient(executor: DbExecutor): SqlClient {
         catch: (err) => (err instanceof Error ? err : new Error(String(err))),
       });
       try {
+        yield* Effect.tryPromise({
+          try: () => setAuditActor(executor, actor),
+          catch: (err) => (err instanceof Error ? err : new Error(String(err))),
+        });
         const result = yield* effect;
         yield* Effect.tryPromise({
           try: () => executor.query("COMMIT;"),
@@ -107,5 +134,7 @@ export function makeSqlClient(executor: DbExecutor): SqlClient {
   return sqlFn;
 }
 
-export const createDatabaseLayer = (executor: DbExecutor): Layer.Layer<Database> =>
-  Layer.succeed(Database, makeSqlClient(executor));
+export const createDatabaseLayer = (
+  executor: DbExecutor,
+  actor?: AuditActor,
+): Layer.Layer<Database> => Layer.succeed(Database, makeSqlClient(executor, actor));

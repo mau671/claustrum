@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import { AcademicTerm, SuggestedTermQuery, TermsQuery } from "../domain/Terms";
+import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 
 export class TermsApiGroup extends HttpApiGroup.make("terms")
   .add(
@@ -19,6 +20,7 @@ export class TermsApiGroup extends HttpApiGroup.make("terms")
     HttpApiEndpoint.get("list", "/", {
       query: TermsQuery,
       success: Schema.Array(AcademicTerm),
+      error: [UnauthorizedError, ForbiddenError],
     }),
   )
   .prefix("/terms") {}

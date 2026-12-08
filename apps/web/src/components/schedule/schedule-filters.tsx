@@ -303,7 +303,7 @@ export function ScheduleFilters({
                     {(term) => (
                       <ComboboxItem key={term.id} value={term}>
                         <span className="block w-full min-w-0 truncate text-xs">
-                          {formatTermNameWithoutYear(term.display_name)}
+                          {formatTermNameWithoutYear(term.displayName)}
                         </span>
                       </ComboboxItem>
                     )}

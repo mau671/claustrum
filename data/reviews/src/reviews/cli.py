@@ -142,7 +142,7 @@ def import_professor_command(is_subcommand: bool = False) -> None:
     parser.add_argument("--complete-history", action="store_true", help="Continue past known overlap until all historical pages are saved.")
     parser.add_argument("--refresh-all", action="store_true", help="Force re-download all known pages instead of using idempotent overlap.")
     parser.add_argument("--quiet-download", action="store_true", help="Hide per-page download progress.")
-    parser.add_argument("--write-sql", action="store_true", help="Write idempotent SQL files during processing.")
+    parser.add_argument("--publish", action="store_true", help="Publish normalized reviews to the API during processing.")
     parser.add_argument("--no-openrouter", action="store_true", help="Process without OpenRouter calls.")
     parser.add_argument("--max-openrouter-calls", type=int, default=None, help="Maximum OpenRouter calls during processing.")
     parser.add_argument("--min-course-confidence", choices=["high", "medium", "low"], default="high", help="Minimum course confidence for ready reviews.")
@@ -178,12 +178,12 @@ def import_professor_command(is_subcommand: bool = False) -> None:
         console.print()
     save_download_index(index)
 
-    step(step_num + 1, total_steps, "Processing and SQL")
+    step(step_num + 1, total_steps, "Processing and publishing")
     import sys
 
     process_argv = [sys.argv[0], "--min-course-confidence", args.min_course_confidence]
-    if args.write_sql:
-        process_argv.append("--write-sql")
+    if args.publish:
+        process_argv.append("--publish")
     if args.no_openrouter:
         process_argv.append("--no-openrouter")
     if args.max_openrouter_calls is not None:
@@ -378,5 +378,5 @@ def reviews_command() -> None:
 
     print("")
     import sys
-    sys.argv = [sys.argv[0], "--professor-id", str(professor_id), "--write-sql"] + unknown_args
+    sys.argv = [sys.argv[0], "--professor-id", str(professor_id), "--publish"] + unknown_args
     import_professor_command(is_subcommand=True)

@@ -1,0 +1,43 @@
+name: Sync ITCR
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Academic year to extract and publish"
+        required: false
+        default: "2026"
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-itcr
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Extract and publish ITCR data
+    runs-on: ubuntu-latest
+    env:
+      YEAR: ${{ inputs.year || '2026' }}
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      CLAUSTRUM_API_KEY: ${{ secrets.CLAUSTRUM_API_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Run ITCR sync
+        working-directory: data/itcr
+        run: uv run itcr --year "$YEAR"

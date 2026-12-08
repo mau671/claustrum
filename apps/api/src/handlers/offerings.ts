@@ -1,0 +1,1153 @@
+import { Effect } from "effect";
+import { HttpApiBuilder } from "effect/http-api";
+
+import type {
+  GroupCreate,
+  GroupPatch,
+  GroupProfessorRef,
+  GroupResponse,
+  MeetingCreate,
+  MeetingResponse,
+  OfferingCreate,
+  OfferingIdParams,
+  OfferingPatch,
+  OfferingQuery,
+  OfferingResponse,
+  ProfessorCreate,
+  ProfessorResponse,
+} from "../domain/Writes";
+
+import { ClaustrumApi } from "../api/index";
+import { requireWrite } from "../domain/Auth";
+import {
+  WriteBatchError,
+  WriteConflictError,
+  WriteNotFoundError,
+  WriteValidationError,
+} from "../domain/Writes";
+import { Database, type SqlClient } from "../services/Database";
+import {
+  MAX_BATCH_SIZE,
+  assertInactiveAccess,
+  mapReadErrors,
+  mapTransaction,
+  runBatch,
+  toBoolean,
+} from "./writeSupport";
+
+const ensureCourseType = (sql: SqlClient, code: string | null | undefined) =>
+  code
+    ? sql.unsafe(
+        `INSERT INTO public.course_type (code, name)
+         VALUES ($1, $1)
+         ON CONFLICT (code)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [code],
+      )
+    : Effect.void;
+
+const ensureGroupType = (sql: SqlClient, code: string | null | undefined) =>
+  code
+    ? sql.unsafe(
+        `INSERT INTO public.group_type (code, name)
+         VALUES ($1, $1)
+         ON CONFLICT (code)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [code],
+      )
+    : Effect.void;
+
+// ---------------------------------------------------------------------------
+// Rows and mappers
+// ---------------------------------------------------------------------------
+
+interface OfferingRow {
+  id: number | string;
+  course_id: number | string;
+  course_code: string;
+  course_name: string;
+  campus_id: number | string;
+  campus_code: string;
+  campus_name: string;
+  academic_unit_id: number | string;
+  academic_unit_code: string;
+  academic_unit_name: string;
+  academic_term_id: number | string;
+  year: number | string;
+  modality: string;
+  period: number | string;
+  term_display_name: string;
+  credits_snapshot: number | string;
+  weekly_hours_snapshot: number | string;
+  course_type: string | null;
+  is_active: boolean;
+}
+
+const mapOffering = (r: OfferingRow): OfferingResponse => ({
+  id: Number(r.id),
+  courseId: Number(r.course_id),
+  courseCode: r.course_code,
+  courseName: r.course_name,
+  campusId: Number(r.campus_id),
+  campusCode: r.campus_code,
+  campusName: r.campus_name,
+  academicUnitId: Number(r.academic_unit_id),
+  academicUnitCode: r.academic_unit_code,
+  academicUnitName: r.academic_unit_name,
+  termId: Number(r.academic_term_id),
+  year: Number(r.year),
+  modality: r.modality,
+  period: Number(r.period),
+  termDisplayName: r.term_display_name,
+  credits: Number(r.credits_snapshot),
+  weeklyHours: Number(r.weekly_hours_snapshot),
+  courseType: r.course_type ?? null,
+  active: Boolean(r.is_active),
+});
+
+interface GroupRow {
+  id: number | string;
+  course_offering_id: number | string;
+  group_code: string;
+  group_type: string;
+  capacity: number | string;
+  is_active: boolean;
+}
+
+interface MeetingRow {
+  id: number | string;
+  weekday: number | string;
+  starts_at: string;
+  ends_at: string;
+  classroom: string | null;
+  room_id: number | string | null;
+}
+
+const mapMeeting = (r: MeetingRow): MeetingResponse => ({
+  id: Number(r.id),
+  weekday: Number(r.weekday),
+  startsAt: String(r.starts_at),
+  endsAt: String(r.ends_at),
+  classroom: r.classroom ?? null,
+  roomId: r.room_id === null || r.room_id === undefined ? null : Number(r.room_id),
+});
+
+interface ProfessorRow {
+  id: number | string;
+  full_name: string;
+  is_active: boolean;
+}
+
+const mapProfessor = (r: ProfessorRow): ProfessorResponse => ({
+  id: Number(r.id),
+  fullName: r.full_name,
+  active: Boolean(r.is_active),
+});
+
+const offeringSelect = `
+  SELECT co.id, co.course_id, c.code AS course_code, c.name AS course_name,
+         co.campus_id, ca.code AS campus_code, ca.name AS campus_name,
+         co.academic_unit_id, au.code AS academic_unit_code, au.name AS academic_unit_name,
+         co.academic_term_id, at.year, am.code AS modality, at.period_number AS period,
+         at.display_name AS term_display_name,
+         co.credits_snapshot, co.weekly_hours_snapshot, co.course_type, co.is_active
+  FROM public.course_offering co
+  JOIN public.course c ON c.id = co.course_id
+  JOIN public.campus ca ON ca.id = co.campus_id
+  JOIN public.academic_unit au ON au.id = co.academic_unit_id
+  JOIN public.academic_term at ON at.id = co.academic_term_id
+  JOIN public.academic_modality am ON am.id = at.academic_modality_id`;
+
+const groupSelect = `
+  SELECT g.id, g.course_offering_id, g.group_code::TEXT AS group_code,
+         g.group_type, g.capacity, g.is_active
+  FROM public.course_offering_group g`;
+
+// ---------------------------------------------------------------------------
+// Resolution helpers
+// ---------------------------------------------------------------------------
+
+const resolveCampusId = (
+  sql: SqlClient,
+  payload: { campusId?: number; campusCode?: string; campus?: string },
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    if (payload.campusId !== undefined) return payload.campusId;
+    const code = payload.campusCode ?? payload.campus;
+    if (!code) {
+      return yield* new WriteValidationError({ error: "Debe indicar campus o campusId" });
+    }
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.campus WHERE code = $1",
+      [code],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({ error: `Campus ${code} no encontrado` });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveUnitId = (
+  sql: SqlClient,
+  payload: { academicUnitId?: number; academicUnitCode?: string; unit?: string },
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    if (payload.academicUnitId !== undefined) return payload.academicUnitId;
+    const code = payload.academicUnitCode ?? payload.unit;
+    if (!code) {
+      return yield* new WriteValidationError({
+        error: "Debe indicar la unidad académica o academicUnitId",
+      });
+    }
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.academic_unit WHERE code = $1",
+      [code],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({
+        error: `Unidad académica ${code} no encontrada`,
+      });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveCourse = (
+  sql: SqlClient,
+  payload: { courseId?: number; courseCode?: string; course?: string },
+): Effect.Effect<
+  { id: number; defaultCredits: number; defaultWeeklyHours: number },
+  WriteValidationError | Error
+> =>
+  Effect.gen(function* () {
+    const code = payload.courseCode ?? payload.course;
+    const rows = yield* sql.unsafe<{
+      id: number | string;
+      default_credits: number | string;
+      default_weekly_hours: number | string;
+    }>(
+      payload.courseId !== undefined
+        ? "SELECT id, default_credits, default_weekly_hours FROM public.course WHERE id = $1"
+        : "SELECT id, default_credits, default_weekly_hours FROM public.course WHERE code = $1",
+      [payload.courseId ?? code ?? null],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({
+        error: `Curso ${payload.courseId ?? code ?? ""} no encontrado`,
+      });
+    }
+    return {
+      id: Number(rows[0].id),
+      defaultCredits: Number(rows[0].default_credits),
+      defaultWeeklyHours: Number(rows[0].default_weekly_hours),
+    };
+  });
+
+const resolveTerm = (
+  sql: SqlClient,
+  payload: { termId?: number; year?: number; modality?: string; period?: number },
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    if (payload.termId !== undefined) {
+      const rows = yield* sql.unsafe<{ id: number | string }>(
+        "SELECT id FROM public.academic_term WHERE id = $1",
+        [payload.termId],
+      );
+      if (!rows[0]) {
+        return yield* new WriteValidationError({ error: "Periodo académico no encontrado" });
+      }
+      return Number(rows[0].id);
+    }
+
+    if (!payload.year || !payload.modality || !payload.period) {
+      return yield* new WriteValidationError({
+        error: "Debe indicar termId o (year, modality, period)",
+      });
+    }
+
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      `SELECT at.id
+       FROM public.academic_term at
+       JOIN public.academic_modality am ON am.id = at.academic_modality_id
+       WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
+      [payload.year, payload.modality, payload.period],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({
+        error: `Periodo ${payload.year}/${payload.modality}/${payload.period} no encontrado`,
+      });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveGroup = (
+  sql: SqlClient,
+  offeringId: number,
+  groupCode: string,
+): Effect.Effect<GroupRow, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<GroupRow>(
+      `${groupSelect} WHERE g.course_offering_id = $1 AND g.group_code = $2::smallint`,
+      [offeringId, groupCode],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({
+        error: `Grupo ${groupCode} no encontrado`,
+      });
+    }
+    return rows[0];
+  });
+
+const resolveProfessor = (
+  sql: SqlClient,
+  ref: GroupProfessorRef,
+  createIfMissing: boolean,
+): Effect.Effect<ProfessorRow, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    let id: number | undefined;
+    let fullName: string | undefined;
+
+    if (typeof ref === "string") {
+      fullName = ref;
+    } else {
+      id = ref.id;
+      fullName = ref.fullName;
+    }
+
+    if (id !== undefined) {
+      const rows = yield* sql.unsafe<ProfessorRow>(
+        "SELECT id, full_name, is_active FROM public.professor WHERE id = $1",
+        [id],
+      );
+      if (!rows[0]) {
+        return yield* new WriteValidationError({ error: "Profesor no encontrado" });
+      }
+      return rows[0];
+    }
+
+    if (!fullName) {
+      return yield* new WriteValidationError({ error: "Debe indicar id o fullName del profesor" });
+    }
+
+    const rows = yield* sql.unsafe<ProfessorRow>(
+      "SELECT id, full_name, is_active FROM public.professor WHERE full_name = $1",
+      [fullName],
+    );
+    if (rows[0]) {
+      if (!rows[0].is_active) {
+        const restored = yield* sql.unsafe<ProfessorRow>(
+          `UPDATE public.professor SET is_active = TRUE, deactivated_at = NULL
+           WHERE id = $1 RETURNING id, full_name, is_active`,
+          [rows[0].id],
+        );
+        return restored[0];
+      }
+      return rows[0];
+    }
+
+    if (!createIfMissing) {
+      return yield* new WriteValidationError({ error: `Profesor ${fullName} no encontrado` });
+    }
+
+    const inserted = yield* sql.unsafe<ProfessorRow>(
+      `INSERT INTO public.professor (full_name) VALUES ($1)
+       RETURNING id, full_name, is_active`,
+      [fullName],
+    );
+    return inserted[0];
+  });
+
+const resolveRoomId = (
+  sql: SqlClient,
+  campusId: number,
+  classroom: string | null | undefined,
+): Effect.Effect<number | null, Error> =>
+  Effect.gen(function* () {
+    if (!classroom) return null;
+    const normalized = classroom.trim().toUpperCase();
+    const match = /^([A-Z0-9]{1,5})-(\d{1,3})$/.exec(normalized);
+    if (!match) {
+      const rows = yield* sql.unsafe<{ id: number | string }>(
+        "SELECT id FROM public.room WHERE campus_id = $1 AND code = $2",
+        [campusId, normalized],
+      );
+      return rows[0] ? Number(rows[0].id) : null;
+    }
+
+    const building = match[1];
+    const number = Number(match[2]);
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      `INSERT INTO public.room (campus_id, building, number)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (campus_id, building, number)
+       DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+       RETURNING id`,
+      [campusId, building, number],
+    );
+    return Number(rows[0].id);
+  });
+
+// ---------------------------------------------------------------------------
+// Loaders
+// ---------------------------------------------------------------------------
+
+const loadGroupProfessors = (
+  sql: SqlClient,
+  groupId: number,
+): Effect.Effect<ProfessorResponse[], Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<ProfessorRow>(
+      `SELECT p.id, p.full_name, p.is_active
+       FROM public.course_offering_group_professor cogp
+       JOIN public.professor p ON p.id = cogp.professor_id
+       WHERE cogp.course_offering_group_id = $1 AND cogp.is_active = TRUE
+       ORDER BY p.full_name`,
+      [groupId],
+    );
+    return rows.map(mapProfessor);
+  });
+
+const loadGroupMeetings = (
+  sql: SqlClient,
+  groupId: number,
+  includeInactive = false,
+): Effect.Effect<MeetingResponse[], Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<MeetingRow>(
+      `SELECT id, weekday, starts_at, ends_at, classroom, room_id
+       FROM public.course_offering_meeting
+       WHERE course_offering_group_id = $1
+         AND ($2::boolean IS TRUE OR is_active = TRUE)
+       ORDER BY weekday, starts_at`,
+      [groupId, includeInactive],
+    );
+    return rows.map(mapMeeting);
+  });
+
+const loadGroup = (
+  sql: SqlClient,
+  row: GroupRow,
+  includeInactive = false,
+): Effect.Effect<GroupResponse, Error> =>
+  Effect.gen(function* () {
+    const professors = yield* loadGroupProfessors(sql, Number(row.id));
+    const meetings = yield* loadGroupMeetings(sql, Number(row.id), includeInactive);
+    return {
+      id: Number(row.id),
+      offeringId: Number(row.course_offering_id),
+      groupCode: row.group_code,
+      groupType: row.group_type,
+      capacity: Number(row.capacity),
+      active: Boolean(row.is_active),
+      professors,
+      meetings,
+    };
+  });
+
+const loadGroups = (
+  sql: SqlClient,
+  offeringId: number,
+  includeInactive = false,
+): Effect.Effect<GroupResponse[], Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<GroupRow>(
+      `${groupSelect}
+       WHERE g.course_offering_id = $1
+         AND ($2::boolean IS TRUE OR g.is_active = TRUE)
+       ORDER BY g.group_code::int`,
+      [offeringId, includeInactive],
+    );
+    const groups: GroupResponse[] = [];
+    for (const row of rows) {
+      groups.push(yield* loadGroup(sql, row, includeInactive));
+    }
+    return groups;
+  });
+
+const loadOffering = (
+  sql: SqlClient,
+  id: number,
+  includeGroups: boolean,
+): Effect.Effect<OfferingResponse, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<OfferingRow>(`${offeringSelect} WHERE co.id = $1`, [id]);
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: "Oferta no encontrada" });
+    }
+    const offering = mapOffering(rows[0]);
+    if (!includeGroups) return offering;
+    return { ...offering, groups: yield* loadGroups(sql, id) };
+  });
+
+// ---------------------------------------------------------------------------
+// Write operations
+// ---------------------------------------------------------------------------
+
+const createGroupForOffering = (
+  sql: SqlClient,
+  offeringId: number,
+  campusId: number,
+  payload: GroupCreate,
+): Effect.Effect<GroupResponse, WriteConflictError | WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    yield* ensureGroupType(sql, payload.groupType);
+    const existing = yield* sql.unsafe<GroupRow>(
+      `${groupSelect}
+       WHERE g.course_offering_id = $1 AND g.group_code = $2 FOR UPDATE`,
+      [offeringId, payload.groupCode],
+    );
+
+    let group: GroupRow;
+    if (existing[0]) {
+      if (existing[0].is_active) {
+        return yield* new WriteConflictError({
+          error: `El grupo ${payload.groupCode} ya existe en la oferta`,
+        });
+      }
+      const rows = yield* sql.unsafe<GroupRow>(
+        `UPDATE public.course_offering_group
+         SET group_type = $2, capacity = COALESCE($3, capacity),
+             is_active = TRUE, deactivated_at = NULL
+         WHERE id = $1
+         RETURNING id, course_offering_id, group_code::TEXT AS group_code,
+                   group_type, capacity, is_active`,
+        [existing[0].id, payload.groupType, payload.capacity ?? null],
+      );
+      group = rows[0];
+    } else {
+      const rows = yield* sql.unsafe<GroupRow>(
+        `INSERT INTO public.course_offering_group
+           (course_offering_id, group_code, group_type, capacity)
+         VALUES ($1, $2::smallint, $3, $4)
+         RETURNING id, course_offering_id, group_code::TEXT AS group_code,
+                   group_type, capacity, is_active`,
+        [offeringId, payload.groupCode, payload.groupType, payload.capacity ?? 0],
+      );
+      group = rows[0];
+    }
+
+    const groupId = Number(group.id);
+
+    for (const ref of payload.professors ?? []) {
+      const professor = yield* resolveProfessor(sql, ref, true);
+      yield* sql.unsafe(
+        `INSERT INTO public.course_offering_group_professor
+           (course_offering_group_id, professor_id, is_active)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (course_offering_group_id, professor_id)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [groupId, professor.id],
+      );
+    }
+
+    for (const meeting of payload.meetings ?? []) {
+      const roomId = meeting.roomId ?? (yield* resolveRoomId(sql, campusId, meeting.classroom));
+      yield* sql.unsafe(
+        `INSERT INTO public.course_offering_meeting
+           (course_offering_group_id, weekday, starts_at, ends_at, classroom, room_id, is_active)
+         VALUES ($1, $2, $3::time, $4::time, $5, $6, TRUE)
+         ON CONFLICT (course_offering_group_id, weekday, starts_at, ends_at)
+         DO UPDATE SET classroom = EXCLUDED.classroom, room_id = EXCLUDED.room_id,
+                       is_active = TRUE, deactivated_at = NULL`,
+        [
+          groupId,
+          meeting.weekday,
+          meeting.startsAt,
+          meeting.endsAt,
+          meeting.classroom ?? null,
+          roomId,
+        ],
+      );
+    }
+
+    return yield* loadGroup(sql, group);
+  });
+
+const createOffering = (
+  sql: SqlClient,
+  payload: OfferingCreate,
+): Effect.Effect<
+  OfferingResponse,
+  WriteConflictError | WriteValidationError | WriteNotFoundError | Error
+> =>
+  Effect.gen(function* () {
+    const course = yield* resolveCourse(sql, payload);
+    const campusId = yield* resolveCampusId(sql, payload);
+    const unitId = yield* resolveUnitId(sql, payload);
+    const termId = yield* resolveTerm(sql, payload);
+    yield* ensureCourseType(sql, payload.courseType);
+
+    const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+      `SELECT id, is_active FROM public.course_offering
+       WHERE course_id = $1 AND campus_id = $2 AND academic_unit_id = $3
+         AND academic_term_id = $4
+       FOR UPDATE`,
+      [course.id, campusId, unitId, termId],
+    );
+
+    let offeringId: number;
+    if (existing[0]) {
+      if (existing[0].is_active) {
+        return yield* new WriteConflictError({
+          error: "La oferta ya existe para ese curso, campus, unidad y periodo",
+        });
+      }
+      yield* sql.unsafe(
+        `UPDATE public.course_offering
+         SET credits_snapshot = $2, weekly_hours_snapshot = $3, course_type = $4,
+             is_active = TRUE, deactivated_at = NULL
+         WHERE id = $1`,
+        [
+          existing[0].id,
+          payload.credits ?? course.defaultCredits,
+          payload.weeklyHours ?? course.defaultWeeklyHours,
+          payload.courseType ?? null,
+        ],
+      );
+      offeringId = Number(existing[0].id);
+    } else {
+      const inserted = yield* sql.unsafe<{ id: number | string }>(
+        `INSERT INTO public.course_offering
+           (course_id, campus_id, academic_unit_id, academic_term_id,
+            credits_snapshot, weekly_hours_snapshot, course_type, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+         RETURNING id`,
+        [
+          course.id,
+          campusId,
+          unitId,
+          termId,
+          payload.credits ?? course.defaultCredits,
+          payload.weeklyHours ?? course.defaultWeeklyHours,
+          payload.courseType ?? null,
+        ],
+      );
+      offeringId = Number(inserted[0].id);
+    }
+
+    for (const group of payload.groups ?? []) {
+      yield* createGroupForOffering(sql, offeringId, campusId, group);
+    }
+
+    return yield* loadOffering(sql, offeringId, true);
+  });
+
+const patchOffering = (sql: SqlClient, params: OfferingIdParams, payload: OfferingPatch) =>
+  Effect.gen(function* () {
+    if (payload.courseType !== undefined) {
+      yield* ensureCourseType(sql, payload.courseType);
+    }
+    const values: unknown[] = [params.id];
+    const assignments: string[] = [];
+    if (payload.credits !== undefined) {
+      values.push(payload.credits);
+      assignments.push(`credits_snapshot = $${values.length}`);
+    }
+    if (payload.weeklyHours !== undefined) {
+      values.push(payload.weeklyHours);
+      assignments.push(`weekly_hours_snapshot = $${values.length}`);
+    }
+    if (payload.courseType !== undefined) {
+      values.push(payload.courseType);
+      assignments.push(`course_type = $${values.length}`);
+    }
+    if (payload.active !== undefined) {
+      values.push(payload.active);
+      assignments.push(`is_active = $${values.length}`);
+      assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+    }
+    if (assignments.length === 0) {
+      return yield* new WriteValidationError({ error: "Nada que actualizar" });
+    }
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      `UPDATE public.course_offering SET ${assignments.join(", ")}
+       WHERE id = $1 AND is_active = TRUE
+       RETURNING id`,
+      values,
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: "Oferta no encontrada" });
+    }
+    return yield* patchOfferingLoad(sql, Number(rows[0].id));
+  });
+
+const patchOfferingLoad = (sql: SqlClient, id: number) => loadOffering(sql, id, true);
+
+const deleteOffering = (sql: SqlClient, params: OfferingIdParams) =>
+  Effect.gen(function* () {
+    yield* sql.unsafe(
+      `UPDATE public.course_offering SET is_active = FALSE, deactivated_at = NOW()
+       WHERE id = $1`,
+      [params.id],
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group_professor
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id IN (
+         SELECT id FROM public.course_offering_group WHERE course_offering_id = $1
+       )`,
+      [params.id],
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_meeting
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id IN (
+         SELECT id FROM public.course_offering_group WHERE course_offering_id = $1
+       )`,
+      [params.id],
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_id = $1`,
+      [params.id],
+    );
+  });
+
+const patchGroup = (sql: SqlClient, offeringId: number, groupCode: string, payload: GroupPatch) =>
+  Effect.gen(function* () {
+    const group = yield* resolveGroup(sql, offeringId, groupCode);
+    if (payload.groupType !== undefined) {
+      yield* ensureGroupType(sql, payload.groupType);
+    }
+    const values: unknown[] = [group.id];
+    const assignments: string[] = [];
+    if (payload.groupType !== undefined) {
+      values.push(payload.groupType);
+      assignments.push(`group_type = $${values.length}`);
+    }
+    if (payload.capacity !== undefined) {
+      values.push(payload.capacity);
+      assignments.push(`capacity = $${values.length}`);
+    }
+    if (payload.active !== undefined) {
+      values.push(payload.active);
+      assignments.push(`is_active = $${values.length}`);
+      assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+    }
+    if (assignments.length === 0) {
+      return yield* new WriteValidationError({ error: "Nada que actualizar" });
+    }
+    const rows = yield* sql.unsafe<GroupRow>(
+      `UPDATE public.course_offering_group SET ${assignments.join(", ")}
+       WHERE id = $1
+       RETURNING id, course_offering_id, group_code::TEXT AS group_code,
+                 group_type, capacity, is_active`,
+      values,
+    );
+    return yield* loadGroup(sql, rows[0], true);
+  });
+
+const deleteGroup = (sql: SqlClient, offeringId: number, groupCode: string) =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      `SELECT id FROM public.course_offering_group
+       WHERE course_offering_id = $1 AND group_code = $2::smallint`,
+      [offeringId, groupCode],
+    );
+    if (!rows[0]) return;
+    const groupId = Number(rows[0].id);
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group SET is_active = FALSE, deactivated_at = NOW()
+       WHERE id = $1`,
+      [groupId],
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group_professor
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id = $1`,
+      [groupId],
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_meeting
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id = $1`,
+      [groupId],
+    );
+  });
+
+const addGroupProfessors = (
+  sql: SqlClient,
+  groupId: number,
+  payload: ProfessorCreate | readonly ProfessorCreate[],
+  replace: boolean,
+) =>
+  Effect.gen(function* () {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length > MAX_BATCH_SIZE) {
+      return yield* new WriteBatchError({
+        index: MAX_BATCH_SIZE,
+        path: "/professors",
+        message: `Máximo ${MAX_BATCH_SIZE} elementos por solicitud`,
+      });
+    }
+
+    if (replace) {
+      yield* sql.unsafe(
+        `UPDATE public.course_offering_group_professor
+         SET is_active = FALSE, deactivated_at = NOW()
+         WHERE course_offering_group_id = $1`,
+        [groupId],
+      );
+    }
+
+    for (const item of items) {
+      const professor = yield* resolveProfessor(sql, item.fullName, true);
+      yield* sql.unsafe(
+        `INSERT INTO public.course_offering_group_professor
+           (course_offering_group_id, professor_id, is_active)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (course_offering_group_id, professor_id)
+         DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+        [groupId, professor.id],
+      );
+    }
+
+    return yield* loadGroupProfessors(sql, groupId);
+  });
+
+const removeGroupProfessors = (
+  sql: SqlClient,
+  groupId: number,
+  payload: ProfessorCreate | readonly ProfessorCreate[],
+) =>
+  Effect.gen(function* () {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length > MAX_BATCH_SIZE) {
+      return yield* new WriteBatchError({
+        index: MAX_BATCH_SIZE,
+        path: "/professors",
+        message: `Máximo ${MAX_BATCH_SIZE} elementos por solicitud`,
+      });
+    }
+    for (const item of items) {
+      const rows = yield* sql.unsafe<{ id: number | string }>(
+        "SELECT id FROM public.professor WHERE full_name = $1",
+        [item.fullName],
+      );
+      if (rows[0]) {
+        yield* sql.unsafe(
+          `UPDATE public.course_offering_group_professor
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE course_offering_group_id = $1 AND professor_id = $2`,
+          [groupId, rows[0].id],
+        );
+      }
+    }
+    return yield* loadGroupProfessors(sql, groupId);
+  });
+
+const addGroupMeetings = (
+  sql: SqlClient,
+  groupId: number,
+  campusId: number,
+  payload: MeetingCreate | readonly MeetingCreate[],
+  replace: boolean,
+) =>
+  Effect.gen(function* () {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length > MAX_BATCH_SIZE) {
+      return yield* new WriteBatchError({
+        index: MAX_BATCH_SIZE,
+        path: "/meetings",
+        message: `Máximo ${MAX_BATCH_SIZE} elementos por solicitud`,
+      });
+    }
+
+    if (replace) {
+      yield* sql.unsafe(
+        `UPDATE public.course_offering_meeting
+         SET is_active = FALSE, deactivated_at = NOW()
+         WHERE course_offering_group_id = $1`,
+        [groupId],
+      );
+    }
+
+    for (const item of items) {
+      const roomId = item.roomId ?? (yield* resolveRoomId(sql, campusId, item.classroom));
+      yield* sql.unsafe(
+        `INSERT INTO public.course_offering_meeting
+           (course_offering_group_id, weekday, starts_at, ends_at, classroom, room_id, is_active)
+         VALUES ($1, $2, $3::time, $4::time, $5, $6, TRUE)
+         ON CONFLICT (course_offering_group_id, weekday, starts_at, ends_at)
+         DO UPDATE SET classroom = EXCLUDED.classroom, room_id = EXCLUDED.room_id,
+                       is_active = TRUE, deactivated_at = NULL`,
+        [groupId, item.weekday, item.startsAt, item.endsAt, item.classroom ?? null, roomId],
+      );
+    }
+
+    return yield* loadGroupMeetings(sql, groupId);
+  });
+
+const removeGroupMeetings = (
+  sql: SqlClient,
+  groupId: number,
+  payload: MeetingCreate | readonly MeetingCreate[],
+) =>
+  Effect.gen(function* () {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length > MAX_BATCH_SIZE) {
+      return yield* new WriteBatchError({
+        index: MAX_BATCH_SIZE,
+        path: "/meetings",
+        message: `Máximo ${MAX_BATCH_SIZE} elementos por solicitud`,
+      });
+    }
+    for (const item of items) {
+      yield* sql.unsafe(
+        `UPDATE public.course_offering_meeting
+         SET is_active = FALSE, deactivated_at = NOW()
+         WHERE course_offering_group_id = $1 AND weekday = $2
+           AND starts_at = $3::time AND ends_at = $4::time`,
+        [groupId, item.weekday, item.startsAt, item.endsAt],
+      );
+    }
+    return yield* loadGroupMeetings(sql, groupId);
+  });
+
+const listOfferings = (sql: SqlClient, query: OfferingQuery) =>
+  Effect.gen(function* () {
+    const includeInactive = toBoolean(query.includeInactive);
+    yield* assertInactiveAccess(includeInactive);
+
+    const where: string[] = [];
+    const values: unknown[] = [];
+
+    if (!includeInactive) {
+      where.push("co.is_active = TRUE");
+    }
+    if (query.course) {
+      values.push(query.course);
+      where.push(`c.code = $${values.length}`);
+    }
+    if (query.campus) {
+      values.push(query.campus);
+      where.push(`ca.code = $${values.length}`);
+    }
+    if (query.unit) {
+      values.push(query.unit);
+      where.push(`au.code = $${values.length}`);
+    }
+    if (query.year) {
+      values.push(query.year);
+      where.push(`at.year = $${values.length}`);
+    }
+    if (query.modality) {
+      values.push(query.modality);
+      where.push(`am.code = $${values.length}`);
+    }
+    if (query.period) {
+      values.push(query.period);
+      where.push(`at.period_number = $${values.length}`);
+    }
+
+    const limit = Math.min(Math.max(query.limit ?? 100, 1), 500);
+    const offset = Math.max(query.offset ?? 0, 0);
+    values.push(limit);
+    const limitParam = `$${values.length}`;
+    values.push(offset);
+    const offsetParam = `$${values.length}`;
+
+    const rows = yield* sql.unsafe<OfferingRow>(
+      `${offeringSelect}
+       ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
+       ORDER BY at.year DESC, at.period_number DESC, c.code ASC, co.id ASC
+       LIMIT ${limitParam} OFFSET ${offsetParam}`,
+      values,
+    );
+
+    if (query.include === "groups") {
+      const result: OfferingResponse[] = [];
+      for (const row of rows) {
+        const offering = mapOffering(row);
+        result.push({
+          ...offering,
+          groups: yield* loadGroups(sql, offering.id, includeInactive),
+        });
+      }
+      return result;
+    }
+
+    return rows.map(mapOffering);
+  });
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
+
+export const offeringsHandlers = HttpApiBuilder.group(
+  ClaustrumApi,
+  "offerings",
+  Effect.fn(function* (handlers) {
+    const db = yield* Database;
+    const sql = db as unknown as SqlClient;
+
+    return handlers
+      .handle("list", ({ query }) => mapReadErrors(listOfferings(sql, query)))
+      .handle("create", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          return yield* runBatch(sql, payload, "/offerings", (item) => createOffering(sql, item));
+        }),
+      )
+      .handle("updateOfferings", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          return yield* runBatch(sql, payload, "/offerings", (item) =>
+            patchOffering(sql, { id: item.id }, item),
+          );
+        }),
+      )
+      .handle("update", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          return yield* runBatch(sql, payload, `/offerings/${params.id}`, (item) =>
+            patchOffering(sql, params, item),
+          );
+        }),
+      )
+      .handle("remove", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          yield* mapTransaction(sql.withTransaction(deleteOffering(sql, params)), "/offerings");
+        }),
+      )
+      .handle("listGroups", ({ params, query }) =>
+        mapReadErrors(
+          Effect.gen(function* () {
+            const includeInactive = toBoolean(query.includeInactive);
+            yield* assertInactiveAccess(includeInactive);
+            yield* loadOffering(sql, params.id, false);
+            return yield* loadGroups(sql, params.id, includeInactive);
+          }),
+        ),
+      )
+      .handle("createGroup", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const offering = yield* loadOffering(sql, params.id, false);
+            return yield* runBatch(sql, payload, `/offerings/${params.id}/groups`, (item) =>
+              createGroupForOffering(sql, offering.id, offering.campusId, item),
+            );
+          }),
+          `/offerings/${params.id}/groups`,
+        ),
+      )
+      .handle("updateGroups", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          return yield* runBatch(sql, payload, `/offerings/${params.id}/groups`, (item) =>
+            patchGroup(sql, params.id, item.groupCode, item),
+          );
+        }),
+      )
+      .handle("updateGroup", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          return yield* runBatch(
+            sql,
+            payload,
+            `/offerings/${params.id}/groups/${params.groupCode}`,
+            (item) => patchGroup(sql, params.id, params.groupCode, item),
+          );
+        }),
+      )
+      .handle("deleteGroup", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("offering");
+          yield* mapTransaction(
+            sql.withTransaction(deleteGroup(sql, params.id, params.groupCode)),
+            "/groups",
+          );
+        }),
+      )
+      .handle("listGroupProfessors", ({ params }) =>
+        mapReadErrors(
+          Effect.gen(function* () {
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* loadGroupProfessors(sql, Number(group.id));
+          }),
+        ),
+      )
+      .handle("addGroupProfessors", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* sql.withTransaction(
+              addGroupProfessors(sql, Number(group.id), payload, false),
+            );
+          }),
+          "/professors",
+        ),
+      )
+      .handle("replaceGroupProfessors", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* sql.withTransaction(
+              addGroupProfessors(sql, Number(group.id), payload, true),
+            );
+          }),
+          "/professors",
+        ),
+      )
+      .handle("removeGroupProfessors", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* sql.withTransaction(
+              removeGroupProfessors(sql, Number(group.id), payload),
+            );
+          }),
+          "/professors",
+        ),
+      )
+      .handle("listGroupMeetings", ({ params }) =>
+        mapReadErrors(
+          Effect.gen(function* () {
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* loadGroupMeetings(sql, Number(group.id));
+          }),
+        ),
+      )
+      .handle("addGroupMeetings", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            const offering = yield* loadOffering(sql, params.id, false);
+            return yield* sql.withTransaction(
+              addGroupMeetings(sql, Number(group.id), offering.campusId, payload, false),
+            );
+          }),
+          "/meetings",
+        ),
+      )
+      .handle("replaceGroupMeetings", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            const offering = yield* loadOffering(sql, params.id, false);
+            return yield* sql.withTransaction(
+              addGroupMeetings(sql, Number(group.id), offering.campusId, payload, true),
+            );
+          }),
+          "/meetings",
+        ),
+      )
+      .handle("removeGroupMeetings", ({ params, payload }) =>
+        mapTransaction(
+          Effect.gen(function* () {
+            yield* requireWrite("offering");
+            const group = yield* resolveGroup(sql, params.id, params.groupCode);
+            return yield* sql.withTransaction(removeGroupMeetings(sql, Number(group.id), payload));
+          }),
+          "/meetings",
+        ),
+      );
+  }),
+);

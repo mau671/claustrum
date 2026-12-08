@@ -4,7 +4,35 @@ import { HttpApiBuilder } from "effect/http-api";
 import type { AcademicTerm, SuggestedTermQuery, TermsQuery } from "../domain/Terms";
 
 import { ClaustrumApi } from "../api/index";
+import { requireReadInactive } from "../domain/Auth";
 import { Database, type SqlClient } from "../services/Database";
+
+interface TermRow {
+  id: string | number;
+  year: string | number;
+  modality: string;
+  period: string | number;
+  display_name: string;
+  is_active?: boolean | string | null;
+}
+
+const TERM_COLUMNS = `
+  t.id,
+  t.year,
+  am.code AS modality,
+  t.period_number AS period,
+  t.display_name,
+  base.is_active
+`;
+
+const toTerm = (row: TermRow): AcademicTerm => ({
+  id: Number(row.id),
+  year: Number(row.year),
+  modality: row.modality,
+  period: Number(row.period),
+  displayName: row.display_name,
+  active: row.is_active === undefined || row.is_active === null ? true : Boolean(row.is_active),
+});
 
 export const termsHandlers = HttpApiBuilder.group(
   ClaustrumApi,
@@ -17,24 +45,16 @@ export const termsHandlers = HttpApiBuilder.group(
       active: () =>
         Effect.gen(function* () {
           const res = yield* sql
-            .unsafe<{
-              id: string | number;
-              academic_modality_id: string | number;
-              year: string | number;
-              period_number: string | number;
-              external_key: string;
-              display_name: string;
-            }>("SELECT * FROM public.get_active_academic_terms()")
+            .unsafe<TermRow>(
+              `SELECT ${TERM_COLUMNS}
+               FROM public.get_active_academic_terms() t
+               JOIN public.academic_modality am ON am.id = t.academic_modality_id
+               JOIN public.academic_term base ON base.id = t.id
+               ORDER BY t.year DESC, t.period_number DESC`,
+            )
             .pipe(Effect.orDie);
 
-          return res.map((r): AcademicTerm => ({
-            id: Number(r.id),
-            academic_modality_id: Number(r.academic_modality_id),
-            year: Number(r.year),
-            period_number: Number(r.period_number),
-            external_key: r.external_key,
-            display_name: r.display_name,
-          }));
+          return res.map(toTerm);
         }),
 
       suggested: ({ query }: { query: SuggestedTermQuery }) =>
@@ -52,72 +72,44 @@ export const termsHandlers = HttpApiBuilder.group(
 
       list: ({ query }: { query: TermsQuery }) =>
         Effect.gen(function* () {
-          if (query.studyPlanId && query.campusId) {
-            const res = yield* sql
-              .unsafe<{
-                id: string | number;
-                academic_modality_id: string | number;
-                year: string | number;
-                period_number: string | number;
-                external_key: string;
-                display_name: string;
-              }>("SELECT * FROM public.get_academic_terms_by_plan($1, $2)", [
-                query.studyPlanId,
-                query.campusId,
-              ])
-              .pipe(Effect.orDie);
-
-            return res.map((r): AcademicTerm => ({
-              id: Number(r.id),
-              academic_modality_id: Number(r.academic_modality_id),
-              year: Number(r.year),
-              period_number: Number(r.period_number),
-              external_key: r.external_key,
-              display_name: r.display_name,
-            }));
+          const includeInactive = query.includeInactive === "true";
+          if (includeInactive) {
+            yield* requireReadInactive();
           }
 
           if (query.studyPlanId) {
             const res = yield* sql
-              .unsafe<{
-                id: string | number;
-                academic_modality_id: string | number;
-                year: string | number;
-                period_number: string | number;
-                external_key: string;
-                display_name: string;
-              }>("SELECT * FROM public.get_academic_terms_by_plan($1, NULL)", [query.studyPlanId])
+              .unsafe<TermRow>(
+                `SELECT ${TERM_COLUMNS}
+                 FROM public.get_academic_terms_by_plan($1, $2) t
+                 JOIN public.academic_modality am ON am.id = t.academic_modality_id
+                 JOIN public.academic_term base ON base.id = t.id
+                 ORDER BY t.year DESC, t.period_number DESC`,
+                [query.studyPlanId, query.campusId ?? null],
+              )
               .pipe(Effect.orDie);
 
-            return res.map((r): AcademicTerm => ({
-              id: Number(r.id),
-              academic_modality_id: Number(r.academic_modality_id),
-              year: Number(r.year),
-              period_number: Number(r.period_number),
-              external_key: r.external_key,
-              display_name: r.display_name,
-            }));
+            return res.map(toTerm);
           }
 
           const res = yield* sql
-            .unsafe<{
-              id: string | number;
-              academic_modality_id: string | number;
-              year: string | number;
-              period_number: string | number;
-              external_key: string;
-              display_name: string;
-            }>("SELECT * FROM public.academic_term ORDER BY year DESC, period_number DESC")
+            .unsafe<TermRow>(
+              `SELECT
+                 t.id,
+                 t.year,
+                 am.code AS modality,
+                 t.period_number AS period,
+                 t.display_name,
+                 t.is_active
+               FROM public.academic_term t
+               JOIN public.academic_modality am ON am.id = t.academic_modality_id
+               WHERE ($1::boolean IS TRUE OR t.is_active = TRUE)
+               ORDER BY t.year DESC, t.period_number DESC`,
+              [includeInactive],
+            )
             .pipe(Effect.orDie);
 
-          return res.map((r): AcademicTerm => ({
-            id: Number(r.id),
-            academic_modality_id: Number(r.academic_modality_id),
-            year: Number(r.year),
-            period_number: Number(r.period_number),
-            external_key: r.external_key,
-            display_name: r.display_name,
-          }));
+          return res.map(toTerm);
         }),
     });
   }),

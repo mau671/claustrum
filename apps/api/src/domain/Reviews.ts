@@ -49,6 +49,22 @@ export type ReviewReportReason = typeof ReviewReportReason.Type;
 
 export const CourseCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z]{2,4}\d{3,4}$/)));
 
+const ReviewProfessorId = Schema.Union([
+  Schema.NonEmptyString,
+  Schema.Number.pipe(Schema.check(Schema.isInt())),
+]);
+
+export const ReviewTermRef = Schema.Struct({
+  year: Schema.Number.pipe(Schema.check(Schema.isInt())),
+  modality: Schema.NonEmptyString,
+  period: Schema.Number.pipe(Schema.check(Schema.isInt())),
+});
+export type ReviewTermRef = typeof ReviewTermRef.Type;
+
+export class GetReviewQuery extends Schema.Class<GetReviewQuery>("GetReviewQuery")({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+}) {}
+
 export class ListReviewsQuery extends Schema.Class<ListReviewsQuery>("ListReviewsQuery")({
   professorId: Schema.String,
   courseId: Schema.optional(Schema.NumberFromString),
@@ -92,15 +108,21 @@ export const PublicReviewItem = Schema.Struct({
 export type PublicReviewItem = typeof PublicReviewItem.Type;
 
 export class CreateReviewPayload extends Schema.Class<CreateReviewPayload>("CreateReviewPayload")({
-  professorId: Schema.NonEmptyString,
+  professorId: Schema.optional(Schema.NullOr(ReviewProfessorId)),
+  professorName: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
   courseCodes: Schema.Array(CourseCode),
   academicTermId: Schema.optional(Schema.NullOr(Schema.Number.pipe(Schema.check(Schema.isInt())))),
+  term: Schema.optional(Schema.NullOr(ReviewTermRef)),
   comment: Schema.String.pipe(Schema.check(Schema.isBetweenLength(5, 1000))),
   easeScore: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
   qualityScore: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
-  clarityScore: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
-  fairnessScore: Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
-  attendanceRequired: Schema.Boolean,
+  clarityScore: Schema.optional(
+    Schema.NullOr(Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 })))),
+  ),
+  fairnessScore: Schema.optional(
+    Schema.NullOr(Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 10 })))),
+  ),
+  attendanceRequired: Schema.optional(Schema.NullOr(Schema.Boolean)),
   gradeReceived: Schema.optional(
     Schema.NullOr(
       Schema.Union([
@@ -112,18 +134,31 @@ export class CreateReviewPayload extends Schema.Class<CreateReviewPayload>("Crea
       ]),
     ),
   ),
-  engagementLevel: Schema.Number.pipe(
-    Schema.check(Schema.isInt()),
-    Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })),
+  engagementLevel: Schema.optional(
+    Schema.NullOr(
+      Schema.Number.pipe(
+        Schema.check(Schema.isInt()),
+        Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })),
+      ),
+    ),
   ),
   tags: Schema.Array(ReviewTag),
-  turnstileToken: Schema.NonEmptyString,
+  createdAt: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
+  turnstileToken: Schema.optional(Schema.NonEmptyString),
 }) {}
+
+export const CreateReviewPayloadBatch = Schema.Union([
+  CreateReviewPayload,
+  Schema.Array(CreateReviewPayload).check(Schema.isMaxLength(200)),
+]);
+export type CreateReviewPayloadBatch = typeof CreateReviewPayloadBatch.Type;
 
 export const CreatedReviewSummary = Schema.Struct({
   id: Schema.Number,
   status: Schema.String,
   created_at: Schema.String,
+  created: Schema.optional(Schema.Boolean),
+  restored: Schema.optional(Schema.Boolean),
 });
 export type CreatedReviewSummary = typeof CreatedReviewSummary.Type;
 
@@ -157,8 +192,9 @@ export type ReviewDetail = typeof ReviewDetail.Type;
 export class ModerateReviewPayload extends Schema.Class<ModerateReviewPayload>(
   "ModerateReviewPayload",
 )({
-  status: Schema.Literals(["approved", "rejected"]),
+  status: Schema.optional(Schema.Literals(["approved", "rejected"])),
   reason: Schema.optional(Schema.NullOr(Schema.String)),
+  active: Schema.optional(Schema.Boolean),
 }) {}
 
 export const ModeratedReviewSummary = Schema.Struct({

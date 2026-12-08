@@ -49,11 +49,11 @@ interface RawProfessorCourseRow {
 
 interface RawProfessorTermRow {
   id: number | string;
-  academic_modality_id: number | string;
   year: number | string;
-  period_number: number | string;
-  external_key: string;
+  modality: string;
+  period: number | string;
   display_name: string;
+  is_active: boolean;
 }
 
 interface RawProfessorHistoryRow {
@@ -236,18 +236,24 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
       getTerms: ({ params }) =>
         Effect.gen(function* () {
           const rows = yield* sql
-            .unsafe<RawProfessorTermRow>("SELECT * FROM public.get_professor_offering_terms($1)", [
-              params.id,
-            ])
+            .unsafe<RawProfessorTermRow>(
+              `SELECT t.id, t.year, am.code AS modality, t.period_number AS period,
+                      t.display_name, base.is_active
+               FROM public.get_professor_offering_terms($1) t
+               JOIN public.academic_modality am ON am.id = t.academic_modality_id
+               JOIN public.academic_term base ON base.id = t.id
+               ORDER BY t.year DESC, t.period_number DESC, t.id DESC`,
+              [params.id],
+            )
             .pipe(Effect.orDie);
 
           return rows.map((r) => ({
             id: Number(r.id),
-            academic_modality_id: Number(r.academic_modality_id),
             year: Number(r.year),
-            period_number: Number(r.period_number),
-            external_key: r.external_key,
-            display_name: r.display_name,
+            modality: r.modality,
+            period: Number(r.period),
+            displayName: r.display_name,
+            active: Boolean(r.is_active),
           }));
         }),
 

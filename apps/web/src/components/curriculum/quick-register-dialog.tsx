@@ -317,7 +317,7 @@ export function QuickRegisterDialog({
                 {(term) => (
                   <ComboboxItem key={term.id} value={term}>
                     <span className="block min-w-0 flex-1 truncate text-xs">
-                      {formatTermNameWithoutYear(term.display_name)}
+                      {formatTermNameWithoutYear(term.displayName)}
                     </span>
                   </ComboboxItem>
                 )}

@@ -13,6 +13,7 @@ export type StudyPlan = typeof StudyPlan.Type;
 export class StudyPlansQuery extends Schema.Class<StudyPlansQuery>("StudyPlansQuery")({
   academicUnitId: Schema.optional(Schema.NumberFromString),
   campusId: Schema.optional(Schema.NumberFromString),
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
 }) {}
 
 export class StudyPlanIdParams extends Schema.Class<StudyPlanIdParams>("StudyPlanIdParams")({

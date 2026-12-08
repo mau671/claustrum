@@ -19,10 +19,13 @@ export const moderatorRole = ac.newRole({
 
 export const userRole = ac.newRole({});
 
+export const syncRole = ac.newRole({});
+
 export const roles = {
   admin: adminRole,
   moderator: moderatorRole,
   user: userRole,
+  sync: syncRole,
 };
 
 export type AppRole = keyof typeof roles;

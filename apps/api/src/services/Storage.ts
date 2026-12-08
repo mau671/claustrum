@@ -7,6 +7,7 @@ export interface StorageService {
     value: ReadableStream | ArrayBuffer | string,
     options?: { contentType?: string },
   ): Effect.Effect<void, Error>;
+  head(key: string): Effect.Effect<R2Object | null, Error>;
   get(key: string): Effect.Effect<R2ObjectBody | null, Error>;
   delete(key: string): Effect.Effect<void, Error>;
 }
@@ -21,6 +22,11 @@ export const makeStorageService = (bucket: R2Bucket): StorageService => ({
           httpMetadata: options?.contentType ? { contentType: options.contentType } : undefined,
         });
       },
+      catch: (e) => (e instanceof Error ? e : new Error(String(e))),
+    }),
+  head: (key) =>
+    Effect.tryPromise({
+      try: () => bucket.head(key),
       catch: (e) => (e instanceof Error ? e : new Error(String(e))),
     }),
   get: (key) =>

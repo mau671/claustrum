@@ -1,0 +1,163 @@
+"""HTTP client for the ITCR publishing REST API."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable
+from typing import Any
+
+import requests
+
+BATCH_SIZE = 200
+
+
+class ApiError(RuntimeError):
+    """Raised when the publishing API rejects a request."""
+
+    def __init__(
+        self,
+        method: str,
+        path: str,
+        status: int | None,
+        body: str,
+        *,
+        cause: Exception | None = None,
+    ) -> None:
+        self.method = method
+        self.path = path
+        self.status = status
+        self.body = body
+        message = f"{method} {path} failed"
+        if status is not None:
+            message += f" with HTTP {status}"
+        if body:
+            message += f": {body[:500]}"
+        super().__init__(message)
+        if cause is not None:
+            self.__cause__ = cause
+
+
+def _api_base_url() -> str:
+    raw = os.environ.get("API_BASE_URL", "").strip().rstrip("/")
+    if not raw:
+        msg = "API_BASE_URL is required to publish the ITCR snapshot"
+        raise ValueError(msg)
+    if raw.endswith("/api/v1"):
+        return raw
+    return f"{raw}/api/v1"
+
+
+def _api_key() -> str:
+    key = os.environ.get("CLAUSTRUM_API_KEY", "").strip()
+    if not key:
+        msg = "CLAUSTRUM_API_KEY is required to publish the ITCR snapshot"
+        raise ValueError(msg)
+    return key
+
+
+def _chunks(items: list[Any], size: int = BATCH_SIZE) -> Iterable[list[Any]]:
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+class ApiClient:
+    """Thin ``requests`` wrapper with batching and structured errors."""
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        timeout: tuple[float, float] = (15.0, 120.0),
+    ) -> None:
+        self.base_url = (base_url or _api_base_url()).rstrip("/")
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "accept": "application/json",
+                "content-type": "application/json",
+                "x-api-key": api_key or _api_key(),
+            }
+        )
+        self.timeout = timeout
+
+    def close(self) -> None:
+        self.session.close()
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        payload: Any = None,
+    ) -> Any:
+        url = f"{self.base_url}/{path.lstrip('/')}"
+        try:
+            response = self.session.request(
+                method,
+                url,
+                params=params,
+                json=payload,
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise ApiError(method, path, None, str(exc), cause=exc) from exc
+
+        if response.status_code >= 400:
+            raise ApiError(method, path, response.status_code, response.text)
+
+        if response.status_code == 204 or not response.content:
+            return None
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise ApiError(
+                method,
+                path,
+                response.status_code,
+                f"Invalid JSON response: {response.text[:500]}",
+                cause=exc,
+            ) from exc
+
+    def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        return self._request("GET", path, params=params)
+
+    def get_list(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        payload = self.get(path, params)
+        if payload is None:
+            return []
+        if isinstance(payload, list):
+            return [row for row in payload if isinstance(row, dict)]
+        if isinstance(payload, dict):
+            for key in ("data", "items", "results"):
+                value = payload.get(key)
+                if isinstance(value, list):
+                    return [row for row in value if isinstance(row, dict)]
+        msg = f"Expected a collection from GET {path}, got {type(payload).__name__}"
+        raise ApiError("GET", path, None, msg)
+
+    def post(self, path: str, payload: Any) -> Any:
+        return self._request("POST", path, payload=payload)
+
+    def patch(self, path: str, payload: Any) -> Any:
+        return self._request("PATCH", path, payload=payload)
+
+    def put(self, path: str, payload: Any) -> Any:
+        return self._request("PUT", path, payload=payload)
+
+    def delete(self, path: str, payload: Any = None) -> Any:
+        return self._request("DELETE", path, payload=payload)
+
+    def post_batches(self, path: str, items: list[dict[str, Any]]) -> list[Any]:
+        responses: list[Any] = []
+        for batch in _chunks(items):
+            responses.append(self.post(path, batch))
+        return responses
+
+    def delete_batches(self, path: str, items: list[dict[str, Any]]) -> None:
+        for batch in _chunks(items):
+            self.delete(path, batch)

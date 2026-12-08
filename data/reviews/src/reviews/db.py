@@ -247,36 +247,6 @@ def load_course_prefix_affinity(
     return affinity
 
 
-def get_existing_import_keys(professor_id: int) -> set[str]:
-    """Collect import keys already emitted for a professor.
-
-    Reads the SQL seed history and, when a database is reachable, the live
-    `professor_review.import_key` values. The DB lookup keeps idempotency
-    working when the local SQL history has been pruned or moved.
-    """
-    from .paths import PROCESSED_ROOT, SEED_REVIEWS_ROOT
-
-    keys: set[str] = set()
-
-    for sql_dir in (SEED_REVIEWS_ROOT, PROCESSED_ROOT / "sql"):
-        if not sql_dir.exists():
-            continue
-        for sql_file in sql_dir.glob(f"*_{professor_id}.sql"):
-            content = sql_file.read_text(encoding="utf-8")
-            keys.update(re.findall(r"'([a-f0-9]{64})'::TEXT", content))
-
-    try:
-        rows = query_rows(
-            "SELECT import_key FROM public.professor_review "
-            f"WHERE professor_id = {int(professor_id)} AND import_key IS NOT NULL"
-        )
-    except RuntimeError:
-        return keys
-
-    keys.update(str(row["import_key"]) for row in rows)
-    return keys
-
-
 def query_rows(query: str) -> list[dict[str, Any]]:
     return query_database(query)
 

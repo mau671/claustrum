@@ -23,7 +23,10 @@ interface DailySyncOutput {
     reason: string;
     delta: number;
   }>;
-  seed_files: string[];
+  published_reviews: number;
+  created: number;
+  skipped: number;
+  failed: number;
   new_profiles: Array<{
     source_professor_id: string;
     display_name: string;
@@ -242,27 +245,17 @@ async function main(): Promise<void> {
     console.log("\n✅ All reviews are up-to-date! No new reviews found on MisProfesores for ITCR.");
   }
 
-  // Apply review seed files if generated
-  if (!isDryRun && syncResult.seed_files && syncResult.seed_files.length > 0) {
+  // Report published reviews
+  if (!isDryRun) {
     console.log(
-      `\n🌱 Applying ${syncResult.seed_files.length} newly generated SQL review seed(s) to database...`,
+      `\n🌐 Published ${syncResult.published_reviews ?? 0} review(s): ` +
+        `created=${syncResult.created ?? 0}, skipped=${syncResult.skipped ?? 0}, ` +
+        `failed=${syncResult.failed ?? 0}`,
     );
-    const seedArgs = ["scripts/seed.ts", "--reviews"];
-    if (isProd) {
-      seedArgs.push("--prod");
+    if ((syncResult.failed ?? 0) > 0) {
+      console.error("\n❌ Some reviews failed to publish. Review the errors above.");
+      process.exit(1);
     }
-
-    const seedRes = await runProcess(
-      "pnpm",
-      ["exec", "tsx", ...seedArgs],
-      process.cwd(),
-      "inherit",
-    );
-    if (seedRes.code !== 0) {
-      console.error("\n❌ Error applying review seeds to database.");
-      process.exit(seedRes.code);
-    }
-    console.log("✅ Review seeds applied successfully.");
   }
 
   // Phase: AI Review Summaries check & generation
@@ -296,7 +289,7 @@ async function main(): Promise<void> {
         console.log(
           `\n🌱 Applying ${newSummaryFiles.length} newly generated summary seed(s) to database...`,
         );
-        const seedSummaryArgs = ["scripts/seed.ts", "--summaries"];
+        const seedSummaryArgs = ["scripts/seed.ts"];
         if (isProd) seedSummaryArgs.push("--prod");
 
         const seedSummaryRes = await runProcess(
@@ -314,29 +307,25 @@ async function main(): Promise<void> {
 
   // Phase: Git Commit & Push (if requested)
   if (!isDryRun && isGitPush) {
-    const syncPaths = [
-      "data/reviews/data/state",
-      "data/seeds/reviews",
-      "data/seeds/review_summaries",
-    ].filter((relativePath) => {
+    const syncPaths = ["data/reviews/data/state"].filter((relativePath) => {
       const absolutePath = path.resolve(process.cwd(), relativePath);
       return fs.existsSync(absolutePath) && fs.readdirSync(absolutePath).length > 0;
     });
 
     if (syncPaths.length === 0) {
-      console.log("\nℹ️  No review state or seed files to commit to git.");
+      console.log("\nℹ️  No review state files to commit to git.");
     } else {
       const statusRes = await runProcess("git", ["status", "--porcelain", "--", ...syncPaths]);
 
       if (statusRes.stdout.trim().length === 0) {
-        console.log("\nℹ️  No review state or seed files to commit to git.");
+        console.log("\nℹ️  No review state files to commit to git.");
       } else {
-        console.log("\n📦 Staging and committing review state and newly generated seeds...");
+        console.log("\n📦 Staging and committing review state...");
         await runProcess("git", ["add", "--", ...syncPaths]);
         const commitRes = await runProcess("git", [
           "commit",
           "-m",
-          "chore(reviews): sync daily reviews and summaries [skip ci]",
+          "chore(reviews): sync daily review state [skip ci]",
           "--",
           ...syncPaths,
         ]);

@@ -1,0 +1,2087 @@
+import { Effect } from "effect";
+import { HttpApiBuilder } from "effect/http-api";
+
+import type {
+  AcademicTerm,
+  AcademicTermEvent,
+  TermEventPatch,
+  TermEventPathParams,
+  TermPathParams,
+  TermPatch,
+  TermPayload,
+} from "../domain/Terms";
+import type {
+  AcademicUnitCreate,
+  AcademicUnitPatch,
+  AcademicUnitResponse,
+  CampusCreate,
+  CampusPatch,
+  CampusResponse,
+  CodeParams,
+  CourseCreate,
+  CoursePatch,
+  CourseResponse,
+  IncludeInactiveQuery,
+  LevelCourseInput,
+  LevelCourseResponse,
+  LevelCreate,
+  LevelPatch,
+  LevelResponse,
+  ProfessorCreate,
+  ProfessorParams,
+  ProfessorPatch,
+  ProfessorResponse,
+  RelationInput,
+  RelationResponse,
+  RoomCreate,
+  RoomParams,
+  RoomPatch,
+  RoomResponse,
+  StudyPlanCreate,
+  StudyPlanPatch,
+  StudyPlanResponse,
+  UnitPlanLevelParams,
+  UnitPlanParams,
+} from "../domain/Writes";
+
+import { ClaustrumApi } from "../api/index";
+import { requireWrite } from "../domain/Auth";
+import { WriteConflictError, WriteNotFoundError, WriteValidationError } from "../domain/Writes";
+import { Database, type SqlClient } from "../services/Database";
+import {
+  assertInactiveAccess,
+  mapReadErrors,
+  mapTransaction,
+  runBatch,
+  toBoolean,
+} from "./writeSupport";
+
+const ensureAcademicDegree = (sql: SqlClient, code: string | null | undefined) =>
+  sql.unsafe(
+    `INSERT INTO public.academic_degree (code, name)
+     VALUES ($1, $1)
+     ON CONFLICT (code)
+     DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+    [code ?? "NO OTORGA"],
+  );
+
+// ---------------------------------------------------------------------------
+// Row mapping
+// ---------------------------------------------------------------------------
+
+interface CampusRow {
+  id: number | string;
+  university_id: number | string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+const mapCampus = (r: CampusRow): CampusResponse => ({
+  id: Number(r.id),
+  universityId: Number(r.university_id),
+  code: r.code,
+  name: r.name,
+  active: Boolean(r.is_active),
+});
+
+interface RoomRow {
+  id: number | string;
+  campus_id: number | string;
+  campus_code: string;
+  building: string;
+  number: number | string;
+  code: string;
+  is_active: boolean;
+}
+const mapRoom = (r: RoomRow): RoomResponse => ({
+  id: Number(r.id),
+  campusId: Number(r.campus_id),
+  campusCode: r.campus_code,
+  building: r.building,
+  number: Number(r.number),
+  code: r.code,
+  active: Boolean(r.is_active),
+});
+
+interface UnitRow {
+  id: number | string;
+  university_id: number | string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+const mapUnit = (r: UnitRow): AcademicUnitResponse => ({
+  id: Number(r.id),
+  universityId: Number(r.university_id),
+  code: r.code,
+  name: r.name,
+  active: Boolean(r.is_active),
+});
+
+interface PlanRow {
+  id: number | string;
+  academic_unit_id: number | string;
+  academic_unit_code: string;
+  external_plan_id: number | string;
+  name: string;
+  academic_degree: string | null;
+  modality: string | null;
+  is_active: boolean;
+}
+const mapPlan = (r: PlanRow): StudyPlanResponse => ({
+  id: Number(r.id),
+  academicUnitId: Number(r.academic_unit_id),
+  academicUnitCode: r.academic_unit_code,
+  externalPlanId: Number(r.external_plan_id),
+  name: r.name,
+  academicDegree: r.academic_degree ?? null,
+  modality: r.modality ?? null,
+  active: Boolean(r.is_active),
+});
+
+interface LevelRow {
+  id: number | string;
+  study_plan_id: number | string;
+  level_number: number | string;
+  level_label: string;
+  is_active: boolean;
+}
+const mapLevel = (r: LevelRow): LevelResponse => ({
+  id: Number(r.id),
+  studyPlanId: Number(r.study_plan_id),
+  levelNumber: Number(r.level_number),
+  levelLabel: r.level_label,
+  active: Boolean(r.is_active),
+});
+
+interface LevelCourseRow {
+  id: number | string;
+  course_id: number | string;
+  course_code: string;
+  course_name: string;
+  credits: number | string;
+  weekly_hours: number | string;
+  sort_order: number | string;
+}
+const mapLevelCourse = (r: LevelCourseRow): LevelCourseResponse => ({
+  id: Number(r.id),
+  courseId: Number(r.course_id),
+  courseCode: r.course_code,
+  courseName: r.course_name,
+  credits: Number(r.credits),
+  weeklyHours: Number(r.weekly_hours),
+  sortOrder: Number(r.sort_order),
+});
+
+interface CourseRow {
+  id: number | string;
+  code: string;
+  name: string;
+  default_credits: number | string;
+  default_weekly_hours: number | string;
+  is_active: boolean;
+}
+const mapCourse = (r: CourseRow): CourseResponse => ({
+  id: Number(r.id),
+  code: r.code,
+  name: r.name,
+  defaultCredits: Number(r.default_credits),
+  defaultWeeklyHours: Number(r.default_weekly_hours),
+  active: Boolean(r.is_active),
+});
+
+interface ProfessorRow {
+  id: number | string;
+  full_name: string;
+  is_active: boolean;
+}
+const mapProfessor = (r: ProfessorRow): ProfessorResponse => ({
+  id: Number(r.id),
+  fullName: r.full_name,
+  active: Boolean(r.is_active),
+});
+
+interface RelationRow {
+  id: number | string;
+  study_plan_id: number | string;
+  from_course_id: number | string;
+  from_course_code: string;
+  to_course_id: number | string;
+  to_course_code: string;
+  relation_type: string;
+  is_active: boolean;
+}
+const mapRelation = (r: RelationRow): RelationResponse => ({
+  id: Number(r.id),
+  studyPlanId: Number(r.study_plan_id),
+  fromCourseId: Number(r.from_course_id),
+  fromCourseCode: r.from_course_code,
+  toCourseId: Number(r.to_course_id),
+  toCourseCode: r.to_course_code,
+  relationType: r.relation_type,
+  active: Boolean(r.is_active),
+});
+
+interface TermRow {
+  id: number | string;
+  year: number | string;
+  modality: string;
+  period: number | string;
+  display_name: string;
+  is_active: boolean;
+}
+const mapTerm = (r: TermRow): AcademicTerm => ({
+  id: Number(r.id),
+  year: Number(r.year),
+  modality: r.modality,
+  period: Number(r.period),
+  displayName: r.display_name,
+  active: Boolean(r.is_active),
+});
+
+interface EventRow {
+  id: number | string;
+  academic_term_id: number | string;
+  type: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  is_active: boolean;
+}
+const toDateOnly = (value: unknown): string => {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+};
+
+const mapEvent = (r: EventRow): AcademicTermEvent => ({
+  id: Number(r.id),
+  termId: Number(r.academic_term_id),
+  type: r.type,
+  name: r.name,
+  startsOn: toDateOnly(r.starts_on),
+  endsOn: toDateOnly(r.ends_on),
+  active: Boolean(r.is_active),
+});
+
+// ---------------------------------------------------------------------------
+// Resolution helpers
+// ---------------------------------------------------------------------------
+
+const resolveUniversityId = (
+  sql: SqlClient,
+  universityId?: number,
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      universityId
+        ? "SELECT id FROM public.university WHERE id = $1"
+        : "SELECT id FROM public.university ORDER BY id LIMIT 1",
+      universityId ? [universityId] : [],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({ error: "Universidad no encontrada" });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveCampusId = (
+  sql: SqlClient,
+  code: string,
+): Effect.Effect<number, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.campus WHERE code = $1",
+      [code],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveUnitId = (
+  sql: SqlClient,
+  code: string,
+): Effect.Effect<number, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.academic_unit WHERE code = $1",
+      [code],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: `Unidad académica ${code} no encontrada` });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolvePlanId = (
+  sql: SqlClient,
+  unitCode: string,
+  externalPlanId: number,
+): Effect.Effect<number, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      `SELECT sp.id
+       FROM public.study_plan sp
+       JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+       WHERE au.code = $1 AND sp.external_plan_id = $2`,
+      [unitCode, externalPlanId],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({
+        error: `Plan ${unitCode}/${externalPlanId} no encontrado`,
+      });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveLevelId = (
+  sql: SqlClient,
+  planId: number,
+  levelNumber: number,
+): Effect.Effect<number, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.study_plan_level WHERE study_plan_id = $1 AND level_number = $2",
+      [planId, levelNumber],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({
+        error: `Nivel ${levelNumber} no encontrado`,
+      });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveCourseId = (
+  sql: SqlClient,
+  courseId?: number,
+  courseCode?: string,
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    if (courseId !== undefined) return courseId;
+    if (!courseCode) {
+      return yield* new WriteValidationError({ error: "Debe indicar courseId o courseCode" });
+    }
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.course WHERE code = $1",
+      [courseCode],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({ error: `Curso ${courseCode} no encontrado` });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveModality = (
+  sql: SqlClient,
+  code: string,
+): Effect.Effect<{ id: number; code: string; name: string }, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string; code: string; name: string }>(
+      "SELECT id, code, name FROM public.academic_modality WHERE code = $1",
+      [code],
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({ error: `Modalidad ${code} no encontrada` });
+    }
+    return { id: Number(rows[0].id), code: rows[0].code, name: rows[0].name };
+  });
+
+const resolveDefaultModalityId = (
+  sql: SqlClient,
+): Effect.Effect<number, WriteValidationError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<{ id: number | string }>(
+      "SELECT id FROM public.academic_modality ORDER BY id LIMIT 1",
+    );
+    if (!rows[0]) {
+      return yield* new WriteValidationError({
+        error: "No hay modalidades académicas configuradas",
+      });
+    }
+    return Number(rows[0].id);
+  });
+
+const resolveTermByPath = (
+  sql: SqlClient,
+  params: TermPathParams,
+): Effect.Effect<TermRow, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<TermRow>(
+      `SELECT at.id, at.year, am.code AS modality, at.period_number AS period,
+              at.display_name, at.is_active
+       FROM public.academic_term at
+       JOIN public.academic_modality am ON am.id = at.academic_modality_id
+       WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
+      [params.year, params.modality, params.period],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: "Periodo académico no encontrado" });
+    }
+    return rows[0];
+  });
+
+// ---------------------------------------------------------------------------
+// Offering cascade helper
+// ---------------------------------------------------------------------------
+
+const deactivateOfferingsWhere = (
+  sql: SqlClient,
+  whereSql: string,
+  params: ReadonlyArray<unknown>,
+): Effect.Effect<void, Error> =>
+  Effect.gen(function* () {
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group_professor
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id IN (
+         SELECT g.id FROM public.course_offering_group g
+         JOIN public.course_offering co ON co.id = g.course_offering_id
+         WHERE ${whereSql}
+       )`,
+      params,
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_meeting
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_group_id IN (
+         SELECT g.id FROM public.course_offering_group g
+         JOIN public.course_offering co ON co.id = g.course_offering_id
+         WHERE ${whereSql}
+       )`,
+      params,
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering_group
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE course_offering_id IN (
+         SELECT co.id FROM public.course_offering co WHERE ${whereSql}
+       )`,
+      params,
+    );
+    yield* sql.unsafe(
+      `UPDATE public.course_offering
+       SET is_active = FALSE, deactivated_at = NOW()
+       WHERE ${whereSql}`,
+      params,
+    );
+  });
+
+const composeTermName = (modalityName: string, year: number, period: number): string =>
+  `${modalityName} ${year} - Periodo ${period}`;
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
+
+export const catalogHandlers = HttpApiBuilder.group(
+  ClaustrumApi,
+  "catalog",
+  Effect.fn(function* (handlers) {
+    const db = yield* Database;
+    const sql = db as unknown as SqlClient;
+
+    // -------------------------------------------------------------------
+    // Campuses
+    // -------------------------------------------------------------------
+    const createCampus = (payload: CampusCreate) =>
+      Effect.gen(function* () {
+        const universityId = yield* resolveUniversityId(sql, payload.universityId);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          "SELECT id, is_active FROM public.campus WHERE code = $1 FOR UPDATE",
+          [payload.code],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El campus ${payload.code} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<CampusRow>(
+            `UPDATE public.campus
+             SET name = $2, university_id = $3, is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, university_id, code, name, is_active`,
+            [existing[0].id, payload.name, universityId],
+          );
+          return mapCampus(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<CampusRow>(
+          `INSERT INTO public.campus (university_id, code, name)
+           VALUES ($1, $2, $3)
+           RETURNING id, university_id, code, name, is_active`,
+          [universityId, payload.code, payload.name],
+        );
+        return mapCampus(rows[0]);
+      });
+
+    const patchCampus = (params: CodeParams, payload: CampusPatch) =>
+      Effect.gen(function* () {
+        const paramsSql: unknown[] = [params.code];
+        const assignments: string[] = [];
+        if (payload.name !== undefined) {
+          paramsSql.push(payload.name);
+          assignments.push(`name = $${paramsSql.length}`);
+        }
+        if (payload.universityId !== undefined) {
+          paramsSql.push(payload.universityId);
+          assignments.push(`university_id = $${paramsSql.length}`);
+        }
+        if (payload.active !== undefined) {
+          paramsSql.push(payload.active);
+          assignments.push(`is_active = $${paramsSql.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<CampusRow>(
+          `UPDATE public.campus SET ${assignments.join(", ")}
+           WHERE code = $1
+           RETURNING id, university_id, code, name, is_active`,
+          paramsSql,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: `Campus ${params.code} no encontrado` });
+        }
+        return mapCampus(rows[0]);
+      });
+
+    const deleteCampus = (params: CodeParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          "SELECT id FROM public.campus WHERE code = $1",
+          [params.code],
+        );
+        if (!rows[0]) return;
+
+        yield* sql.unsafe(
+          `UPDATE public.campus SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.room SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE campus_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* deactivateOfferingsWhere(sql, "co.campus_id = $1", [rows[0].id]);
+      });
+
+    // -------------------------------------------------------------------
+    // Rooms
+    // -------------------------------------------------------------------
+    const listRooms = (params: CodeParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        if (includeInactive) {
+          yield* assertInactiveAccess(true);
+        }
+        const campusId = yield* resolveCampusId(sql, params.code);
+
+        const rows = yield* sql.unsafe<RoomRow>(
+          `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
+                  r.is_active
+           FROM public.room r
+           JOIN public.campus c ON c.id = r.campus_id
+           WHERE r.campus_id = $1
+             AND ($2::boolean IS TRUE OR r.is_active = TRUE)
+           ORDER BY r.building, r.number`,
+          [campusId, includeInactive],
+        );
+        return rows.map(mapRoom);
+      });
+
+    const createRoom = (params: CodeParams, payload: RoomCreate) =>
+      Effect.gen(function* () {
+        const campusId = yield* resolveCampusId(sql, params.code);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.room
+           WHERE campus_id = $1 AND building = $2 AND number = $3 FOR UPDATE`,
+          [campusId, payload.building, payload.number],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El aula ${params.code}/${payload.building}-${payload.number} ya existe`,
+            });
+          }
+          const restored = yield* sql.unsafe<RoomRow>(
+            `UPDATE public.room r
+             SET is_active = TRUE, deactivated_at = NULL
+             WHERE r.id = $1
+             RETURNING r.id, r.campus_id,
+                       (SELECT code FROM public.campus WHERE id = r.campus_id) AS campus_code,
+                       r.building, r.number, r.code, r.is_active`,
+            [existing[0].id],
+          );
+          return mapRoom(restored[0]);
+        }
+
+        const rows = yield* sql.unsafe<RoomRow>(
+          `INSERT INTO public.room (campus_id, building, number)
+           VALUES ($1, $2, $3)
+           RETURNING id, campus_id,
+                     (SELECT code FROM public.campus WHERE id = $1) AS campus_code,
+                     building, number, code, is_active`,
+          [campusId, payload.building, payload.number],
+        );
+        return mapRoom(rows[0]);
+      });
+
+    const patchRoom = (params: RoomParams, payload: RoomPatch) =>
+      Effect.gen(function* () {
+        const campusId = yield* resolveCampusId(sql, params.code);
+        const rows = yield* sql.unsafe<RoomRow>(
+          `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
+                  r.is_active
+           FROM public.room r
+           JOIN public.campus c ON c.id = r.campus_id
+           WHERE r.campus_id = $1 AND r.building = $2 AND r.number = $3
+           FOR UPDATE`,
+          [campusId, params.building, params.number],
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: "Aula no encontrada" });
+        }
+        if (payload.active !== undefined) {
+          const updated = yield* sql.unsafe<RoomRow>(
+            `UPDATE public.room r
+             SET is_active = $1,
+                 deactivated_at = CASE WHEN $1 THEN NULL ELSE NOW() END
+             WHERE r.id = $2
+             RETURNING r.id, r.campus_id, $3::text AS campus_code,
+                       r.building, r.number, r.code, r.is_active`,
+            [payload.active, rows[0].id, rows[0].campus_code],
+          );
+          return mapRoom(updated[0]);
+        }
+        return mapRoom(rows[0]);
+      });
+
+    const deleteRoom = (params: RoomParams) =>
+      Effect.gen(function* () {
+        yield* sql.unsafe(
+          `UPDATE public.room r
+           SET is_active = FALSE, deactivated_at = NOW()
+           FROM public.campus c
+           WHERE r.campus_id = c.id AND c.code = $1
+             AND r.building = $2 AND r.number = $3
+             AND r.is_active = TRUE`,
+          [params.code, params.building, params.number],
+        );
+      });
+
+    // -------------------------------------------------------------------
+    // Academic units
+    // -------------------------------------------------------------------
+    const createUnit = (payload: AcademicUnitCreate) =>
+      Effect.gen(function* () {
+        const universityId = yield* resolveUniversityId(sql, payload.universityId);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          "SELECT id, is_active FROM public.academic_unit WHERE code = $1 FOR UPDATE",
+          [payload.code],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `La unidad académica ${payload.code} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<UnitRow>(
+            `UPDATE public.academic_unit
+             SET name = $2, university_id = $3, is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, university_id, code, name, is_active`,
+            [existing[0].id, payload.name, universityId],
+          );
+          return mapUnit(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<UnitRow>(
+          `INSERT INTO public.academic_unit (university_id, code, name)
+           VALUES ($1, $2, $3)
+           RETURNING id, university_id, code, name, is_active`,
+          [universityId, payload.code, payload.name],
+        );
+        return mapUnit(rows[0]);
+      });
+
+    const patchUnit = (params: CodeParams, payload: AcademicUnitPatch) =>
+      Effect.gen(function* () {
+        const values: unknown[] = [params.code];
+        const assignments: string[] = [];
+        if (payload.name !== undefined) {
+          values.push(payload.name);
+          assignments.push(`name = $${values.length}`);
+        }
+        if (payload.universityId !== undefined) {
+          values.push(payload.universityId);
+          assignments.push(`university_id = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<UnitRow>(
+          `UPDATE public.academic_unit SET ${assignments.join(", ")}
+           WHERE code = $1
+           RETURNING id, university_id, code, name, is_active`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({
+            error: `Unidad académica ${params.code} no encontrada`,
+          });
+        }
+        return mapUnit(rows[0]);
+      });
+
+    const deleteUnit = (params: CodeParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          "SELECT id FROM public.academic_unit WHERE code = $1",
+          [params.code],
+        );
+        if (!rows[0]) return;
+
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_unit_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id IN (
+             SELECT id FROM public.study_plan_level
+             WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+           )
+             AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.course_relation SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id IN (SELECT id FROM public.study_plan WHERE academic_unit_id = $1)
+             AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_unit_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* deactivateOfferingsWhere(sql, "co.academic_unit_id = $1", [rows[0].id]);
+      });
+
+    // -------------------------------------------------------------------
+    // Unit campuses
+    // -------------------------------------------------------------------
+    const listUnitCampuses = (params: CodeParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const unitId = yield* resolveUnitId(sql, params.code);
+
+        const rows = yield* sql.unsafe<CampusRow>(
+          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+           FROM public.academic_unit_campus auc
+           JOIN public.campus c ON c.id = auc.campus_id
+           WHERE auc.academic_unit_id = $1
+             AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR auc.is_active = TRUE)
+           ORDER BY c.name`,
+          [unitId, includeInactive],
+        );
+        return rows.map(mapCampus);
+      });
+
+    const replaceUnitCampuses = (params: CodeParams, campusCodes: readonly string[]) =>
+      Effect.gen(function* () {
+        const unitId = yield* resolveUnitId(sql, params.code);
+        const campusIds: number[] = [];
+        for (const code of campusCodes) {
+          const campusId = yield* resolveCampusId(sql, code);
+          campusIds.push(campusId);
+          yield* sql.unsafe(
+            `INSERT INTO public.academic_unit_campus (academic_unit_id, campus_id)
+             VALUES ($1, $2)
+             ON CONFLICT (academic_unit_id, campus_id)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+            [unitId, campusId],
+          );
+        }
+        yield* sql.unsafe(
+          `UPDATE public.academic_unit_campus
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_unit_id = $1 AND is_active = TRUE
+             AND NOT (campus_id = ANY($2::bigint[]))`,
+          [unitId, campusIds],
+        );
+
+        const rows = yield* sql.unsafe<CampusRow>(
+          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+           FROM public.academic_unit_campus auc
+           JOIN public.campus c ON c.id = auc.campus_id
+           WHERE auc.academic_unit_id = $1
+             AND auc.is_active = TRUE
+           ORDER BY c.name`,
+          [unitId],
+        );
+        return rows.map(mapCampus);
+      });
+
+    // -------------------------------------------------------------------
+    // Study plans
+    // -------------------------------------------------------------------
+    const planSelect = `
+      SELECT sp.id, sp.academic_unit_id, au.code AS academic_unit_code,
+             sp.external_plan_id, sp.name, sp.academic_degree,
+             am.code AS modality, sp.is_active
+      FROM public.study_plan sp
+      JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+      LEFT JOIN public.academic_modality am ON am.id = sp.academic_modality_id`;
+
+    const listStudyPlans = (params: CodeParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const unitId = yield* resolveUnitId(sql, params.code);
+
+        const rows = yield* sql.unsafe<PlanRow>(
+          `${planSelect}
+           WHERE sp.academic_unit_id = $1
+             AND ($2::boolean IS TRUE OR sp.is_active = TRUE)
+           ORDER BY sp.external_plan_id DESC`,
+          [unitId, includeInactive],
+        );
+        return rows.map(mapPlan);
+      });
+
+    const createStudyPlan = (unitCode: string, payload: StudyPlanCreate) =>
+      Effect.gen(function* () {
+        const unitId = yield* resolveUnitId(sql, unitCode);
+        const modalityId = payload.modality
+          ? (yield* resolveModality(sql, payload.modality)).id
+          : yield* resolveDefaultModalityId(sql);
+        const academicDegree = payload.academicDegree ?? "NO OTORGA";
+        yield* ensureAcademicDegree(sql, academicDegree);
+
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.study_plan
+           WHERE academic_unit_id = $1 AND external_plan_id = $2 FOR UPDATE`,
+          [unitId, payload.externalPlanId],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El plan ${unitCode}/${payload.externalPlanId} ya existe`,
+            });
+          }
+          yield* sql.unsafe(
+            `UPDATE public.study_plan
+             SET name = $2, academic_degree = $3, academic_modality_id = COALESCE($4, academic_modality_id),
+                 first_level_number = COALESCE($5, first_level_number),
+                 is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1`,
+            [
+              existing[0].id,
+              payload.name,
+              academicDegree,
+              modalityId,
+              payload.firstLevelNumber ?? null,
+            ],
+          );
+          const rows = yield* sql.unsafe<PlanRow>(`${planSelect} WHERE sp.id = $1`, [
+            existing[0].id,
+          ]);
+          return mapPlan(rows[0]);
+        }
+
+        const inserted = yield* sql.unsafe<{ id: number | string }>(
+          `INSERT INTO public.study_plan
+             (academic_unit_id, academic_modality_id, external_plan_id, name, academic_degree, first_level_number)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id`,
+          [
+            unitId,
+            modalityId,
+            payload.externalPlanId,
+            payload.name,
+            academicDegree,
+            payload.firstLevelNumber ?? 0,
+          ],
+        );
+        const rows = yield* sql.unsafe<PlanRow>(`${planSelect} WHERE sp.id = $1`, [inserted[0].id]);
+        return mapPlan(rows[0]);
+      });
+
+    const patchStudyPlan = (params: UnitPlanParams, payload: StudyPlanPatch) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const values: unknown[] = [planId];
+        const assignments: string[] = [];
+        if (payload.name !== undefined) {
+          values.push(payload.name);
+          assignments.push(`name = $${values.length}`);
+        }
+        if (payload.academicDegree !== undefined) {
+          const academicDegree = payload.academicDegree ?? "NO OTORGA";
+          yield* ensureAcademicDegree(sql, academicDegree);
+          values.push(academicDegree);
+          assignments.push(`academic_degree = $${values.length}`);
+        }
+        if (payload.modality !== undefined) {
+          const modality = yield* resolveModality(sql, payload.modality);
+          values.push(modality.id);
+          assignments.push(`academic_modality_id = $${values.length}`);
+        }
+        if (payload.firstLevelNumber !== undefined) {
+          values.push(payload.firstLevelNumber);
+          assignments.push(`first_level_number = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<PlanRow>(
+          `UPDATE public.study_plan SET ${assignments.join(", ")}
+           WHERE id = $1
+           RETURNING id`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: "Plan de estudios no encontrado" });
+        }
+        const refreshed = yield* sql.unsafe<PlanRow>(`${planSelect} WHERE sp.id = $1`, [planId]);
+        return mapPlan(refreshed[0]);
+      });
+
+    const deleteStudyPlan = (params: UnitPlanParams) =>
+      Effect.gen(function* () {
+        const planRows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT sp.id
+           FROM public.study_plan sp
+           JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+           WHERE au.code = $1 AND sp.external_plan_id = $2`,
+          [params.code, params.externalPlanId],
+        );
+        if (!planRows[0]) return;
+        const planId = Number(planRows[0].id);
+        yield* sql.unsafe(
+          `UPDATE public.study_plan SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [planId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
+          [planId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
+          [planId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id IN (
+             SELECT id FROM public.study_plan_level WHERE study_plan_id = $1
+           )
+             AND is_active = TRUE`,
+          [planId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.course_relation SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE`,
+          [planId],
+        );
+      });
+
+    // -------------------------------------------------------------------
+    // Plan campuses
+    // -------------------------------------------------------------------
+    const listPlanCampuses = (params: UnitPlanParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+
+        const rows = yield* sql.unsafe<CampusRow>(
+          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+           FROM public.study_plan_campus spc
+           JOIN public.campus c ON c.id = spc.campus_id
+           WHERE spc.study_plan_id = $1
+             AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR spc.is_active = TRUE)
+           ORDER BY c.name`,
+          [planId, includeInactive],
+        );
+        return rows.map(mapCampus);
+      });
+
+    const replacePlanCampuses = (params: UnitPlanParams, campusCodes: readonly string[]) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const campusIds: number[] = [];
+        for (const code of campusCodes) {
+          const campusId = yield* resolveCampusId(sql, code);
+          campusIds.push(campusId);
+          yield* sql.unsafe(
+            `INSERT INTO public.study_plan_campus (study_plan_id, campus_id)
+             VALUES ($1, $2)
+             ON CONFLICT (study_plan_id, campus_id)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+            [planId, campusId],
+          );
+        }
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_campus
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_id = $1 AND is_active = TRUE
+             AND NOT (campus_id = ANY($2::bigint[]))`,
+          [planId, campusIds],
+        );
+
+        const rows = yield* sql.unsafe<CampusRow>(
+          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+           FROM public.study_plan_campus spc
+           JOIN public.campus c ON c.id = spc.campus_id
+           WHERE spc.study_plan_id = $1
+             AND spc.is_active = TRUE
+           ORDER BY c.name`,
+          [planId],
+        );
+        return rows.map(mapCampus);
+      });
+
+    // -------------------------------------------------------------------
+    // Levels
+    // -------------------------------------------------------------------
+    const levelSelect = `
+      SELECT spl.id, spl.study_plan_id, spl.level_number, spl.level_label, spl.is_active
+      FROM public.study_plan_level spl`;
+
+    const listLevels = (params: UnitPlanParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+
+        const rows = yield* sql.unsafe<LevelRow>(
+          `${levelSelect}
+           WHERE spl.study_plan_id = $1
+             AND ($2::boolean IS TRUE OR spl.is_active = TRUE)
+           ORDER BY spl.level_number`,
+          [planId, includeInactive],
+        );
+        return rows.map(mapLevel);
+      });
+
+    const createLevel = (params: UnitPlanParams, payload: LevelCreate) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.study_plan_level
+           WHERE study_plan_id = $1 AND level_number = $2 FOR UPDATE`,
+          [planId, payload.levelNumber],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El nivel ${payload.levelNumber} ya existe en el plan`,
+            });
+          }
+          const rows = yield* sql.unsafe<LevelRow>(
+            `UPDATE public.study_plan_level
+             SET level_label = $2, is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, study_plan_id, level_number, level_label, is_active`,
+            [existing[0].id, payload.levelLabel],
+          );
+          return mapLevel(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<LevelRow>(
+          `INSERT INTO public.study_plan_level (study_plan_id, level_number, level_label)
+           VALUES ($1, $2, $3)
+           RETURNING id, study_plan_id, level_number, level_label, is_active`,
+          [planId, payload.levelNumber, payload.levelLabel],
+        );
+        return mapLevel(rows[0]);
+      });
+
+    const patchLevel = (params: UnitPlanLevelParams, payload: LevelPatch) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
+        const values: unknown[] = [levelId];
+        const assignments: string[] = [];
+        if (payload.levelLabel !== undefined) {
+          values.push(payload.levelLabel);
+          assignments.push(`level_label = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<LevelRow>(
+          `UPDATE public.study_plan_level SET ${assignments.join(", ")}
+           WHERE id = $1
+           RETURNING id, study_plan_id, level_number, level_label, is_active`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: "Nivel no encontrado" });
+        }
+        return mapLevel(rows[0]);
+      });
+
+    const deleteLevel = (params: UnitPlanLevelParams) =>
+      Effect.gen(function* () {
+        const levelRows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT spl.id
+           FROM public.study_plan_level spl
+           JOIN public.study_plan sp ON sp.id = spl.study_plan_id
+           JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
+          [params.code, params.externalPlanId, params.levelNumber],
+        );
+        if (!levelRows[0]) return;
+        const levelId = Number(levelRows[0].id);
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
+          [levelId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id = $1 AND is_active = TRUE`,
+          [levelId],
+        );
+      });
+
+    // -------------------------------------------------------------------
+    // Level courses
+    // -------------------------------------------------------------------
+    const listLevelCourses = (params: UnitPlanLevelParams) =>
+      Effect.gen(function* () {
+        const levelRows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT spl.id
+           FROM public.study_plan_level spl
+           JOIN public.study_plan sp ON sp.id = spl.study_plan_id
+           JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3
+             AND spl.is_active = TRUE
+             AND sp.is_active = TRUE`,
+          [params.code, params.externalPlanId, params.levelNumber],
+        );
+        if (!levelRows[0]) return [];
+        const levelId = Number(levelRows[0].id);
+        const rows = yield* sql.unsafe<LevelCourseRow>(
+          `SELECT splc.id, splc.course_id, c.code AS course_code, c.name AS course_name,
+                  splc.credits, splc.weekly_hours, splc.sort_order
+           FROM public.study_plan_level_course splc
+           JOIN public.course c ON c.id = splc.course_id
+           WHERE splc.study_plan_level_id = $1
+             AND splc.is_active = TRUE
+           ORDER BY splc.sort_order, c.code`,
+          [levelId],
+        );
+        return rows.map(mapLevelCourse);
+      });
+
+    const replaceLevelCourses = (
+      params: UnitPlanLevelParams,
+      courses: readonly LevelCourseInput[],
+    ) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
+        const courseIds: number[] = [];
+
+        for (const item of courses) {
+          const courseId = yield* resolveCourseId(sql, item.courseId, item.courseCode);
+          courseIds.push(courseId);
+          const courseRows = yield* sql.unsafe<{
+            default_credits: number | string;
+            default_weekly_hours: number | string;
+          }>("SELECT default_credits, default_weekly_hours FROM public.course WHERE id = $1", [
+            courseId,
+          ]);
+          if (!courseRows[0]) {
+            return yield* new WriteValidationError({ error: "Curso no encontrado" });
+          }
+          yield* sql.unsafe(
+            `INSERT INTO public.study_plan_level_course
+               (study_plan_level_id, course_id, credits, weekly_hours, sort_order)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (study_plan_level_id, course_id)
+             DO UPDATE SET
+               credits = EXCLUDED.credits,
+               weekly_hours = EXCLUDED.weekly_hours,
+               sort_order = EXCLUDED.sort_order,
+               is_active = TRUE,
+               deactivated_at = NULL`,
+            [
+              levelId,
+              courseId,
+              item.credits ?? Number(courseRows[0].default_credits),
+              item.weeklyHours ?? Number(courseRows[0].default_weekly_hours),
+              item.sortOrder ?? 0,
+            ],
+          );
+        }
+
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE study_plan_level_id = $1 AND is_active = TRUE
+             AND NOT (course_id = ANY($2::bigint[]))`,
+          [levelId, courseIds],
+        );
+
+        return yield* listLevelCourses(params);
+      });
+
+    // -------------------------------------------------------------------
+    // Relations
+    // -------------------------------------------------------------------
+    const relationSelect = `
+      SELECT cr.id, cr.study_plan_id,
+             cr.from_course_id, fc.code AS from_course_code,
+             cr.to_course_id, tc.code AS to_course_code,
+             cr.relation_type, cr.is_active
+      FROM public.course_relation cr
+      JOIN public.course fc ON fc.id = cr.from_course_id
+      JOIN public.course tc ON tc.id = cr.to_course_id`;
+
+    const listPlanRelations = (params: UnitPlanParams) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const rows = yield* sql.unsafe<RelationRow>(
+          `${relationSelect} WHERE cr.study_plan_id = $1 AND cr.is_active = TRUE ORDER BY cr.id`,
+          [planId],
+        );
+        return rows.map(mapRelation);
+      });
+
+    const replacePlanRelations = (params: UnitPlanParams, relations: readonly RelationInput[]) =>
+      Effect.gen(function* () {
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const fromIds: number[] = [];
+        const toIds: number[] = [];
+        const relationTypes: string[] = [];
+
+        for (const relation of relations) {
+          const fromId = yield* resolveCourseId(
+            sql,
+            relation.fromCourseId,
+            relation.fromCourseCode,
+          );
+          const toId = yield* resolveCourseId(sql, relation.toCourseId, relation.toCourseCode);
+          fromIds.push(fromId);
+          toIds.push(toId);
+          relationTypes.push(relation.relationType);
+          yield* sql.unsafe(
+            `INSERT INTO public.course_relation
+               (study_plan_id, from_course_id, to_course_id, relation_type)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (study_plan_id, from_course_id, to_course_id, relation_type)
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+            [planId, fromId, toId, relation.relationType],
+          );
+        }
+
+        yield* sql.unsafe(
+          `UPDATE public.course_relation cr
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE cr.study_plan_id = $1 AND cr.is_active = TRUE
+             AND NOT EXISTS (
+               SELECT 1
+               FROM unnest($2::bigint[], $3::bigint[], $4::text[])
+                 AS d(from_id, to_id, rel_type)
+               WHERE d.from_id = cr.from_course_id
+                 AND d.to_id = cr.to_course_id
+                 AND d.rel_type = cr.relation_type::text
+             )`,
+          [planId, fromIds, toIds, relationTypes],
+        );
+
+        return yield* listPlanRelations(params);
+      });
+
+    // -------------------------------------------------------------------
+    // Courses
+    // -------------------------------------------------------------------
+    const createCourse = (payload: CourseCreate) =>
+      Effect.gen(function* () {
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          "SELECT id, is_active FROM public.course WHERE code = $1 FOR UPDATE",
+          [payload.code],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El curso ${payload.code} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<CourseRow>(
+            `UPDATE public.course
+             SET name = $2, default_credits = COALESCE($3, default_credits),
+                 default_weekly_hours = COALESCE($4, default_weekly_hours),
+                 is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+            [
+              existing[0].id,
+              payload.name,
+              payload.defaultCredits ?? null,
+              payload.defaultWeeklyHours ?? null,
+            ],
+          );
+          return mapCourse(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<CourseRow>(
+          `INSERT INTO public.course (code, name, default_credits, default_weekly_hours)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+          [
+            payload.code,
+            payload.name,
+            payload.defaultCredits ?? 0,
+            payload.defaultWeeklyHours ?? 0,
+          ],
+        );
+        return mapCourse(rows[0]);
+      });
+
+    const patchCourse = (params: CodeParams, payload: CoursePatch) =>
+      Effect.gen(function* () {
+        const values: unknown[] = [params.code];
+        const assignments: string[] = [];
+        if (payload.name !== undefined) {
+          values.push(payload.name);
+          assignments.push(`name = $${values.length}`);
+        }
+        if (payload.defaultCredits !== undefined) {
+          values.push(payload.defaultCredits);
+          assignments.push(`default_credits = $${values.length}`);
+        }
+        if (payload.defaultWeeklyHours !== undefined) {
+          values.push(payload.defaultWeeklyHours);
+          assignments.push(`default_weekly_hours = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<CourseRow>(
+          `UPDATE public.course SET ${assignments.join(", ")}
+           WHERE code = $1
+           RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: `Curso ${params.code} no encontrado` });
+        }
+        return mapCourse(rows[0]);
+      });
+
+    const deleteCourse = (params: CodeParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          "SELECT id FROM public.course WHERE code = $1",
+          [params.code],
+        );
+        if (!rows[0]) return;
+
+        yield* sql.unsafe(
+          `UPDATE public.course SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [rows[0].id],
+        );
+        yield* deactivateOfferingsWhere(sql, "co.course_id = $1", [rows[0].id]);
+      });
+
+    // -------------------------------------------------------------------
+    // Professors
+    // -------------------------------------------------------------------
+    const createProfessor = (payload: ProfessorCreate) =>
+      Effect.gen(function* () {
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          "SELECT id, is_active FROM public.professor WHERE full_name = $1 FOR UPDATE",
+          [payload.fullName],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El profesor ${payload.fullName} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<ProfessorRow>(
+            `UPDATE public.professor
+             SET is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, full_name, is_active`,
+            [existing[0].id],
+          );
+          return mapProfessor(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<ProfessorRow>(
+          `INSERT INTO public.professor (full_name)
+           VALUES ($1)
+           RETURNING id, full_name, is_active`,
+          [payload.fullName],
+        );
+        return mapProfessor(rows[0]);
+      });
+
+    const findProfessorId = (idOrName: string) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT id FROM public.professor
+           WHERE id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
+              OR full_name = $2`,
+          [idOrName, idOrName],
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: "Profesor no encontrado" });
+        }
+        return Number(rows[0].id);
+      });
+
+    const patchProfessor = (params: ProfessorParams, payload: ProfessorPatch) =>
+      Effect.gen(function* () {
+        const professorId = yield* findProfessorId(params.id);
+        const active = payload.active ?? true;
+        const rows = yield* sql.unsafe<ProfessorRow>(
+          `UPDATE public.professor
+           SET is_active = $2,
+               deactivated_at = CASE WHEN $2::boolean THEN NULL ELSE NOW() END
+           WHERE id = $1
+           RETURNING id, full_name, is_active`,
+          [professorId, active],
+        );
+        return mapProfessor(rows[0]);
+      });
+
+    const deleteProfessor = (params: ProfessorParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT id FROM public.professor
+           WHERE id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
+              OR full_name = $2`,
+          [params.id, params.id],
+        );
+        if (!rows[0]) return;
+        const professorId = Number(rows[0].id);
+        yield* sql.unsafe(
+          `UPDATE public.professor SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [professorId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.course_offering_group_professor
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE professor_id = $1`,
+          [professorId],
+        );
+      });
+
+    // -------------------------------------------------------------------
+    // Terms
+    // -------------------------------------------------------------------
+    const createTerm = (payload: TermPayload) =>
+      Effect.gen(function* () {
+        const modality = yield* resolveModality(sql, payload.modality);
+        const displayName =
+          payload.displayName ?? composeTermName(modality.name, payload.year, payload.period);
+
+        const existing = yield* sql.unsafe<{
+          id: number | string;
+          is_active: boolean;
+        }>(
+          `SELECT id, is_active FROM public.academic_term
+           WHERE academic_modality_id = $1 AND year = $2 AND period_number = $3 FOR UPDATE`,
+          [modality.id, payload.year, payload.period],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `El periodo ${payload.year}/${payload.modality}/${payload.period} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<TermRow>(
+            `UPDATE public.academic_term
+             SET display_name = $2, is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, year, $3::text AS modality, period_number AS period,
+                       display_name, is_active`,
+            [existing[0].id, displayName, modality.code],
+          );
+          return mapTerm(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<TermRow>(
+          `INSERT INTO public.academic_term
+             (academic_modality_id, year, period_number, display_name)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, year, $5::text AS modality, period_number AS period,
+                     display_name, is_active`,
+          [modality.id, payload.year, payload.period, displayName, modality.code],
+        );
+        return mapTerm(rows[0]);
+      });
+
+    const getTerm = (params: TermPathParams) =>
+      Effect.gen(function* () {
+        const row = yield* resolveTermByPath(sql, params);
+        if (!row.is_active) {
+          return yield* new WriteNotFoundError({ error: "Periodo académico no encontrado" });
+        }
+        return mapTerm(row);
+      });
+
+    const patchTerm = (params: TermPathParams, payload: TermPatch) =>
+      Effect.gen(function* () {
+        const existing = yield* resolveTermByPath(sql, params);
+        const values: unknown[] = [existing.id];
+        const assignments: string[] = [];
+        if (payload.displayName !== undefined) {
+          values.push(payload.displayName);
+          assignments.push(`display_name = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        yield* sql.unsafe(
+          `UPDATE public.academic_term SET ${assignments.join(", ")} WHERE id = $1`,
+          values,
+        );
+        const row = yield* resolveTermByPath(sql, params);
+        return mapTerm(row);
+      });
+
+    const deleteTerm = (params: TermPathParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT at.id
+           FROM public.academic_term at
+           JOIN public.academic_modality am ON am.id = at.academic_modality_id
+           WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
+          [params.year, params.modality, params.period],
+        );
+        if (!rows[0]) return;
+        const termId = Number(rows[0].id);
+        yield* sql.unsafe(
+          `UPDATE public.academic_term SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          [termId],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.academic_term_event
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE academic_term_id = $1 AND is_active = TRUE`,
+          [termId],
+        );
+        yield* deactivateOfferingsWhere(sql, "co.academic_term_id = $1", [termId]);
+      });
+
+    // -------------------------------------------------------------------
+    // Term events
+    // -------------------------------------------------------------------
+    const listTermEvents = (params: TermPathParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        if (includeInactive) {
+          yield* assertInactiveAccess(true);
+        }
+        const term = yield* resolveTermByPath(sql, params);
+
+        const rows = yield* sql.unsafe<EventRow>(
+          `SELECT id, academic_term_id, type, name, starts_on, ends_on, is_active
+           FROM public.academic_term_event
+           WHERE academic_term_id = $1
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
+           ORDER BY starts_on, ends_on, id`,
+          [term.id, includeInactive],
+        );
+        return rows.map(mapEvent);
+      });
+
+    const createTermEvent = (
+      params: TermPathParams,
+      payload: { type: string; name: string; startsOn: string; endsOn: string },
+    ) =>
+      Effect.gen(function* () {
+        const term = yield* resolveTermByPath(sql, params);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          `SELECT id, is_active FROM public.academic_term_event
+           WHERE academic_term_id = $1 AND type = $2 AND name = $3
+           FOR UPDATE`,
+          [term.id, payload.type, payload.name],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({ error: "El evento ya existe" });
+          }
+          const restored = yield* sql.unsafe<EventRow>(
+            `UPDATE public.academic_term_event
+             SET is_active = TRUE,
+                 deactivated_at = NULL,
+                 starts_on = $2::date,
+                 ends_on = $3::date
+             WHERE id = $1
+             RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
+            [existing[0].id, payload.startsOn, payload.endsOn],
+          );
+          return mapEvent(restored[0]);
+        }
+
+        const rows = yield* sql.unsafe<EventRow>(
+          `INSERT INTO public.academic_term_event
+             (academic_term_id, type, name, starts_on, ends_on)
+           VALUES ($1, $2, $3, $4::date, $5::date)
+           RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
+          [term.id, payload.type, payload.name, payload.startsOn, payload.endsOn],
+        );
+        return mapEvent(rows[0]);
+      });
+
+    const patchTermEvent = (params: TermEventPathParams, payload: TermEventPatch) =>
+      Effect.gen(function* () {
+        const term = yield* resolveTermByPath(sql, params);
+        const values: unknown[] = [params.eventId, term.id];
+        const assignments: string[] = [];
+        if (payload.type !== undefined) {
+          values.push(payload.type);
+          assignments.push(`type = $${values.length}`);
+        }
+        if (payload.name !== undefined) {
+          values.push(payload.name);
+          assignments.push(`name = $${values.length}`);
+        }
+        if (payload.startsOn !== undefined) {
+          values.push(payload.startsOn);
+          assignments.push(`starts_on = $${values.length}::date`);
+        }
+        if (payload.endsOn !== undefined) {
+          values.push(payload.endsOn);
+          assignments.push(`ends_on = $${values.length}::date`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<EventRow>(
+          `UPDATE public.academic_term_event SET ${assignments.join(", ")}
+           WHERE id = $1 AND academic_term_id = $2
+           RETURNING id, academic_term_id, type, name, starts_on, ends_on, is_active`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({ error: "Evento no encontrado" });
+        }
+        return mapEvent(rows[0]);
+      });
+
+    const deleteTermEvent = (params: TermEventPathParams) =>
+      Effect.gen(function* () {
+        const rows = yield* sql.unsafe<{ id: number | string }>(
+          `SELECT e.id
+           FROM public.academic_term_event e
+           JOIN public.academic_term at ON at.id = e.academic_term_id
+           JOIN public.academic_modality am ON am.id = at.academic_modality_id
+           WHERE e.id = $1 AND at.year = $2 AND am.code = $3 AND at.period_number = $4`,
+          [params.eventId, params.year, params.modality, params.period],
+        );
+        if (!rows[0]) return;
+        yield* sql.unsafe(
+          `UPDATE public.academic_term_event
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+      });
+
+    // -------------------------------------------------------------------
+    // Endpoint wiring
+    // -------------------------------------------------------------------
+    return handlers
+      .handle("createCampus", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/campuses", createCampus);
+        }),
+      )
+      .handle("updateCampuses", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/campuses", (item) =>
+            patchCampus({ code: item.code }, item),
+          );
+        }),
+      )
+      .handle("updateCampus", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/campuses/${params.code}`, (item) =>
+            patchCampus(params, item),
+          );
+        }),
+      )
+      .handle("deleteCampus", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteCampus(params)), "/campuses");
+        }),
+      )
+      .handle("listRooms", ({ params, query }) => mapReadErrors(listRooms(params, query)))
+      .handle("createRoom", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
+            createRoom(params, item),
+          );
+        }),
+      )
+      .handle("updateRooms", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
+            patchRoom({ code: params.code, building: item.building, number: item.number }, item),
+          );
+        }),
+      )
+      .handle("updateRoom", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
+            patchRoom(params, item),
+          );
+        }),
+      )
+      .handle("deleteRoom", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteRoom(params)), "/rooms");
+        }),
+      )
+      .handle("createAcademicUnit", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/academicunits", createUnit);
+        }),
+      )
+      .handle("updateAcademicUnits", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/academicunits", (item) =>
+            patchUnit({ code: item.code }, item),
+          );
+        }),
+      )
+      .handle("updateAcademicUnit", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/academicunits/${params.code}`, (item) =>
+            patchUnit(params, item),
+          );
+        }),
+      )
+      .handle("deleteAcademicUnit", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteUnit(params)), "/academicunits");
+        }),
+      )
+      .handle("listUnitCampuses", ({ params, query }) =>
+        mapReadErrors(listUnitCampuses(params, query)),
+      )
+      .handle("replaceUnitCampuses", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(
+            sql.withTransaction(replaceUnitCampuses(params, payload)),
+            "/academicunits/campuses",
+          );
+        }),
+      )
+      .handle("listStudyPlans", ({ params, query }) => mapReadErrors(listStudyPlans(params, query)))
+      .handle("createStudyPlan", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/academicunits/${params.code}/studyplans`, (item) =>
+            createStudyPlan(params.code, item),
+          );
+        }),
+      )
+      .handle("updateStudyPlans", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/academicunits/${params.code}/studyplans`, (item) =>
+            patchStudyPlan({ code: params.code, externalPlanId: item.externalPlanId }, item),
+          );
+        }),
+      )
+      .handle("updateStudyPlan", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(
+            sql,
+            payload,
+            `/academicunits/${params.code}/studyplans/${params.externalPlanId}`,
+            (item) => patchStudyPlan(params, item),
+          );
+        }),
+      )
+      .handle("deleteStudyPlan", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteStudyPlan(params)), "/studyplans");
+        }),
+      )
+      .handle("listPlanCampuses", ({ params, query }) =>
+        mapReadErrors(listPlanCampuses(params, query)),
+      )
+      .handle("replacePlanCampuses", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(
+            sql.withTransaction(replacePlanCampuses(params, payload)),
+            "/studyplans/campuses",
+          );
+        }),
+      )
+      .handle("listLevels", ({ params, query }) => mapReadErrors(listLevels(params, query)))
+      .handle("createLevel", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/levels", (item) => createLevel(params, item));
+        }),
+      )
+      .handle("updateLevels", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/levels", (item) =>
+            patchLevel({ ...params, levelNumber: item.levelNumber }, item),
+          );
+        }),
+      )
+      .handle("updateLevel", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/levels", (item) => patchLevel(params, item));
+        }),
+      )
+      .handle("deleteLevel", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteLevel(params)), "/levels");
+        }),
+      )
+      .handle("listLevelCourses", ({ params }) => mapReadErrors(listLevelCourses(params)))
+      .handle("replaceLevelCourses", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(
+            sql.withTransaction(replaceLevelCourses(params, payload)),
+            "/levels/courses",
+          );
+        }),
+      )
+      .handle("listPlanRelations", ({ params }) => mapReadErrors(listPlanRelations(params)))
+      .handle("replacePlanRelations", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(
+            sql.withTransaction(replacePlanRelations(params, payload)),
+            "/relations",
+          );
+        }),
+      )
+      .handle("createCourse", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/courses", createCourse);
+        }),
+      )
+      .handle("updateCourses", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/courses", (item) =>
+            patchCourse({ code: item.code }, item),
+          );
+        }),
+      )
+      .handle("updateCourse", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/courses/${params.code}`, (item) =>
+            patchCourse(params, item),
+          );
+        }),
+      )
+      .handle("deleteCourse", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteCourse(params)), "/courses");
+        }),
+      )
+      .handle("createProfessor", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/professors", createProfessor);
+        }),
+      )
+      .handle("updateProfessors", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/professors", (item) => {
+            const id = item.id !== undefined ? String(item.id) : item.fullName;
+            if (!id) {
+              return Effect.fail(
+                new WriteValidationError({
+                  error: "Debe indicar id o fullName del profesor",
+                }),
+              );
+            }
+            return patchProfessor({ id }, item);
+          });
+        }),
+      )
+      .handle("updateProfessor", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, `/professors/${params.id}`, (item) =>
+            patchProfessor(params, item),
+          );
+        }),
+      )
+      .handle("deleteProfessor", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteProfessor(params)), "/professors");
+        }),
+      )
+      .handle("createTerm", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/terms", createTerm);
+        }),
+      )
+      .handle("updateTerms", ({ payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/terms", (item) =>
+            patchTerm({ year: item.year, modality: item.modality, period: item.period }, item),
+          );
+        }),
+      )
+      .handle("getTerm", ({ params }) => mapReadErrors(getTerm(params)))
+      .handle("updateTerm", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(sql.withTransaction(patchTerm(params, payload)), "/terms");
+        }),
+      )
+      .handle("deleteTerm", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteTerm(params)), "/terms");
+        }),
+      )
+      .handle("listTermEvents", ({ params, query }) => mapReadErrors(listTermEvents(params, query)))
+      .handle("createTermEvent", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/terms/events", (item) =>
+            createTermEvent(params, item),
+          );
+        }),
+      )
+      .handle("updateTermEvents", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* runBatch(sql, payload, "/terms/events", (item) =>
+            patchTermEvent({ ...params, eventId: item.eventId }, item),
+          );
+        }),
+      )
+      .handle("updateTermEvent", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          return yield* mapTransaction(
+            sql.withTransaction(patchTermEvent(params, payload)),
+            "/terms/events",
+          );
+        }),
+      )
+      .handle("deleteTermEvent", ({ params }) =>
+        Effect.gen(function* () {
+          yield* requireWrite("catalog");
+          yield* mapTransaction(sql.withTransaction(deleteTermEvent(params)), "/terms/events");
+        }),
+      );
+  }),
+);

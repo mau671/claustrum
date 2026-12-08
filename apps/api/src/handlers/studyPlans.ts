@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { ClaustrumApi } from "../api/index";
+import { requireReadInactive } from "../domain/Auth";
 import {
   type CoursePrerequisitesResponse,
   type CourseRelation,
@@ -25,6 +26,11 @@ export const studyPlansHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       list: ({ query }: { query: StudyPlansQuery }) =>
         Effect.gen(function* () {
+          const includeInactive = query.includeInactive === "true";
+          if (includeInactive) {
+            yield* requireReadInactive();
+          }
+
           if (query.academicUnitId && query.campusId) {
             const res = yield* sql
               .unsafe<{
@@ -88,9 +94,10 @@ export const studyPlansHandlers = HttpApiBuilder.group(
                       am.name AS modality_name
                FROM public.study_plan sp
                LEFT JOIN public.academic_modality am ON am.id = sp.academic_modality_id
-               WHERE sp.is_active = true
+               WHERE ($1::boolean IS TRUE OR sp.is_active = true)
                  AND (am.id IS NULL OR am.is_active = true)
                ORDER BY sp.external_plan_id DESC`,
+              [includeInactive],
             )
             .pipe(Effect.orDie);
 

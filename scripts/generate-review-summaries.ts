@@ -419,8 +419,8 @@ COMMIT;
     console.log(`\n🎉 Successfully created reproducible seed file:`);
     console.log(`   ${path.relative(process.cwd(), fullPath)}`);
     console.log(`\n💡 To apply this seed to the database, run:`);
-    console.log(`   Local:      pnpm run db:seed -- --summaries`);
-    console.log(`   Production: pnpm run db:seed -- --summaries --prod\n`);
+    console.log(`   Local:      pnpm run db:seed`);
+    console.log(`   Production: pnpm run db:seed -- --prod\n`);
   } finally {
     client.release();
     await pool.end();

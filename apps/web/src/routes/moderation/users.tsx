@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 const searchSchema = z.object({
+  view: z.enum(["users", "keys"]).catch("users").optional(),
   page: z.number().catch(1).optional(),
   search: z.string().optional(),
   role: z.enum(["all", "admin", "moderator", "user"]).catch("all").optional(),

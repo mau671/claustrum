@@ -4,6 +4,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import type { Campus, CampusesQuery } from "../domain/Campuses";
 
 import { ClaustrumApi } from "../api/index";
+import { requireReadInactive } from "../domain/Auth";
 import { Database, type SqlClient } from "../services/Database";
 
 export const campusesHandlers = HttpApiBuilder.group(
@@ -17,6 +18,10 @@ export const campusesHandlers = HttpApiBuilder.group(
       list: ({ query }: { query: CampusesQuery }) =>
         Effect.gen(function* () {
           const includeAll = query.all === "true";
+          const includeInactive = query.includeInactive === "true";
+          if (includeInactive) {
+            yield* requireReadInactive();
+          }
 
           if (!includeAll && query.universityId) {
             const res = yield* sql
@@ -48,11 +53,11 @@ export const campusesHandlers = HttpApiBuilder.group(
             }>(
               `SELECT id, university_id, code, name
                FROM public.campus
-               WHERE is_active = true
+               WHERE ($3::boolean IS TRUE OR is_active = true)
                  AND ($1::bigint IS NULL OR university_id = $1)
                  AND ($2::boolean IS TRUE OR code = ANY(ARRAY['AL', 'CA', 'LM', 'SC', 'SJ']::TEXT[]))
                ORDER BY name ASC`,
-              [query.universityId ?? null, includeAll],
+              [query.universityId ?? null, includeAll, includeInactive],
             )
             .pipe(Effect.orDie);
 

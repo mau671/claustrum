@@ -6,7 +6,6 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 import requests
@@ -27,7 +26,6 @@ from reviews.paths import (
     RAW_CANDIDATES_ROOT,
     RAW_PROFESSORS_ROOT,
     SCHOOL_SNAPSHOT_PATH,
-    SEED_REVIEWS_ROOT,
     UNMATCHED_OUTPUT,
 )
 from reviews.processing.pipeline import main as process_main
@@ -362,18 +360,6 @@ def parse_args() -> argparse.Namespace:
         help="Detect new reviews and print preview without downloading or writing files.",
     )
     parser.add_argument(
-        "--write-sql",
-        action="store_true",
-        default=True,
-        help="Generate SQL seed files for newly detected reviews (default: True).",
-    )
-    parser.add_argument(
-        "--no-sql",
-        dest="write_sql",
-        action="store_false",
-        help="Do not write SQL seed files.",
-    )
-    parser.add_argument(
         "--no-openrouter",
         action="store_true",
         help="Disable OpenRouter LLM and use only deterministic course matching.",
@@ -531,7 +517,10 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
             "affected_professors_count": 0,
             "affected_professors": [],
             "auto_matched_professors": auto_matched_professors,
-            "seed_files": [],
+            "published_reviews": 0,
+            "created": 0,
+            "skipped": 0,
+            "failed": 0,
             "new_profiles": new_profiles,
             "unmatched_deltas": [
                 u for u in unmatched_deltas
@@ -565,7 +554,10 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
                 for d in matched_deltas
             ],
             "auto_matched_professors": auto_matched_professors,
-            "seed_files": [],
+            "published_reviews": 0,
+            "created": 0,
+            "skipped": 0,
+            "failed": 0,
             "new_profiles": new_profiles,
             "unmatched_deltas": [
                 u for u in unmatched_deltas
@@ -599,22 +591,17 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
 
     save_download_index(download_index)
 
-    # Step 4: Process and generate SQL
+    # Step 4: Process and publish
     if not args.json:
-        step(4, 4, "Procesando normalización, materias y generando SQL")
-
-    existing_seed_files_before = (
-        set(SEED_REVIEWS_ROOT.glob("seed_*.sql")) if SEED_REVIEWS_ROOT.exists() else set()
-    )
+        step(4, 4, "Procesando normalización, materias y publicando reseñas")
 
     process_argv = [
         sys.argv[0],
         "--min-course-confidence",
         args.min_course_confidence,
         "--only-changed",
+        "--publish",
     ]
-    if args.write_sql:
-        process_argv.append("--write-sql")
     if args.no_openrouter:
         process_argv.append("--no-openrouter")
     if args.model:
@@ -630,16 +617,14 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
     old_argv = sys.argv
     sys.argv = process_argv
     try:
-        process_main()
+        pipeline_result = process_main() or {}
     finally:
         sys.argv = old_argv
 
-    existing_seed_files_after = (
-        set(SEED_REVIEWS_ROOT.glob("seed_*.sql")) if SEED_REVIEWS_ROOT.exists() else set()
-    )
-    new_seed_files = sorted(
-        [str(p) for p in (existing_seed_files_after - existing_seed_files_before)]
-    )
+    published_reviews = int(pipeline_result.get("published_reviews") or 0)
+    created = int(pipeline_result.get("created") or 0)
+    skipped = int(pipeline_result.get("skipped") or 0)
+    failed = int(pipeline_result.get("failed") or 0)
 
     # Save updated snapshot
     new_snapshot = build_current_snapshot(school_rows)
@@ -649,13 +634,13 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.json:
         console.print()
-        if new_seed_files:
-            success(f"[bold green]Sincronización completada en {elapsed:.1f}s.[/bold green]")
-            info(f"Nuevos archivos SQL generados ({len(new_seed_files)}):")
-            for sf in new_seed_files:
-                info(f"   • {Path(sf).name}")
-        else:
-            success(f"Sincronización completada en {elapsed:.1f}s. (No hubo reseñas listas para emitir SQL).")
+        success(f"[bold green]Sincronización completada en {elapsed:.1f}s.[/bold green]")
+        info(
+            f"Reseñas publicadas: {published_reviews:,} "
+            f"(created={created:,}, skipped={skipped:,}, failed={failed:,})"
+        )
+        if failed:
+            warning(f"{failed:,} reseña(s) no se pudieron publicar.")
 
     return {
         "status": "success",
@@ -671,7 +656,10 @@ def run_daily_sync(args: argparse.Namespace) -> dict[str, Any]:
             for d in matched_deltas
         ],
         "auto_matched_professors": auto_matched_professors,
-        "seed_files": new_seed_files,
+        "published_reviews": published_reviews,
+        "created": created,
+        "skipped": skipped,
+        "failed": failed,
         "new_profiles": new_profiles,
         "unmatched_deltas": [
             u for u in unmatched_deltas

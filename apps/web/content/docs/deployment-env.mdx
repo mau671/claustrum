@@ -69,62 +69,44 @@ El despliegue continuo usa dos ramas:
 
 ## Datos TEC en CI
 
-La generación de datos TEC está separada en dos workflows.
+`.github/workflows/sync-itcr.yml` se ejecuta semanalmente y por `workflow_dispatch`.
+No levanta Postgres: el pipeline descarga, normaliza y publica por la API.
 
-### Catalog artifact
+Variables requeridas en el workflow:
 
-`.github/workflows/catalog-artifact.yml` se ejecuta manualmente. Corre:
-
-```bash
-uv run tec-data pipeline --scope catalog --years 2026 --data-dir data/raw
-```
-
-Luego empaqueta los `data/raw/**/data.json` de catálogo como artifact
-`tec-data-catalog-raw`. Ese artifact evita redescargar y reprocesar todo el
-catálogo cada vez que se genera oferta semanal.
-
-### Generate seed
-
-`.github/workflows/generate-seed-offering.yml` se ejecuta semanalmente, manualmente
-o en PRs que tocan `data/itcr`, migraciones o seeds. El workflow declara un service
-container `postgres:17`, aplica las migraciones SQL del repo (`data/migrations/`) y corre:
-
-```bash
-uv run tec-data sync \
-  --target seed-history \
-  --seed-dir ../seeds/itcr \
-  --scope offering \
-  --years 2026 \
-  --no-apply \
-  --keep-sql \
-  --seed-history-db-url postgresql://postgres:postgres@127.0.0.1:5432/postgres
-```
-
-`.github/workflows/generate-seed-catalog.yml` hace lo mismo con
-`--scope catalog`. Ambos workflows inspeccionan el manifest generado: si `noop` es
-`false`, abren un PR a `development` con los nuevos `.sql` y `.json` en
-`data/seeds/itcr`. No se usa Supabase CLI.
-
-## Aplicar datos manualmente
-
-Para generar y aplicar contra local:
+- `API_BASE_URL` (variable de repositorio)
+- `CLAUSTRUM_API_KEY` (secreto con `catalog:write`, `offering:write`, `reviews:write`, `evaluations:write` y `read:inactive`)
 
 ```bash
 cd data/itcr
-uv run tec-data sync --target local --years 2026
+uv run itcr --year 2026
+uv run itcr --year 2026 --dry-run
+```
+
+No se generan artifacts de seeds ni PRs con `.sql`. La API es la única puerta de
+escritura y la idempotencia vive en las llaves naturales de cada recurso.
+
+## Aplicar datos manualmente
+
+Para local:
+
+```bash
+cd data/itcr
+API_BASE_URL=http://localhost:8787 CLAUSTRUM_API_KEY=... uv run itcr --year 2026
 ```
 
 Para producción, usa el archivo de entorno correspondiente:
 
 ```bash
 cd data/itcr
-uv run itcr sync --target remote --years 2026 --env-file ../../.env.prod
+API_BASE_URL=https://api... CLAUSTRUM_API_KEY=... uv run itcr --year 2026
 ```
 
 Para inspeccionar sin aplicar:
 
 ```bash
-uv run itcr sync --target remote --years 2026 --env-file ../../.env.prod --no-apply --keep-sql
+cd data/itcr
+uv run itcr --year 2026 --dry-run
 ```
 
 ## Reglas operativas
@@ -133,8 +115,7 @@ uv run itcr sync --target remote --years 2026 --env-file ../../.env.prod --no-ap
 - Usar `uv` solo dentro de `data/itcr` y `data/reviews`.
 - La conexión a base de datos es directa con `psql`/`pg`; no hay Supabase CLI.
 - No resetear la base para aplicar migraciones normales.
-- No aplicar seeds de producción sin revisar target, scope, años y manifest.
-- El ledger `sync_seed_run` evita reaplicar seeds idénticos por SHA/fingerprint.
-- Los seeds se aplican con `pnpm run db:seed` (ITCR) y `pnpm run db:seed -- --reviews`.
-- Nunca commitear `pg_dump` crudos: excluye siempre `sync_seed_run`, `auth.*` y
+- Las importaciones de catálogo/oferta, reseñas y evaluaciones se hacen por API; no se aplican seeds de datos.
+- Las reseñas y evaluaciones se importan por API (`POST /api/v1/reviews`, `POST /api/v1/evaluations`); `pnpm run db:seed` solo aplica resúmenes.
+- Nunca commitear `pg_dump` crudos: excluye siempre `audit_event`, `auth.*` y
   `better_auth.*`, y pasa gitleaks antes de subir.

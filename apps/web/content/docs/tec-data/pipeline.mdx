@@ -1,213 +1,61 @@
 ---
 title: Extracción de datos del ITCR
-description: Flujo actual de descarga, procesamiento, generación SQL y sincronización idempotente desde fuentes externas.
+description: Flujo actual de descarga, normalización y publicación del catálogo y la oferta del ITCR por API REST.
 ---
 
-El pipeline vive en `data/itcr/`. Es una CLI de Python empaquetada con
-`uv` que descarga datos del ITCR, los normaliza a archivos `data/raw/**/data.json`
-y genera seeds SQL para la base de datos.
-Los comandos están disponibles tanto como `itcr` como `tec-data` (`uv run itcr <comando>` o `uv run tec-data <comando>`).
+El pipeline vive en `data/itcr/`. Es una CLI de Python empaquetada con `uv` que
+descarga datos del ITCR, los normaliza a un snapshot canónico y los publica por
+la API REST de Claustrum.
 
-El flujo actual trabaja por alcance lógico (`scope`), no por una bandera
-`--entity`. Los alcances válidos son:
-
-| Scope      | Incluye                                                                    |
-| ---------- | -------------------------------------------------------------------------- |
-| `catalog`  | Catálogo institucional, periodos, planes, cursos y relaciones.             |
-| `offering` | Profesores, ofertas, grupos, profesores por grupo y reuniones.             |
-| `all`      | Catálogo + oferta. Es el reemplazo de cualquier alcance histórico `mixed`. |
-
-## Comandos principales
-
-```bash title="Instalación"
+```bash title="Ejecución"
 cd data/itcr
 uv sync
+uv run itcr --year 2026
+uv run itcr --year 2026 --dry-run
 ```
 
-```bash title="Pipeline recomendado"
-uv run tec-data pipeline --scope catalog --years 2026
-uv run tec-data pipeline --scope offering --years 2026
-uv run tec-data pipeline --scope all --years 2026
-```
+La CLI usa estas variables de entorno:
 
-`pipeline` orquesta `download + process` respetando dependencias. Para `offering`,
-si faltan archivos procesados de catálogo (`campus`, `academic_unit`,
-`academic_term`, `course`) o términos del año solicitado, prepara primero el
-catálogo completo. `--skip-download` permite reprocesar archivos ya descargados.
+| Variable       | Uso                                                        |
+| -------------- | ---------------------------------------------------------- |
+| `API_BASE_URL` | Origen de la API. Si no termina en `/api/v1`, se agrega.    |
+| `CLAUSTRUM_API_KEY` | API key de servicio con permisos `catalog:write`, `offering:write`, `reviews:write`, `evaluations:write` y `read:inactive`. |
 
-```bash title="Etapas manuales"
-uv run tec-data download --scope catalog
-uv run tec-data process --scope catalog --years 2026
-uv run tec-data download --scope offering --years 2026
-uv run tec-data process --scope offering --years 2026
-```
+## Flujo
 
-La descarga de planes acepta `--concurrency` para controlar cuántas consultas de
-detalle corren en paralelo. La oferta requiere `--years` porque los endpoints del
-TEC se consultan por año.
+1. Descarga el snapshot crudo del ITCR.
+2. Construye el registry de campus, unidades, modalidades y términos.
+3. Publica catálogo en orden de dependencias:
+   `campuses`, `academicunits`, `courses`, relaciones unidad-campus, `studyplans`,
+   niveles, cursos por nivel, relaciones y `terms`.
+4. Publica oferta: ofertas, grupos, profesores por grupo y reuniones.
+5. Reporta inserciones, actualizaciones, borrados lógicos y restauraciones.
 
-## Fuentes y mezcla
+El snapshot se compara contra la API por llaves naturales. Las escrituras son
+idempotentes y los `DELETE` son soft delete; un `POST` con la misma llave
+reactiva el recurso.
 
-El catálogo usa endpoints de `tecdigital.tec.ac.cr` y `tec-appsext.itcr.ac.cr`
-para sedes, unidades académicas, modalidades, periodos y planes. El procesamiento
-de planes genera `study_plan`, `study_plan_campus`, `study_plan_level`, `course`,
-`study_plan_level_course` y `course_relation`.
+## Garantías
 
-La oferta académica se construye mezclando dos fuentes por año:
+- Sin SQL de datos: la API es la única puerta de escritura.
+- Sin IDs remapeados: las llaves naturales son el contrato de publicación.
+- Las funciones de la API resuelven campus, unidades, cursos, planes y términos.
+- La cobertura incompleta aborta la publicación de oferta antes de escribir.
+- Los borrados masivos tienen guardrails de ratio y de conteo absoluto.
+- `audit_event` registra actor, origen y snapshot before/after de cada cambio.
 
-| Fuente local           | Origen                                    | Uso principal                              |
-| ---------------------- | ----------------------------------------- | ------------------------------------------ |
-| `course_offer/{year}`  | Oferta por escuela/año                    | Horas, periodo, sede y metadatos de curso. |
-| `schedule_guia/{year}` | Guía de horarios por sede/carrera/periodo | Grupos, días, horas, aula y profesores.    |
+## Revisión y evaluaciones
 
-La mezcla produce `course_offering`, `course_offering_group`,
-`course_offering_group_professor`, `course_offering_meeting` y `professor`. Los
-nombres placeholder como `SIN PROFESOR ASIGNADO` no se insertan como profesores.
-Las aulas vacías o `NO DISPONIBLE` se convierten en `NULL`.
+Las reseñas se publican desde `data/reviews` en `POST /api/v1/reviews` con una
+API key `reviews:write`. Las evaluaciones se publican en
+`POST /api/v1/evaluations` con una API key `evaluations:write`.
 
-## Generación SQL
-
-```bash title="Generar seed delta"
-uv run tec-data sql --scope all --years 2026 --manifest
-```
-
-Por defecto `itcr sql` (o `tec-data sql`) genera un seed versionado en
-`../seeds/itcr/seed_YYYYMMDDTHHMMSSZ.sql`. También puede emitir un archivo
-puntual con `--mode full --output ../seed.sql`.
-
-El generador SQL usa `INSERT ... ON CONFLICT DO UPDATE` contra llaves naturales y
-reactiva filas sincronizadas (`is_active = true`, `deactivated_at = null`). Para
-oferta, los soft deletes se limitan a los términos sincronizados. Para catálogo,
-solo se desactivan tablas incluidas en el scope de la corrida.
-
-## Sync unificado
-
-```bash title="Sync local/remoto"
-uv run itcr sync --target local --years 2026
-uv run itcr sync --target remote --years 2026 --env-file ../../.env.prod
-uv run itcr sync --target db-url --db-url "postgresql://..." --years 2026
-```
-
-`sync` es el flujo operativo principal. Ejecuta el pipeline, remapea IDs contra
-la base destino, genera un delta mínimo, escribe un manifest JSON y, salvo
-`--no-apply`, aplica el seed.
-
-`--target local` usa el Postgres de `docker compose` (`LOCAL_DB_URL` o
-`DATABASE_URL`). `--target remote` lee `DATABASE_URL` de `--env-file`
-(`../../.env.prod` por defecto). No se usa Supabase CLI en ningún paso.
-
-El remapeo consulta la base por llaves naturales: `campus.code`,
-`academic_unit.code`, `academic_term.external_key`, `course.code`,
-`professor.full_name`, `study_plan` por `(unidad, external_plan_id)`, oferta por
-`(curso, sede, unidad, periodo)` y así sucesivamente. Si la fila ya existe, se
-reutiliza su ID real; si no existe, se asigna el siguiente ID secuencial positivo
-para esa tabla. Esto conserva referencias históricas y evita depender de hashes
-deterministas.
-
-Cada seed generado incluye metadata estricta en cabecera y manifest:
-
-| Campo                | Propósito                                           |
-| -------------------- | --------------------------------------------------- |
-| `environment_id`     | Identifica host/proyecto/base destino.              |
-| `scope`              | `catalog`, `offering` o `all`.                      |
-| `years`              | Años incluidos en la corrida.                       |
-| `term_external_keys` | Términos afectados por la corrida.                  |
-| `data_fingerprint`   | Hash del payload normalizado para detectar cambios. |
-| `table_stats`        | Inserciones, updates y soft deletes por tabla.      |
-| `noop`               | Indica que no hubo cambios de datos.                |
-
-Si el fingerprint ya fue aplicado para el mismo scope/años/términos, `sync`
-genera un seed NOOP de auditoría y no vuelve a aplicar datos.
-
-## Seed history
-
-```bash title="Generar delta desde historial"
-uv run tec-data sync \
-  --target seed-history \
-  --seed-dir ../seeds/itcr \
-  --scope offering \
-  --years 2026 \
-  --no-apply
-```
-
-`seed-history` reconstruye el estado esperado replayando migraciones y seeds como una
-sola línea de tiempo en la base apuntada por `--seed-history-db-url`. Esa base debe
-estar vacía (sin tablas de usuario en `public`, `auth` ni `better_auth`, y sin
-`public.__drizzle_migrations`); el comando falla en vez de replayar sobre datos
-existentes y deja el estado final en la misma base para que CI o el llamador lo
-inspeccione. Cada seed declara la revisión de esquema con la que fue generado
-(`-- TEC-DATA-META schema_revision=...`); el replay aplica las migraciones pendientes
-hasta esa revisión, ejecuta el seed y continúa. Después del último seed aplica las
-migraciones restantes y verifica el ledger completo. En CI el workflow declara un
-service container `postgres:17`; localmente, si no se pasa `--seed-history-db-url`, se
-levanta un contenedor temporal con Docker. Este modo no escribe en `sync_seed_run`
-porque su propósito es producir un nuevo delta versionado para revisar o subir en PR.
-
-El replay solo descarta las filas de `sync_seed_run` que un seed histórico pudiera
-traer: importar SHAs de otro entorno podría producir falsos NOOP. No reescribe casts,
-`setval` ni otros artefactos del esquema: cada seed se ejecuta contra la revisión para
-la que fue generado.
-
-El replay no se puede omitir aunque los datos no hayan cambiado: para
-`scope=offering` el catálogo se exporta desde esa base reconstruida, y el generador
-de deltas lo necesita como línea base. El fingerprint sí evita emitir un seed
-distinto de NOOP cuando no hubo cambios.
+No se generan seeds `.sql` para datos. La idempotencia de reseñas vive en
+`professor_review.content_hash`; la de evaluaciones en
+`course_evaluations.file_sha256`.
 
 ## Seguridad de credenciales
 
-Las contraseñas nunca viajan en `argv`. `psql_connection_args()` las pasa por
-`PGPASSWORD` y deja la URL reducida a host, puerto, usuario y base. Además, todo
-error se filtra con `redact_db_url()` antes de escribirse en `sync_seed_run`: una
-`CalledProcessError` con `stderr` vacío incluye el argv completo en `str(exc)`, y
-ese fue el origen de una fuga real de credenciales hacia un baseline commiteado.
-
-El repositorio escanea secretos con gitleaks (`.github/workflows/secret-scan.yml`).
-
-## Ledger de seeds
-
-Los seeds aplicados a entornos reales se registran en `public.sync_seed_run`.
-La tabla guarda `seed_file_name`, `seed_sha256`, `scope`, `years`,
-`term_external_keys`, timestamps de generación/aplicación, `status` y metadata
-JSON. Los scopes válidos son `catalog`, `offering`, `reviews` y `all`; los estados
-válidos son `generated`, `applied`, `failed` y `skipped_duplicate`.
-
-Los seeds se aplican siempre con el seeder unificado:
-
-```bash
-pnpm run db:seed                      # seeds de data/seeds/itcr
-pnpm run db:seed -- --reviews         # seeds de data/seeds/reviews
-pnpm run db:seed -- --prod            # contra .env.prod
-```
-
-## CI operativo
-
-El workflow `.github/workflows/catalog-artifact.yml` genera un artifact con el
-catálogo procesado. El workflow `.github/workflows/generate-seed.yml` reutiliza
-ese artifact, valida que esté completo y ejecuta `sync --target seed-history
---scope offering --years 2026 --no-apply`. Si el manifest no es NOOP, crea un PR
-con los nuevos seeds en `data/seeds/itcr`.
-
-Ambos workflows de seeds declaran un service container `postgres:17` y corren las
-migraciones SQL (`data/migrations/`) antes del replay, así que no dependen de Supabase CLI.
-
-## Implementación
-
-La CLI está organizada por capas:
-
-| Ruta                      | Responsabilidad                                           |
-| ------------------------- | --------------------------------------------------------- |
-| `src/app/cli.py`          | Entrada Typer y comandos públicos.                        |
-| `src/workflows/`          | Orquestación de descarga, procesamiento, pipeline y sync. |
-| `src/infra/tec_api/`      | Clientes HTTP para endpoints del TEC.                     |
-| `src/domains/catalog/`    | Procesamiento de catálogo base.                           |
-| `src/domains/study_plan/` | Procesamiento de planes, cursos y relaciones.             |
-| `src/domains/offering/`   | Mezcla de oferta, grupos, reuniones y profesores.         |
-| `src/domains/sync/`       | Generación SQL, remapeo, fingerprint y helpers de seed.   |
-
-## Consideraciones operativas
-
-No se debe resetear la base para aplicar cambios normales. El pipeline está
-diseñado para correr de forma idempotente sobre datos existentes, preservando IDs
-cuando las llaves naturales coinciden y usando soft delete para datos que dejan de
-aparecer en la fuente. Para producción, usa primero `--no-apply --keep-sql` si se
-necesita revisar manualmente el delta.
+Las contraseñas de base de datos no viajan en `argv`. El runner usa variables de
+entorno y los errores se redactan antes de registrarse. El repositorio escanea
+secretos con gitleaks (`.github/workflows/secret-scan.yml`).

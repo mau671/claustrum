@@ -48,9 +48,9 @@ def _api_base_url() -> str:
 
 
 def _api_key() -> str:
-    key = os.environ.get("ITCR_API_KEY", "").strip()
+    key = os.environ.get("CLAUSTRUM_API_KEY", "").strip()
     if not key:
-        msg = "ITCR_API_KEY is required to publish the ITCR snapshot"
+        msg = "CLAUSTRUM_API_KEY is required to publish the ITCR snapshot"
         raise ValueError(msg)
     return key
 

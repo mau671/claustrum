@@ -24,7 +24,7 @@ jobs:
     env:
       YEAR: ${{ inputs.year || '2026' }}
       API_BASE_URL: ${{ vars.API_BASE_URL }}
-      ITCR_API_KEY: ${{ secrets.ITCR_API_KEY }}
+      CLAUSTRUM_API_KEY: ${{ secrets.CLAUSTRUM_API_KEY }}
 
     steps:
       - name: Checkout

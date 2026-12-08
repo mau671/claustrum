@@ -41,7 +41,7 @@ uv run itcr --year 2026 --dry-run
 | Variable       | Uso                                                             |
 | -------------- | --------------------------------------------------------------- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `ITCR_API_KEY` | Valor enviado en el header `x-api-key`.                         |
+| `CLAUSTRUM_API_KEY` | Valor enviado en el header `x-api-key`.                         |
 
 Ambas son obligatorias. El script falla con un error claro si faltan. La API key
 debe tener permiso de escritura `catalog` y `offering`, y de lectura de filas
@@ -168,4 +168,4 @@ uv run ruff check src
 
 `.github/workflows/sync-itcr.yml` corre semanalmente y por `workflow_dispatch`.
 No levanta Postgres. Ejecuta `uv run itcr --year "$YEAR"` con los secretos
-`API_BASE_URL` e `ITCR_API_KEY`.
+`API_BASE_URL` y `CLAUSTRUM_API_KEY`.

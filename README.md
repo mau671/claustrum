@@ -142,7 +142,7 @@ pnpm run db:seed
 ```
 
 > [!NOTE]
-> `pnpm run db:seed` aplica por defecto los seeds de reseñas de `data/seeds/reviews`. Usa `pnpm run db:seed -- --summaries` para los resúmenes de IA, `pnpm run db:seed -- --dir data/seeds/evaluations` para otro directorio de seeds y añade `-- --dry-run` para previsualizar sin escribir en la base de datos.
+> `pnpm run db:seed` aplica por defecto los resúmenes de IA de `data/seeds/review_summaries`. Las reseñas y evaluaciones se importan exclusivamente por API (`POST /api/v1/reviews` y `POST /api/v1/evaluations`). Usa `pnpm run db:seed -- --dir <path>` para otro directorio y añade `-- --dry-run` para previsualizar sin escribir.
 
 > [!IMPORTANT]
 > **Nunca ejecutes comandos destructivos** en la base de datos. Utiliza siempre `pnpm run db:migrate` para aplicar cambios de esquema pendientes de forma transaccional sin perder datos. Para explorar la base de datos visualmente, ejecuta `pnpm run db:studio`.
@@ -224,5 +224,5 @@ El proyecto cuenta con documentación técnica exhaustiva impulsada por **Fumado
 
 - [Esquema de base de datos](apps/web/content/docs/database/schema-overview.mdx): Diagrama entidad-relación, dominios y principios de modelado.
 - [Migraciones y políticas RLS](apps/web/content/docs/database/migrations-rls.mdx): Mecanismos de seguridad y permisos por rol.
-- [Pipeline de extracción TEC](apps/web/content/docs/tec-data/pipeline.mdx): Funcionamiento de `tec-data`, sincronización periódica y manifests de datos.
+- [Pipeline de extracción TEC](apps/web/content/docs/tec-data/pipeline.mdx): Funcionamiento de `itcr`, publicación por API y sincronización periódica.
 - [Despliegue y operaciones](apps/web/content/docs/deployment-env.mdx): Flujos de CI/CD en GitHub Actions y publicación en Cloudflare.

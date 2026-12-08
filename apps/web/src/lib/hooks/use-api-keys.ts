@@ -4,12 +4,6 @@ import { apiClient } from "@/lib/api/client";
 
 export type ApiKeyStatus = "active" | "revoked" | "expired";
 
-export interface ApiKeyOwner {
-  id: string;
-  name: string | null;
-  email: string | null;
-}
-
 export interface ApiKeyRecord {
   id: string;
   name: string;
@@ -19,14 +13,11 @@ export interface ApiKeyRecord {
   createdAt: string;
   lastUsedAt: string | null;
   requestCount: number;
-  userId: string | null;
-  owner: ApiKeyOwner | null;
 }
 
 export interface ApiKeyFilters {
   page: number;
   pageSize: number;
-  userId?: string;
   search?: string;
 }
 
@@ -36,7 +27,6 @@ export interface ApiKeyListResult {
 }
 
 export interface CreateApiKeyPayload {
-  userId: string;
   name: string;
   expiresIn?: number;
 }
@@ -74,38 +64,6 @@ function readBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-function normalizeOwner(raw: RawRecord): ApiKeyOwner | null {
-  const nestedCandidate = raw.user ?? raw.owner ?? raw.createdBy ?? raw.created_by;
-  const nested =
-    typeof nestedCandidate === "object" && nestedCandidate !== null
-      ? (nestedCandidate as RawRecord)
-      : null;
-
-  const id =
-    readString(nested?.id) ??
-    readString(raw.userId) ??
-    readString(raw.user_id) ??
-    readString(raw.ownerId) ??
-    readString(raw.referenceId) ??
-    readString(raw.reference_id);
-  const name =
-    readString(nested?.name) ??
-    readString(raw.owner) ??
-    readString(raw.userName) ??
-    readString(raw.user_name) ??
-    readString(raw.ownerName) ??
-    readString(raw.owner_name);
-  const email =
-    readString(nested?.email) ??
-    readString(raw.userEmail) ??
-    readString(raw.user_email) ??
-    readString(raw.ownerEmail) ??
-    readString(raw.owner_email);
-
-  if (!id && !name && !email) return null;
-  return { id: id ?? "", name, email };
-}
-
 function normalizeApiKey(raw: RawRecord): ApiKeyRecord {
   const expiresAt = readString(raw.expiresAt) ?? readString(raw.expires_at);
   const revoked = Boolean(raw.revokedAt ?? raw.revoked_at);
@@ -129,12 +87,6 @@ function normalizeApiKey(raw: RawRecord): ApiKeyRecord {
       readString(raw.lastRequest) ??
       readString(raw.last_request),
     requestCount: readNumber(raw.requestCount ?? raw.request_count ?? raw.requests),
-    userId:
-      readString(raw.userId) ??
-      readString(raw.user_id) ??
-      readString(raw.referenceId) ??
-      readString(raw.reference_id),
-    owner: normalizeOwner(raw),
   };
 }
 
@@ -178,7 +130,6 @@ function buildApiKeysQuery(filters: ApiKeyFilters): string {
   const params = new URLSearchParams();
   params.set("page", String(filters.page));
   params.set("limit", String(filters.pageSize));
-  if (filters.userId) params.set("userId", filters.userId);
   const search = filters.search?.trim();
   if (search) params.set("search", search);
   return params.toString();
@@ -186,13 +137,7 @@ function buildApiKeysQuery(filters: ApiKeyFilters): string {
 
 export function apiKeysQueryOptions(filters: ApiKeyFilters) {
   return {
-    queryKey: [
-      "apiKeys",
-      filters.page,
-      filters.pageSize,
-      filters.userId ?? "",
-      filters.search?.trim() ?? "",
-    ] as const,
+    queryKey: ["apiKeys", filters.page, filters.pageSize, filters.search?.trim() ?? ""] as const,
     queryFn: async (): Promise<ApiKeyListResult> => {
       const data = await apiClient<unknown>(`/apiKeys?${buildApiKeysQuery(filters)}`);
       const { items, total } = extractApiKeys(data);
@@ -224,7 +169,6 @@ export function useCreateApiKey() {
       const data = await apiClient<RawRecord>("/apiKeys", {
         method: "POST",
         body: JSON.stringify({
-          userId: payload.userId,
           name: payload.name,
           expiresIn: payload.expiresIn,
         }),

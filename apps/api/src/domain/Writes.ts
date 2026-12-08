@@ -674,7 +674,6 @@ export const ApiKeyListResponse = Schema.Struct({
 export type ApiKeyListResponse = typeof ApiKeyListResponse.Type;
 
 export const CreateApiKeyPayload = Schema.Struct({
-  userId: Schema.String,
   name: Schema.String,
   expiresIn: Schema.optional(Schema.Number),
   permissions: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),

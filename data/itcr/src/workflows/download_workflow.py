@@ -24,6 +24,8 @@ from src.infra.tec_api.endpoints.study_plan import StudyPlanClient
 from src.shared.text import normalize_text
 
 DEFAULT_CONCURRENCY = 4
+SCHEDULE_ATTEMPTS = 3
+SCHEDULE_RETRY_DELAY_SECONDS = 2
 
 
 def _read_json(path: Path) -> Any:
@@ -258,13 +260,26 @@ def download_offerings(
 
         def fetch(combo: tuple[str, str, TermKey]) -> ScheduleOutcome:
             campus, unit, term = combo
-            time.sleep(client.schedule_request_delay_seconds)
-            try:
-                html = client.get_horario_guia(
-                    campus, unit, term.external_key
+            last_error: Exception | None = None
+            for attempt in range(SCHEDULE_ATTEMPTS):
+                time.sleep(client.schedule_request_delay_seconds)
+                try:
+                    html = client.get_horario_guia(
+                        campus, unit, term.external_key
+                    )
+                    rows = client.parse_horario_html(html)
+                    break
+                except Exception as exc:  # noqa: BLE001 - retry transport/parse errors
+                    last_error = exc
+                    if attempt + 1 < SCHEDULE_ATTEMPTS:
+                        time.sleep(SCHEDULE_RETRY_DELAY_SECONDS * (attempt + 1))
+            else:
+                print(
+                    f"[offering] schedule {campus}/{unit}/{term.external_key} "
+                    f"failed after {SCHEDULE_ATTEMPTS} attempts: "
+                    f"{type(last_error).__name__}: {last_error}",
+                    flush=True,
                 )
-                rows = client.parse_horario_html(html)
-            except Exception:  # noqa: BLE001 - any transport/parse error is a gap
                 return ScheduleOutcome(
                     term=term, campus=campus, unit=unit, status="error"
                 )

@@ -28,6 +28,7 @@ from src.shared.text import normalize_text
 
 MAX_DELETES_ABSOLUTE = 50
 MAX_DELETE_RATIO = 0.05
+CATALOG_INCLUDE_RELATION_LIMIT = 1000
 NESTED_BATCH_SIZE = 20
 
 
@@ -1044,43 +1045,59 @@ class Publisher:
                     method="POST",
                 )
                 continue
-            force_children_fetch = False
-            try:
-                existing_plans = self._get_inactive(
-                    plans_path,
-                    {"include": "children"},
-                    allow_missing=True,
-                )
-            except ApiError as exc:
-                if exc.status == 503:
-                    # Large units can exceed the Worker response budget when
-                    # children are aggregated. Retry the plan list alone and
-                    # fetch each plan's children through the per-plan
-                    # endpoints instead.
-                    try:
-                        existing_plans = self._get_inactive(
-                            plans_path,
-                            allow_missing=True,
-                        )
-                        force_children_fetch = True
-                    except Exception as fallback_exc:  # noqa: BLE001
-                        self._record_failed_write(
-                            plans_path, resource="studyPlans", scope=scope,
-                            item=unit, error=fallback_exc, method="GET",
-                        )
-                        continue
-                else:
+            aggregate_relations = sum(
+                len(plan.get("relations") or []) for plan in unit_plans
+            )
+            force_children_fetch = aggregate_relations > CATALOG_INCLUDE_RELATION_LIMIT
+            if force_children_fetch:
+                try:
+                    existing_plans = self._get_inactive(
+                        plans_path,
+                        allow_missing=True,
+                    )
+                except Exception as exc:  # noqa: BLE001
                     self._record_failed_write(
                         plans_path, resource="studyPlans", scope=scope, item=unit,
                         error=exc, method="GET",
                     )
                     continue
-            except Exception as exc:  # noqa: BLE001 - per-unit isolation
-                self._record_failed_write(
-                    plans_path, resource="studyPlans", scope=scope, item=unit,
-                    error=exc, method="GET",
-                )
-                continue
+            else:
+                try:
+                    existing_plans = self._get_inactive(
+                        plans_path,
+                        {"include": "children"},
+                        allow_missing=True,
+                    )
+                except ApiError as exc:
+                    if exc.status == 503:
+                        # Large units can exceed the Worker response budget when
+                        # children are aggregated. Retry the plan list alone and
+                        # fetch each plan's children through the per-plan
+                        # endpoints instead.
+                        try:
+                            existing_plans = self._get_inactive(
+                                plans_path,
+                                allow_missing=True,
+                            )
+                            force_children_fetch = True
+                        except Exception as fallback_exc:  # noqa: BLE001
+                            self._record_failed_write(
+                                plans_path, resource="studyPlans", scope=scope,
+                                item=unit, error=fallback_exc, method="GET",
+                            )
+                            continue
+                    else:
+                        self._record_failed_write(
+                            plans_path, resource="studyPlans", scope=scope,
+                            item=unit, error=exc, method="GET",
+                        )
+                        continue
+                except Exception as exc:  # noqa: BLE001 - per-unit isolation
+                    self._record_failed_write(
+                        plans_path, resource="studyPlans", scope=scope, item=unit,
+                        error=exc, method="GET",
+                    )
+                    continue
             existing_by_id = {
                 int(pick(row, "externalPlanId", "external_plan_id", "externalPlanID")): row
                 for row in existing_plans

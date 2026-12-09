@@ -1601,7 +1601,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           [levelId, courseIds],
         );
 
-        return yield* listLevelCourses(params);
+        return [];
       });
 
     // -------------------------------------------------------------------
@@ -1747,7 +1747,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           [planId, fromIds, toIds, relationTypes],
         );
 
-        return yield* listPlanRelations(params);
+        return [];
       });
 
     // -------------------------------------------------------------------

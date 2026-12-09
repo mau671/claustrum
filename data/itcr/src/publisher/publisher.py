@@ -1044,12 +1044,37 @@ class Publisher:
                     method="POST",
                 )
                 continue
+            force_children_fetch = False
             try:
                 existing_plans = self._get_inactive(
                     plans_path,
                     {"include": "children"},
                     allow_missing=True,
                 )
+            except ApiError as exc:
+                if exc.status == 503:
+                    # Large units can exceed the Worker response budget when
+                    # children are aggregated. Retry the plan list alone and
+                    # fetch each plan's children through the per-plan
+                    # endpoints instead.
+                    try:
+                        existing_plans = self._get_inactive(
+                            plans_path,
+                            allow_missing=True,
+                        )
+                        force_children_fetch = True
+                    except Exception as fallback_exc:  # noqa: BLE001
+                        self._record_failed_write(
+                            plans_path, resource="studyPlans", scope=scope,
+                            item=unit, error=fallback_exc, method="GET",
+                        )
+                        continue
+                else:
+                    self._record_failed_write(
+                        plans_path, resource="studyPlans", scope=scope, item=unit,
+                        error=exc, method="GET",
+                    )
+                    continue
             except Exception as exc:  # noqa: BLE001 - per-unit isolation
                 self._record_failed_write(
                     plans_path, resource="studyPlans", scope=scope, item=unit,
@@ -1119,11 +1144,14 @@ class Publisher:
                     )
                     continue
                 try:
+                    existing_plan = existing_by_id.get(external_id)
+                    if force_children_fetch and existing_plan is not None:
+                        existing_plan = {}
                     self._publish_plan_children(
                         plan,
                         plans_path,
                         external_id,
-                        existing_by_id.get(external_id),
+                        existing_plan,
                     )
                 except Exception as exc:  # noqa: BLE001 - per-plan isolation
                     self._record_failed_write(

@@ -84,6 +84,7 @@ export class OfferingsApiGroup extends HttpApiGroup.make("offerings").add(
 
   HttpApiEndpoint.get("listGroupProfessors", "/offerings/:id/groups/:groupCode/professors", {
     params: GroupParams,
+    query: IncludeInactiveQuery,
     success: Schema.Array(ProfessorResponse),
     error: errors,
   }),
@@ -108,6 +109,7 @@ export class OfferingsApiGroup extends HttpApiGroup.make("offerings").add(
 
   HttpApiEndpoint.get("listGroupMeetings", "/offerings/:id/groups/:groupCode/meetings", {
     params: GroupParams,
+    query: IncludeInactiveQuery,
     success: Schema.Array(MeetingResponse),
     error: errors,
   }),

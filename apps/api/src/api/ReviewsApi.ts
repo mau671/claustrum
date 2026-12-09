@@ -57,18 +57,24 @@ export class ReviewsApiGroup extends HttpApiGroup.make("reviews")
       params: ReviewIdParam,
       payload: ModerateReviewPayload,
       success: ModerateReviewResponse,
-      error: [ReviewBadRequest, ReviewUnauthorized, ReviewForbidden, ReviewNotFound],
+      error: [
+        ReviewBadRequest,
+        ReviewUnauthorized,
+        ReviewForbidden,
+        ReviewNotFound,
+        ...WriteErrors,
+      ],
     }),
     HttpApiEndpoint.delete("remove", "/:id", {
       params: ReviewIdParam,
       success: SuccessResponse,
-      error: [ReviewUnauthorized, ReviewForbidden, ReviewNotFound],
+      error: [ReviewUnauthorized, ReviewForbidden, ReviewNotFound, ...WriteErrors],
     }),
     HttpApiEndpoint.post("react", "/:id/reactions", {
       params: ReviewIdParam,
       payload: ReviewReactionPayload,
       success: ReviewReactionResponse,
-      error: [ReviewUnauthorized, ReviewForbidden, ReviewNotFound],
+      error: [ReviewUnauthorized, ReviewForbidden, ReviewNotFound, ...WriteErrors],
     }),
     HttpApiEndpoint.post("report", "/:id/reports", {
       params: ReviewIdParam,

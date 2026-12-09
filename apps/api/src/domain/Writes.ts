@@ -333,11 +333,11 @@ export const LevelUpdateBatch = batch(LevelUpdate);
 export type LevelUpdateBatch = typeof LevelUpdateBatch.Type;
 
 export const LevelCourseInput = Schema.Struct({
-  courseId: Schema.optional(Schema.Number),
+  courseId: Schema.optional(Schema.Int),
   courseCode: Schema.optional(Schema.String),
-  credits: Schema.optional(Schema.Number),
-  weeklyHours: Schema.optional(Schema.Number),
-  sortOrder: Schema.optional(Schema.Number),
+  credits: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  weeklyHours: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  sortOrder: Schema.optional(Schema.Int),
 });
 export type LevelCourseInput = typeof LevelCourseInput.Type;
 
@@ -352,6 +352,7 @@ export const LevelCourseResponse = Schema.Struct({
   credits: Schema.Number,
   weeklyHours: Schema.Number,
   sortOrder: Schema.Number,
+  active: Schema.optional(Schema.Boolean),
 });
 export type LevelCourseResponse = typeof LevelCourseResponse.Type;
 
@@ -410,6 +411,7 @@ export const ProfessorResponse = Schema.Struct({
   id: Schema.Number,
   fullName: Schema.String,
   active: Schema.Boolean,
+  linkActive: Schema.optional(Schema.Boolean),
 });
 export type ProfessorResponse = typeof ProfessorResponse.Type;
 
@@ -443,11 +445,11 @@ export type ProfessorUpdateBatch = typeof ProfessorUpdateBatch.Type;
 // ---------------------------------------------------------------------------
 
 export const RelationInput = Schema.Struct({
-  fromCourseId: Schema.optional(Schema.Number),
+  fromCourseId: Schema.optional(Schema.Int),
   fromCourseCode: Schema.optional(Schema.String),
-  toCourseId: Schema.optional(Schema.Number),
+  toCourseId: Schema.optional(Schema.Int),
   toCourseCode: Schema.optional(Schema.String),
-  relationType: Schema.String,
+  relationType: Schema.Literals(["PREREQUISITE", "COREQUISITE", "EQUIVALENT"]),
 });
 export type RelationInput = typeof RelationInput.Type;
 
@@ -490,27 +492,27 @@ export type StudyPlanWithChildrenResponse = typeof StudyPlanWithChildrenResponse
 export const GroupProfessorRef = Schema.Union([
   Schema.String,
   Schema.Struct({
-    id: Schema.optional(Schema.Number),
+    id: Schema.optional(Schema.Int),
     fullName: Schema.optional(Schema.String),
   }),
 ]);
 export type GroupProfessorRef = typeof GroupProfessorRef.Type;
 
 export const MeetingCreate = Schema.Struct({
-  weekday: Schema.Number,
-  startsAt: Schema.String,
-  endsAt: Schema.String,
+  weekday: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 })),
+  startsAt: Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/)),
+  endsAt: Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/)),
   classroom: Schema.optional(Schema.NullOr(Schema.String)),
-  roomId: Schema.optional(Schema.NullOr(Schema.Number)),
+  roomId: Schema.optional(Schema.NullOr(Schema.Int)),
 });
 export type MeetingCreate = typeof MeetingCreate.Type;
 
 export const GroupCreate = Schema.Struct({
-  groupCode: Schema.String,
+  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
   groupType: Schema.String,
-  capacity: Schema.optional(Schema.Number),
-  professors: Schema.optional(Schema.Array(GroupProfessorRef)),
-  meetings: Schema.optional(Schema.Array(MeetingCreate)),
+  capacity: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  professors: Schema.optional(Schema.Array(GroupProfessorRef).check(Schema.isMaxLength(200))),
+  meetings: Schema.optional(Schema.Array(MeetingCreate).check(Schema.isMaxLength(200))),
 });
 export type GroupCreate = typeof GroupCreate.Type;
 
@@ -534,7 +536,7 @@ export const OfferingCreate = Schema.Struct({
   credits: Schema.optional(Schema.Number),
   weeklyHours: Schema.optional(Schema.Number),
   courseType: Schema.optional(Schema.NullOr(Schema.String)),
-  groups: Schema.optional(Schema.Array(GroupCreate)),
+  groups: Schema.optional(Schema.Array(GroupCreate).check(Schema.isMaxLength(200))),
 });
 export type OfferingCreate = typeof OfferingCreate.Type;
 
@@ -559,13 +561,13 @@ export type OfferingIdParams = typeof OfferingIdParams.Type;
 
 export const GroupParams = Schema.Struct({
   id: Schema.NumberFromString,
-  groupCode: Schema.String,
+  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
 });
 export type GroupParams = typeof GroupParams.Type;
 
 export const GroupPatch = Schema.Struct({
   groupType: Schema.optional(Schema.String),
-  capacity: Schema.optional(Schema.Number),
+  capacity: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   active: Schema.optional(Schema.Boolean),
 });
 export type GroupPatch = typeof GroupPatch.Type;
@@ -574,9 +576,9 @@ export const GroupPatchBatch = batch(GroupPatch);
 export type GroupPatchBatch = typeof GroupPatchBatch.Type;
 
 export const GroupUpdate = Schema.Struct({
-  groupCode: Schema.String,
+  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
   groupType: Schema.optional(Schema.String),
-  capacity: Schema.optional(Schema.Number),
+  capacity: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   active: Schema.optional(Schema.Boolean),
 });
 export type GroupUpdate = typeof GroupUpdate.Type;
@@ -618,6 +620,7 @@ export const MeetingResponse = Schema.Struct({
   endsAt: Schema.String,
   classroom: Schema.NullOr(Schema.String),
   roomId: Schema.NullOr(Schema.Number),
+  active: Schema.optional(Schema.Boolean),
 });
 export type MeetingResponse = typeof MeetingResponse.Type;
 

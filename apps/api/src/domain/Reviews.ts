@@ -54,11 +54,50 @@ const ReviewProfessorId = Schema.Union([
   Schema.Number.pipe(Schema.check(Schema.isInt())),
 ]);
 
+export const MAX_REVIEW_COURSE_CODES = 50;
+export const MAX_REVIEW_TAGS = 25;
+export const MAX_REVIEW_CREATED_AT_LENGTH = 64;
+
 export const ReviewTermRef = Schema.Struct({
-  year: Schema.Number.pipe(Schema.check(Schema.isInt())),
-  modality: Schema.NonEmptyString,
+  year: Schema.Number.pipe(
+    Schema.check(Schema.isInt()),
+    Schema.check(Schema.isBetween({ minimum: 1950, maximum: 2100 })),
+  ),
+  modality: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(64))),
   period: Schema.Number.pipe(Schema.check(Schema.isInt())),
 });
+
+/**
+ * Canonicalizes a client-supplied review `createdAt` for content-hash identity.
+ *
+ * The canonical form is UTC at whole-second precision in the legacy Python
+ * `isoformat()` spelling (`2020-01-05T00:00:00+00:00`), so reviews already
+ * stored under a hash computed from a publisher timestamp keep matching after
+ * normalization. Equivalent instants spelled with `Z`, fractional seconds, or a
+ * non-UTC offset collapse to the same string regardless of which write path
+ * (session or API key) submitted them. Future instants are rejected.
+ */
+export type CanonicalCreatedAtResult =
+  | { readonly ok: true; readonly value: string | null }
+  | { readonly ok: false; readonly error: string };
+
+export function canonicalizeReviewCreatedAt(
+  value: string | null | undefined,
+  now: Date = new Date(),
+): CanonicalCreatedAtResult {
+  if (value === null || value === undefined || value.trim() === "") {
+    return { ok: true, value: null };
+  }
+  const parsed = new Date(value.trim());
+  if (Number.isNaN(parsed.getTime())) {
+    return { ok: false, error: "createdAt debe ser una fecha ISO valida" };
+  }
+  if (parsed.getTime() > now.getTime()) {
+    return { ok: false, error: "createdAt no puede estar en el futuro" };
+  }
+  const truncated = new Date(Math.floor(parsed.getTime() / 1000) * 1000);
+  return { ok: true, value: `${truncated.toISOString().slice(0, 19)}+00:00` };
+}
 export type ReviewTermRef = typeof ReviewTermRef.Type;
 
 export class GetReviewQuery extends Schema.Class<GetReviewQuery>("GetReviewQuery")({
@@ -69,7 +108,10 @@ export class ListReviewsQuery extends Schema.Class<ListReviewsQuery>("ListReview
   professorId: Schema.String,
   courseId: Schema.optional(Schema.NumberFromString),
   courseIds: Schema.optional(
-    Schema.Union([Schema.Array(Schema.NumberFromString), Schema.NumberFromString]),
+    Schema.Union([
+      Schema.Array(Schema.NumberFromString).check(Schema.isMaxLength(100)),
+      Schema.NumberFromString,
+    ]),
   ),
   limit: Schema.NumberFromString.pipe(
     Schema.optional,
@@ -109,8 +151,10 @@ export type PublicReviewItem = typeof PublicReviewItem.Type;
 
 export class CreateReviewPayload extends Schema.Class<CreateReviewPayload>("CreateReviewPayload")({
   professorId: Schema.optional(Schema.NullOr(ReviewProfessorId)),
-  professorName: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  courseCodes: Schema.Array(CourseCode),
+  professorName: Schema.optional(
+    Schema.NullOr(Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(200)))),
+  ),
+  courseCodes: Schema.Array(CourseCode).check(Schema.isMaxLength(MAX_REVIEW_COURSE_CODES)),
   academicTermId: Schema.optional(Schema.NullOr(Schema.Number.pipe(Schema.check(Schema.isInt())))),
   term: Schema.optional(Schema.NullOr(ReviewTermRef)),
   comment: Schema.String.pipe(Schema.check(Schema.isBetweenLength(5, 1000))),
@@ -142,9 +186,15 @@ export class CreateReviewPayload extends Schema.Class<CreateReviewPayload>("Crea
       ),
     ),
   ),
-  tags: Schema.Array(ReviewTag),
-  createdAt: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  turnstileToken: Schema.optional(Schema.NonEmptyString),
+  tags: Schema.Array(ReviewTag).check(Schema.isMaxLength(MAX_REVIEW_TAGS)),
+  createdAt: Schema.optional(
+    Schema.NullOr(
+      Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(MAX_REVIEW_CREATED_AT_LENGTH))),
+    ),
+  ),
+  turnstileToken: Schema.optional(
+    Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(2048))),
+  ),
 }) {}
 
 export const CreateReviewPayloadBatch = Schema.Union([
@@ -193,7 +243,9 @@ export class ModerateReviewPayload extends Schema.Class<ModerateReviewPayload>(
   "ModerateReviewPayload",
 )({
   status: Schema.optional(Schema.Literals(["approved", "rejected"])),
-  reason: Schema.optional(Schema.NullOr(Schema.String)),
+  reason: Schema.optional(
+    Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+  ),
   active: Schema.optional(Schema.Boolean),
 }) {}
 

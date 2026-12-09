@@ -8,6 +8,7 @@ import { ClaustrumApi } from "../api/index";
 import { type AuthUser, CurrentApiKey, CurrentUser, requireApiKeyWrite } from "../domain/Auth";
 import {
   ApiEnv,
+  canonicalizeReviewCreatedAt,
   type CreateReviewPayload,
   type CreateReviewResponse,
   type ListReviewsQuery,
@@ -90,6 +91,20 @@ const hasModeratorRole = (user: AuthUser): boolean => {
 /**
  * Replicates the Python `str(value)` formatting used by the review importer so
  * both paths generate the same `content_hash`.
+ *
+ * Content-hash identity (legacy-compatible, do not reorder):
+ *   professorId | createdAt | comment | qualityScore | easeScore |
+ *   gradeReceived | tags (payload order) | courseIds (sorted)
+ *
+ * `createdAt` participates only when the caller supplies it, after
+ * canonicalization to UTC whole seconds (`canonicalizeReviewCreatedAt`); when
+ * absent it contributes "" (the historical session path). Fields deliberately
+ * EXCLUDED from identity, because the legacy importer hashes never included
+ * them and changing the field set would invalidate every stored hash and
+ * re-import duplicates: clarityScore, fairnessScore, attendanceRequired,
+ * engagementLevel, academicTermId/term, and professorName (resolved to the
+ * professor id above). Two submissions differing only in an excluded field
+ * therefore deduplicate to the first stored row.
  */
 const pythonFloat = (value: number): string => {
   if (value === 0) return "";
@@ -202,7 +217,9 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
           const singleCourseIds = query.courseId !== undefined ? [query.courseId] : [];
           const rawMultiIds = query.courseIds === undefined ? [] : query.courseIds;
           const multiCourseIds = Array.isArray(rawMultiIds) ? rawMultiIds : [rawMultiIds];
-          const uniqueCourseIds = Array.from(new Set([...singleCourseIds, ...multiCourseIds]));
+          const uniqueCourseIds = Array.from(
+            new Set([...singleCourseIds, ...multiCourseIds]),
+          ).slice(0, 100);
           const courseIds = uniqueCourseIds.length > 0 ? uniqueCourseIds : null;
 
           const rows = yield* sql
@@ -350,6 +367,23 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 );
               }
 
+              if (item.courseCodes.length > 50) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: "Demasiados cursos en la reseña",
+                    path: "courseCodes",
+                  }),
+                );
+              }
+              if (item.tags.length > 25) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: "Demasiadas etiquetas en la reseña",
+                    path: "tags",
+                  }),
+                );
+              }
+
               const courses = yield* resolveCourseCodes(sql, item.courseCodes);
 
               let academicTermId = item.academicTermId ?? null;
@@ -379,9 +413,22 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 }
               }
 
+              // Canonicalize on every write path so the same instant submitted
+              // by a session or an API key (any spelling/offset) hashes once.
+              const canonicalCreatedAt = canonicalizeReviewCreatedAt(item.createdAt ?? null);
+              if (!canonicalCreatedAt.ok) {
+                return yield* Effect.fail(
+                  new WriteValidationError({
+                    error: canonicalCreatedAt.error,
+                    path: "createdAt",
+                  }),
+                );
+              }
+              const createdAt = canonicalCreatedAt.value;
+
               const contentHash = yield* buildContentHash({
                 professorId: professor.id,
-                createdAt: apiKey ? (item.createdAt ?? null) : null,
+                createdAt,
                 comment: item.comment,
                 qualityScore: item.qualityScore,
                 easeScore: item.easeScore,
@@ -412,9 +459,10 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 contentHash,
               ];
 
+              params.push(createdAt);
+
               let insertRows: InsertedReviewRow[];
               if (apiKey) {
-                params.push(item.createdAt ?? null);
                 insertRows = yield* sql.unsafe<InsertedReviewRow>(
                   `INSERT INTO public.professor_review (
                      professor_id, academic_term_id, comment, ease_score, quality_score,
@@ -422,8 +470,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                      engagement_level, tags, status, reviewed_at, content_hash, created_at
                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved', NOW(), $12, COALESCE($13::timestamptz, NOW()))
                    ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
-                   DO UPDATE SET is_active = TRUE, deactivated_at = NULL
-                   WHERE public.professor_review.is_active = FALSE
+                   DO NOTHING
                    RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,
                   params,
                 );
@@ -432,11 +479,10 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                   `INSERT INTO public.professor_review (
                      professor_id, academic_term_id, comment, ease_score, quality_score,
                      clarity_score, fairness_score, attendance_required, grade_received,
-                     engagement_level, tags, status, reviewed_at, content_hash
-                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, $12)
+                     engagement_level, tags, status, reviewed_at, content_hash, created_at
+                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, $12, COALESCE($13::timestamptz, NOW()))
                    ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
-                   DO UPDATE SET is_active = TRUE, deactivated_at = NULL
-                   WHERE public.professor_review.is_active = FALSE
+                   DO NOTHING
                    RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,
                   params,
                 );
@@ -444,11 +490,10 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
               let reviewRow: ExistingReviewRow | undefined = insertRows[0];
               let created = false;
-              let restored = false;
+              const restored = false;
 
               if (reviewRow) {
                 created = reviewRow.inserted === true;
-                restored = !created && reviewRow.is_active === true;
               } else {
                 const existingRows = yield* sql.unsafe<ExistingReviewRow>(
                   `SELECT id, status, created_at, is_active
@@ -466,12 +511,14 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 }
               }
 
-              yield* sql.unsafe(
-                `INSERT INTO public.professor_review_course (review_id, course_id)
-                 SELECT $1, unnest($2::bigint[])
-                 ON CONFLICT DO NOTHING`,
-                [reviewRow.id, courses.map((course) => course.id)],
-              );
+              if (reviewRow.is_active !== false) {
+                yield* sql.unsafe(
+                  `INSERT INTO public.professor_review_course (review_id, course_id)
+                   SELECT $1, unnest($2::bigint[])
+                   ON CONFLICT (review_id, course_id) DO NOTHING`,
+                  [reviewRow.id, courses.map((course) => course.id)],
+                );
+              }
 
               return {
                 success: true,
@@ -537,13 +584,12 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
           const r = rows[0];
 
-          if (r.is_active === false) {
-            const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
-            const canReadInactive = user !== null && !user.banned && hasModeratorRole(user);
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          const user = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+          const isModerator = !apiKey && user !== null && !user.banned && hasModeratorRole(user);
 
-            if (!canReadInactive) {
-              return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
-            }
+          if (!isModerator && (r.status !== "approved" || r.is_active !== true)) {
+            return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
           }
           return {
             review_id: Number(r.review_id),
@@ -581,7 +627,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
             status: r.status,
             created_at: toIsoString(r.created_at) ?? "",
             reviewed_at: toIsoString(r.reviewed_at),
-            moderation_note: r.moderation_note ?? null,
+            moderation_note: isModerator ? (r.moderation_note ?? null) : null,
           } satisfies ReviewDetail;
         }),
 
@@ -607,12 +653,16 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
             );
           }
 
+          // Moderating without a reason preserves the existing note; only a
+          // non-blank reason replaces it.
+          const reason = payload.reason?.trim() ? payload.reason.trim() : null;
+
           const rows = hasStatus
             ? yield* sql
                 .unsafe<{ id: number | string; status: string }>(
                   `UPDATE public.professor_review
                    SET status = $1,
-                       moderation_note = $2,
+                       moderation_note = COALESCE($2, moderation_note),
                        reviewed_by = $3,
                        reviewed_at = NOW(),
                        is_active = CASE WHEN $5::boolean THEN TRUE ELSE is_active END,
@@ -620,7 +670,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                        updated_at = NOW()
                    WHERE id = $4
                    RETURNING id, status`,
-                  [payload.status, payload.reason ?? null, user.id, params.id, activate],
+                  [payload.status, reason, user.id, params.id, activate],
                 )
                 .pipe(Effect.orDie)
             : yield* sql
@@ -628,10 +678,12 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                   `UPDATE public.professor_review
                    SET is_active = TRUE,
                        deactivated_at = NULL,
+                       reviewed_by = $2,
+                       reviewed_at = NOW(),
                        updated_at = NOW()
                    WHERE id = $1
                    RETURNING id, status`,
-                  [params.id],
+                  [params.id, user.id],
                 )
                 .pipe(Effect.orDie);
 
@@ -650,22 +702,39 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       remove: ({ params }) =>
         Effect.gen(function* () {
-          yield* requireModeratorSession();
+          const moderator = yield* requireModeratorSession();
 
           const rows = yield* sql
             .unsafe<{ id: number | string }>(
               `UPDATE public.professor_review
                SET is_active = FALSE,
                    deactivated_at = NOW(),
+                   reviewed_by = $2,
                    updated_at = NOW()
                WHERE id = $1
+                 AND is_active = TRUE
                RETURNING id`,
-              [params.id],
+              [params.id, moderator.id],
             )
             .pipe(Effect.orDie);
 
           if (rows.length === 0) {
-            return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
+            // DELETE is idempotent: deactivating an already-inactive review
+            // still succeeds; 404 is reserved for ids that never existed.
+            // (204 is not used because the API contract declares a
+            // SuccessResponse body for this endpoint.)
+            const existingRows = yield* sql
+              .unsafe<{ id: number | string }>(
+                "SELECT id FROM public.professor_review WHERE id = $1",
+                [params.id],
+              )
+              .pipe(Effect.orDie);
+
+            if (existingRows.length === 0) {
+              return yield* Effect.fail(new ReviewNotFound({ error: "Review not found" }));
+            }
+
+            return { success: true } satisfies SuccessResponse;
           }
 
           yield* sql
@@ -685,6 +754,17 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       react: ({ params, payload }) =>
         Effect.gen(function* () {
+          // Session-only: API keys must never reach user-owned reactions,
+          // even though the index allowlist already blocks them.
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          if (apiKey) {
+            return yield* Effect.fail(
+              new ReviewForbidden({
+                error: "Las llaves de API no pueden reaccionar a reseñas",
+              }),
+            );
+          }
+
           const userOpt = yield* Effect.serviceOption(CurrentUser);
           if (userOpt._tag === "None" || !userOpt.value) {
             return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
@@ -703,7 +783,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
             .withTransaction(
               Effect.gen(function* () {
                 const reviewRows = yield* sql.unsafe<{ id: number | string }>(
-                  "SELECT id FROM public.professor_review WHERE id = $1 AND status = 'approved'",
+                  "SELECT id FROM public.professor_review WHERE id = $1 AND status = 'approved' AND is_active = TRUE",
                   [params.id],
                 );
 
@@ -754,6 +834,17 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
       report: ({ params, payload }) =>
         Effect.gen(function* () {
+          // Session-only: API keys must never reach user-owned reports,
+          // even though the index allowlist already blocks them.
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          if (apiKey) {
+            return yield* Effect.fail(
+              new ReviewForbidden({
+                error: "Las llaves de API no pueden reportar reseñas",
+              }),
+            );
+          }
+
           const userOpt = yield* Effect.serviceOption(CurrentUser);
           if (userOpt._tag === "None" || !userOpt.value) {
             return yield* Effect.fail(new ReviewUnauthorized({ error: "No autorizado" }));
@@ -803,7 +894,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
 
           const reviewRows = yield* sql
             .unsafe<{ id: number | string }>(
-              "SELECT id FROM public.professor_review WHERE id = $1 AND status = 'approved'",
+              "SELECT id FROM public.professor_review WHERE id = $1 AND status = 'approved' AND is_active = TRUE",
               [params.id],
             )
             .pipe(Effect.orDie);

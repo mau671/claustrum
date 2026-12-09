@@ -169,7 +169,9 @@ export const apiKeysHandlers = HttpApiBuilder.group(
               body: {
                 userId: user.id,
                 name: payload.name,
-                rateLimitEnabled: false,
+                rateLimitEnabled: true,
+                rateLimitMax: 10000,
+                rateLimitTimeWindow: 60000,
                 ...(payload.expiresIn !== undefined ? { expiresIn: payload.expiresIn } : {}),
                 permissions: (payload.permissions ?? DEFAULT_SYNC_PERMISSIONS) as Record<
                   string,

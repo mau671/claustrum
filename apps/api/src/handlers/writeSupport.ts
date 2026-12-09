@@ -29,10 +29,44 @@ export const errorMessage = (error: unknown): string => {
   return String(error);
 };
 
-export const mapDbError = (
+const SQLSTATE_CONFLICT = "23505"; // unique_violation
+const SQLSTATE_VALIDATION = new Set([
+  "23503", // foreign_key_violation
+  "23514", // check_violation
+  "22P02", // invalid_text_representation
+  "22001", // string_data_right_truncation
+  "22003", // numeric_value_out_of_range
+  "22008", // datetime_field_overflow
+]);
+
+export const sqlStateOf = (error: unknown): string | undefined => {
+  if (typeof error === "object" && error !== null) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+  }
+  const match = /\b(23505|23503|23514|22P02|22001|22003|22008)\b/.exec(errorMessage(error));
+  return match?.[1];
+};
+
+export const classifyDbError = (
   error: unknown,
   path: string,
-): WriteValidationError | WriteConflictError => {
+): WriteValidationError | WriteConflictError | WriteServerError => {
+  const sqlState = sqlStateOf(error);
+
+  if (sqlState === SQLSTATE_CONFLICT) {
+    return new WriteConflictError({ error: `Ya existe un registro con esa llave (${path})` });
+  }
+  if (sqlState === "23503") {
+    return new WriteValidationError({
+      error: "El recurso relacionado no existe o está en uso",
+      path,
+    });
+  }
+  if (sqlState !== undefined && SQLSTATE_VALIDATION.has(sqlState)) {
+    return new WriteValidationError({ error: "Valor inválido en la solicitud", path });
+  }
+
   const message = errorMessage(error);
 
   if (/duplicate key|unique constraint/i.test(message)) {
@@ -44,32 +78,52 @@ export const mapDbError = (
       path,
     });
   }
-  if (/not-null|invalid input|check constraint|invalid text representation/i.test(message)) {
+  if (
+    /not-null|invalid input|check constraint|invalid text representation|out of range|value too long|invalid datetime/i.test(
+      message,
+    )
+  ) {
     return new WriteValidationError({ error: "Valor inválido en la solicitud", path });
   }
 
   console.error("Write error:", error);
-  return new WriteValidationError({ error: `No se pudo completar la escritura (${path})`, path });
+  return new WriteServerError({ error: `No se pudo completar la escritura (${path})` });
 };
+
+export const mapDbError = classifyDbError;
 
 export const mapDbErrors = <A, E, R>(
   effect: Effect.Effect<A, E | Error, R>,
   path: string,
-): Effect.Effect<A, Exclude<E, Error> | WriteValidationError | WriteConflictError, R> =>
+): Effect.Effect<
+  A,
+  Exclude<E, Error> | WriteValidationError | WriteConflictError | WriteServerError,
+  R
+> =>
   Effect.mapError(effect, (error) =>
-    isTagged(error) ? (error as Exclude<E, Error>) : mapDbError(error, path),
-  ) as Effect.Effect<A, Exclude<E, Error> | WriteValidationError | WriteConflictError, R>;
+    isTagged(error) ? (error as Exclude<E, Error>) : classifyDbError(error, path),
+  ) as Effect.Effect<
+    A,
+    Exclude<E, Error> | WriteValidationError | WriteConflictError | WriteServerError,
+    R
+  >;
 
 export const mapTransaction = mapDbErrors;
 
 export const mapReadErrors = <A, E, R>(
   effect: Effect.Effect<A, E | Error, R>,
-): Effect.Effect<A, Exclude<E, Error> | WriteServerError, R> =>
+): Effect.Effect<
+  A,
+  Exclude<E, Error> | WriteValidationError | WriteConflictError | WriteServerError,
+  R
+> =>
   Effect.mapError(effect, (error) =>
-    isTagged(error)
-      ? (error as Exclude<E, Error>)
-      : new WriteServerError({ error: errorMessage(error) }),
-  ) as Effect.Effect<A, Exclude<E, Error> | WriteServerError, R>;
+    isTagged(error) ? (error as Exclude<E, Error>) : classifyDbError(error, "/read"),
+  ) as Effect.Effect<
+    A,
+    Exclude<E, Error> | WriteValidationError | WriteConflictError | WriteServerError,
+    R
+  >;
 
 /**
  * Runs one item, or an array of items, inside a single transaction.
@@ -89,6 +143,7 @@ export const runBatch = <I, O, E, R>(
   | WriteBatchError
   | WriteValidationError
   | WriteConflictError
+  | WriteServerError
   | ProfessorAmbiguousError,
   R
 > => {
@@ -121,15 +176,23 @@ export const runBatch = <I, O, E, R>(
         for (let index = 0; index < items.length; index++) {
           const item = items[index];
           const result = yield* runOne(item, index).pipe(
-            Effect.mapError((error) =>
-              isTagged(error) && error._tag === "ProfessorAmbiguousError"
-                ? (error as unknown as ProfessorAmbiguousError)
-                : new WriteBatchError({
-                    index,
-                    path: `${path}[${index}]`,
-                    message: errorMessage(error),
-                  }),
-            ),
+            Effect.mapError((error) => {
+              if (isTagged(error) && error._tag === "ProfessorAmbiguousError") {
+                return error as unknown as ProfessorAmbiguousError;
+              }
+              if (isTagged(error) && error._tag === "WriteServerError") {
+                return error as unknown as WriteServerError;
+              }
+              if (!isTagged(error)) {
+                const classified = classifyDbError(error, `${path}[${index}]`);
+                if (classified instanceof WriteServerError) return classified;
+              }
+              return new WriteBatchError({
+                index,
+                path: `${path}[${index}]`,
+                message: errorMessage(error),
+              });
+            }),
           );
           output.push(result);
         }

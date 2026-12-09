@@ -37,8 +37,9 @@ export const coursesHandlers = HttpApiBuilder.group(
                 id: string | number;
                 code: string;
                 name: string;
+                is_active: boolean;
               }>(
-                `SELECT id, code, name FROM public.course
+                `SELECT id, code, name, is_active FROM public.course
                  WHERE id = ANY($1::bigint[])
                    AND ($2::boolean IS TRUE OR is_active = TRUE)
                  ORDER BY code ASC`,
@@ -50,6 +51,7 @@ export const coursesHandlers = HttpApiBuilder.group(
               id: Number(row.id),
               code: row.code,
               name: row.name,
+              active: Boolean(row.is_active),
             }));
           }
 
@@ -59,8 +61,9 @@ export const coursesHandlers = HttpApiBuilder.group(
                 id: string | number;
                 code: string;
                 name: string;
+                is_active: boolean;
               }>(
-                `SELECT c.id, c.code, c.name
+                `SELECT c.id, c.code, c.name, c.is_active
                  FROM public.course c
                  WHERE (
                    c.code ILIKE '%' || $1 || '%'
@@ -98,6 +101,7 @@ export const coursesHandlers = HttpApiBuilder.group(
               id: Number(row.id),
               code: row.code,
               name: row.name,
+              active: Boolean(row.is_active),
             }));
           }
 
@@ -106,8 +110,9 @@ export const coursesHandlers = HttpApiBuilder.group(
               id: string | number;
               code: string;
               name: string;
+              is_active: boolean;
             }>(
-              `SELECT c.id, c.code, c.name
+              `SELECT c.id, c.code, c.name, c.is_active
                FROM public.course c
                WHERE ($2::boolean IS TRUE OR c.is_active = TRUE)
                  AND (
@@ -134,6 +139,7 @@ export const coursesHandlers = HttpApiBuilder.group(
             id: Number(row.id),
             code: row.code,
             name: row.name,
+            active: Boolean(row.is_active),
           }));
         }),
 

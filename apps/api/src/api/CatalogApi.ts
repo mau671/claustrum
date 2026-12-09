@@ -252,6 +252,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
     "/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber/courses",
     {
       params: UnitPlanLevelParams,
+      query: IncludeInactiveQuery,
       success: Schema.Array(LevelCourseResponse),
       error: errors,
     },
@@ -275,6 +276,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
     "/academicunits/:code/studyplans/:externalPlanId/relations",
     {
       params: UnitPlanParams,
+      query: IncludeInactiveQuery,
       success: Schema.Array(RelationResponse),
       error: errors,
     },

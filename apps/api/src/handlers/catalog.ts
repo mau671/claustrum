@@ -63,7 +63,9 @@ const ensureAcademicDegree = (sql: SqlClient, code: string | null | undefined) =
     `INSERT INTO public.academic_degree (code, name)
      VALUES ($1, $1)
      ON CONFLICT (code)
-     DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+     DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+     WHERE public.academic_degree.is_active IS DISTINCT FROM TRUE
+        OR public.academic_degree.deactivated_at IS NOT NULL`,
     [code ?? "NO OTORGA"],
   );
 
@@ -164,6 +166,7 @@ interface LevelCourseRow {
   credits: number | string;
   weekly_hours: number | string;
   sort_order: number | string;
+  is_active?: boolean;
 }
 const mapLevelCourse = (r: LevelCourseRow): LevelCourseResponse => ({
   id: Number(r.id),
@@ -173,6 +176,7 @@ const mapLevelCourse = (r: LevelCourseRow): LevelCourseResponse => ({
   credits: Number(r.credits),
   weeklyHours: Number(r.weekly_hours),
   sortOrder: Number(r.sort_order),
+  ...(typeof r.is_active === "boolean" ? { active: r.is_active } : {}),
 });
 
 interface CourseRow {
@@ -274,14 +278,17 @@ const resolveUniversityId = (
   universityId?: number,
 ): Effect.Effect<number, WriteValidationError | Error> =>
   Effect.gen(function* () {
-    const rows = yield* sql.unsafe<{ id: number | string }>(
+    const rows = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
       universityId
-        ? "SELECT id FROM public.university WHERE id = $1"
-        : "SELECT id FROM public.university ORDER BY id LIMIT 1",
+        ? "SELECT id, is_active FROM public.university WHERE id = $1"
+        : "SELECT id, is_active FROM public.university ORDER BY id LIMIT 1",
       universityId ? [universityId] : [],
     );
     if (!rows[0]) {
       return yield* new WriteValidationError({ error: "Universidad no encontrada" });
+    }
+    if (!rows[0].is_active) {
+      return yield* new WriteValidationError({ error: "La universidad está inactiva" });
     }
     return Number(rows[0].id);
   });
@@ -304,15 +311,17 @@ const resolveCampusId = (
 const resolveCampusIdsByCode = (
   sql: SqlClient,
   codes: readonly string[],
-): Effect.Effect<Map<string, number>, Error> =>
+): Effect.Effect<Map<string, { id: number; is_active: boolean }>, Error> =>
   Effect.gen(function* () {
     const unique = [...new Set(codes.filter((code) => code.length > 0))];
     if (unique.length === 0) return new Map();
-    const rows = yield* sql.unsafe<{ id: number | string; code: string }>(
-      "SELECT id, code FROM public.campus WHERE code = ANY($1::text[])",
+    const rows = yield* sql.unsafe<{ id: number | string; code: string; is_active: boolean }>(
+      "SELECT id, code, is_active FROM public.campus WHERE code = ANY($1::text[])",
       [unique],
     );
-    return new Map(rows.map((row) => [row.code, Number(row.id)]));
+    return new Map(
+      rows.map((row) => [row.code, { id: Number(row.id), is_active: Boolean(row.is_active) }]),
+    );
   });
 
 const resolveUnitId = (
@@ -369,18 +378,82 @@ const resolveLevelId = (
     return Number(rows[0].id);
   });
 
+// Locking parent resolvers for create/replace paths: take FOR UPDATE on the
+// parent row (callers run inside a transaction) so concurrent replacements
+// serialize instead of interleaving. Callers reject inactive parents so an
+// active child is never created under an inactive parent; the plain
+// resolvers above stay unchanged for reads and publisher restores, which
+// reactivate parents through their own create endpoints first.
+interface ParentRow {
+  id: number | string;
+  is_active: boolean;
+}
+
+const lockParentRow = (
+  sql: SqlClient,
+  query: string,
+  params: readonly unknown[],
+  notFoundMessage: string,
+): Effect.Effect<{ id: number; is_active: boolean }, WriteNotFoundError | Error> =>
+  Effect.gen(function* () {
+    const rows = yield* sql.unsafe<ParentRow>(query, [...params]);
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({ error: notFoundMessage });
+    }
+    return { id: Number(rows[0].id), is_active: Boolean(rows[0].is_active) };
+  });
+
+const lockCampusByCode = (sql: SqlClient, code: string) =>
+  lockParentRow(
+    sql,
+    "SELECT id, is_active FROM public.campus WHERE code = $1 FOR UPDATE",
+    [code],
+    `Campus ${code} no encontrado`,
+  );
+
+const lockUnitByCode = (sql: SqlClient, code: string) =>
+  lockParentRow(
+    sql,
+    "SELECT id, is_active FROM public.academic_unit WHERE code = $1 FOR UPDATE",
+    [code],
+    `Unidad académica ${code} no encontrada`,
+  );
+
+const lockPlan = (sql: SqlClient, unitCode: string, externalPlanId: number) =>
+  lockParentRow(
+    sql,
+    `SELECT sp.id, sp.is_active
+     FROM public.study_plan sp
+     JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+     WHERE au.code = $1 AND sp.external_plan_id = $2
+     FOR UPDATE OF sp`,
+    [unitCode, externalPlanId],
+    `Plan ${unitCode}/${externalPlanId} no encontrado`,
+  );
+
+const lockLevelByPlan = (sql: SqlClient, planId: number, levelNumber: number) =>
+  lockParentRow(
+    sql,
+    `SELECT id, is_active FROM public.study_plan_level
+     WHERE study_plan_id = $1 AND level_number = $2 FOR UPDATE`,
+    [planId, levelNumber],
+    `Nivel ${levelNumber} no encontrado`,
+  );
+
 const resolveCourseIdsByCode = (
   sql: SqlClient,
   codes: readonly string[],
-): Effect.Effect<Map<string, number>, Error> =>
+): Effect.Effect<Map<string, { id: number; is_active: boolean }>, Error> =>
   Effect.gen(function* () {
     const unique = [...new Set(codes.filter((code) => code.length > 0))];
     if (unique.length === 0) return new Map();
-    const rows = yield* sql.unsafe<{ id: number | string; code: string }>(
-      "SELECT id, code FROM public.course WHERE code = ANY($1::text[])",
+    const rows = yield* sql.unsafe<{ id: number | string; code: string; is_active: boolean }>(
+      "SELECT id, code, is_active FROM public.course WHERE code = ANY($1::text[])",
       [unique],
     );
-    return new Map(rows.map((row) => [row.code, Number(row.id)]));
+    return new Map(
+      rows.map((row) => [row.code, { id: Number(row.id), is_active: Boolean(row.is_active) }]),
+    );
   });
 
 const resolveModality = (
@@ -449,7 +522,8 @@ const deactivateOfferingsWhere = (
          SELECT g.id FROM public.course_offering_group g
          JOIN public.course_offering co ON co.id = g.course_offering_id
          WHERE ${whereSql}
-       )`,
+       )
+         AND is_active = TRUE`,
       params,
     );
     yield* sql.unsafe(
@@ -459,7 +533,8 @@ const deactivateOfferingsWhere = (
          SELECT g.id FROM public.course_offering_group g
          JOIN public.course_offering co ON co.id = g.course_offering_id
          WHERE ${whereSql}
-       )`,
+       )
+         AND is_active = TRUE`,
       params,
     );
     yield* sql.unsafe(
@@ -467,13 +542,15 @@ const deactivateOfferingsWhere = (
        SET is_active = FALSE, deactivated_at = NOW()
        WHERE course_offering_id IN (
          SELECT co.id FROM public.course_offering co WHERE ${whereSql}
-       )`,
+       )
+         AND is_active = TRUE`,
       params,
     );
     yield* sql.unsafe(
-      `UPDATE public.course_offering
+      `UPDATE public.course_offering co
        SET is_active = FALSE, deactivated_at = NOW()
-       WHERE ${whereSql}`,
+       WHERE ${whereSql}
+         AND co.is_active = TRUE`,
       params,
     );
   });
@@ -569,7 +646,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!rows[0]) return;
 
         yield* sql.unsafe(
-          `UPDATE public.campus SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.campus SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
@@ -616,7 +694,13 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const createRoom = (params: CodeParams, payload: RoomCreate) =>
       Effect.gen(function* () {
-        const campusId = yield* resolveCampusId(sql, params.code);
+        const campus = yield* lockCampusByCode(sql, params.code);
+        if (!campus.is_active) {
+          return yield* new WriteValidationError({
+            error: `El campus ${params.code} está inactivo`,
+          });
+        }
+        const campusId = campus.id;
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
           `SELECT id, is_active FROM public.room
            WHERE campus_id = $1 AND building = $2 AND number = $3 FOR UPDATE`,
@@ -774,7 +858,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!rows[0]) return;
 
         yield* sql.unsafe(
-          `UPDATE public.academic_unit SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.academic_unit SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* sql.unsafe(
@@ -827,7 +912,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         const unitId = yield* resolveUnitId(sql, params.code);
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+          `SELECT c.id, c.university_id, c.code, c.name, auc.is_active AS is_active
            FROM public.academic_unit_campus auc
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
@@ -841,16 +926,25 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const replaceUnitCampuses = (params: CodeParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
-        const unitId = yield* resolveUnitId(sql, params.code);
+        const unit = yield* lockUnitByCode(sql, params.code);
+        if (!unit.is_active) {
+          return yield* new WriteValidationError({
+            error: `La unidad académica ${params.code} está inactiva`,
+          });
+        }
+        const unitId = unit.id;
         const uniqueCodes = [...new Set(campusCodes)];
         const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
         const campusIds: number[] = [];
         for (const code of uniqueCodes) {
-          const campusId = byCode.get(code);
-          if (campusId === undefined) {
+          const campus = byCode.get(code);
+          if (campus === undefined) {
             return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
           }
-          campusIds.push(campusId);
+          if (!campus.is_active) {
+            return yield* new WriteValidationError({ error: `El campus ${code} está inactivo` });
+          }
+          campusIds.push(campus.id);
         }
         if (campusIds.length > 0) {
           yield* sql.unsafe(
@@ -858,7 +952,9 @@ export const catalogHandlers = HttpApiBuilder.group(
              SELECT $1, d.campus_id
              FROM unnest($2::bigint[]) AS d(campus_id)
              ON CONFLICT (academic_unit_id, campus_id)
-             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+             WHERE public.academic_unit_campus.is_active IS DISTINCT FROM TRUE
+                OR public.academic_unit_campus.deactivated_at IS NOT NULL`,
             [unitId, campusIds],
           );
         }
@@ -871,7 +967,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+          `SELECT c.id, c.university_id, c.code, c.name, auc.is_active AS is_active
            FROM public.academic_unit_campus auc
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
@@ -911,18 +1007,16 @@ export const catalogHandlers = HttpApiBuilder.group(
 
         const planIds = plans.map((plan) => plan.id);
 
-        const campusRows = yield* sql
-          .unsafe<CampusRow & { study_plan_id: number | string }>(
-            `SELECT spc.study_plan_id, c.id, c.university_id, c.code, c.name, c.is_active
+        const campusRows = yield* sql.unsafe<CampusRow & { study_plan_id: number | string }>(
+          `SELECT spc.study_plan_id, c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = ANY($1::bigint[])
              AND ($2::boolean IS TRUE OR spc.is_active = TRUE)
              AND ($2::boolean IS TRUE OR c.is_active = TRUE)
            ORDER BY c.name ASC`,
-            [planIds, includeInactive],
-          )
-          .pipe(Effect.orDie);
+          [planIds, includeInactive],
+        );
 
         const campusesByPlan = new Map<number, CampusResponse[]>();
         for (const row of campusRows) {
@@ -933,16 +1027,14 @@ export const catalogHandlers = HttpApiBuilder.group(
           else campusesByPlan.set(planId, [campus]);
         }
 
-        const levelRows = yield* sql
-          .unsafe<LevelRow>(
-            `SELECT id, study_plan_id, level_number, level_label, is_active
+        const levelRows = yield* sql.unsafe<LevelRow>(
+          `SELECT id, study_plan_id, level_number, level_label, is_active
            FROM public.study_plan_level
            WHERE study_plan_id = ANY($1::bigint[])
              AND ($2::boolean IS TRUE OR is_active = TRUE)
            ORDER BY level_number ASC`,
-            [planIds, includeInactive],
-          )
-          .pipe(Effect.orDie);
+          [planIds, includeInactive],
+        );
 
         const levelsByPlan = new Map<number, LevelResponse[]>();
         const levelIds: number[] = [];
@@ -958,19 +1050,17 @@ export const catalogHandlers = HttpApiBuilder.group(
         const levelCourseRows =
           levelIds.length === 0
             ? []
-            : yield* sql
-                .unsafe<LevelCourseRow & { study_plan_level_id: number | string }>(
-                  `SELECT splc.study_plan_level_id, splc.id, splc.course_id,
+            : yield* sql.unsafe<LevelCourseRow & { study_plan_level_id: number | string }>(
+                `SELECT splc.study_plan_level_id, splc.id, splc.course_id,
                           c.code AS course_code, c.name AS course_name,
-                          splc.credits, splc.weekly_hours, splc.sort_order
+                          splc.credits, splc.weekly_hours, splc.sort_order, splc.is_active
                    FROM public.study_plan_level_course splc
                    JOIN public.course c ON c.id = splc.course_id
                    WHERE splc.study_plan_level_id = ANY($1::bigint[])
-                     AND splc.is_active = TRUE
+                     AND ($2::boolean IS TRUE OR splc.is_active = TRUE)
                    ORDER BY splc.sort_order, c.code ASC`,
-                  [levelIds],
-                )
-                .pipe(Effect.orDie);
+                [levelIds, includeInactive],
+              );
 
         const coursesByLevel = new Map<number, LevelCourseResponse[]>();
         for (const row of levelCourseRows) {
@@ -981,19 +1071,19 @@ export const catalogHandlers = HttpApiBuilder.group(
           else coursesByLevel.set(levelId, [course]);
         }
 
-        const relationRows = yield* sql
-          .unsafe<RelationRow & { from_course_code: string; to_course_code: string }>(
-            `SELECT cr.id, cr.study_plan_id, cr.from_course_id, fc.code AS from_course_code,
+        const relationRows = yield* sql.unsafe<
+          RelationRow & { from_course_code: string; to_course_code: string }
+        >(
+          `SELECT cr.id, cr.study_plan_id, cr.from_course_id, fc.code AS from_course_code,
                   cr.to_course_id, tc.code AS to_course_code, cr.relation_type, cr.is_active
            FROM public.course_relation cr
            JOIN public.course fc ON fc.id = cr.from_course_id
            JOIN public.course tc ON tc.id = cr.to_course_id
            WHERE cr.study_plan_id = ANY($1::bigint[])
-             AND cr.is_active = TRUE
+             AND ($2::boolean IS TRUE OR cr.is_active = TRUE)
            ORDER BY cr.id ASC`,
-            [planIds],
-          )
-          .pipe(Effect.orDie);
+          [planIds, includeInactive],
+        );
 
         const relationsByPlan = new Map<number, RelationResponse[]>();
         for (const row of relationRows) {
@@ -1017,7 +1107,13 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const createStudyPlan = (unitCode: string, payload: StudyPlanCreate) =>
       Effect.gen(function* () {
-        const unitId = yield* resolveUnitId(sql, unitCode);
+        const unit = yield* lockUnitByCode(sql, unitCode);
+        if (!unit.is_active) {
+          return yield* new WriteValidationError({
+            error: `La unidad académica ${unitCode} está inactiva`,
+          });
+        }
+        const unitId = unit.id;
         const modalityId = payload.modality
           ? (yield* resolveModality(sql, payload.modality)).id
           : yield* resolveDefaultModalityId(sql);
@@ -1131,7 +1227,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!planRows[0]) return;
         const planId = Number(planRows[0].id);
         yield* sql.unsafe(
-          `UPDATE public.study_plan SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.study_plan SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [planId],
         );
         yield* sql.unsafe(
@@ -1169,7 +1266,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+          `SELECT c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
@@ -1183,16 +1280,23 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const replacePlanCampuses = (params: UnitPlanParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        if (!plan.is_active) {
+          return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
+        }
+        const planId = plan.id;
         const uniqueCodes = [...new Set(campusCodes)];
         const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
         const campusIds: number[] = [];
         for (const code of uniqueCodes) {
-          const campusId = byCode.get(code);
-          if (campusId === undefined) {
+          const campus = byCode.get(code);
+          if (campus === undefined) {
             return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
           }
-          campusIds.push(campusId);
+          if (!campus.is_active) {
+            return yield* new WriteValidationError({ error: `El campus ${code} está inactivo` });
+          }
+          campusIds.push(campus.id);
         }
         if (campusIds.length > 0) {
           yield* sql.unsafe(
@@ -1200,7 +1304,9 @@ export const catalogHandlers = HttpApiBuilder.group(
              SELECT $1, d.campus_id
              FROM unnest($2::bigint[]) AS d(campus_id)
              ON CONFLICT (study_plan_id, campus_id)
-             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+             WHERE public.study_plan_campus.is_active IS DISTINCT FROM TRUE
+                OR public.study_plan_campus.deactivated_at IS NOT NULL`,
             [planId, campusIds],
           );
         }
@@ -1213,7 +1319,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, c.is_active
+          `SELECT c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
@@ -1249,7 +1355,11 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const createLevel = (params: UnitPlanParams, payload: LevelCreate) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        if (!plan.is_active) {
+          return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
+        }
+        const planId = plan.id;
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
           `SELECT id, is_active FROM public.study_plan_level
            WHERE study_plan_id = $1 AND level_number = $2 FOR UPDATE`,
@@ -1339,29 +1449,36 @@ export const catalogHandlers = HttpApiBuilder.group(
     // -------------------------------------------------------------------
     // Level courses
     // -------------------------------------------------------------------
-    const listLevelCourses = (params: UnitPlanLevelParams) =>
+    const listLevelCourses = (params: UnitPlanLevelParams, query: IncludeInactiveQuery = {}) =>
       Effect.gen(function* () {
-        const levelRows = yield* sql.unsafe<{ id: number | string }>(
-          `SELECT spl.id
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const levelRows = yield* sql.unsafe<{
+          id: number | string;
+          level_is_active: boolean;
+          plan_is_active: boolean;
+        }>(
+          `SELECT spl.id, spl.is_active AS level_is_active, sp.is_active AS plan_is_active
            FROM public.study_plan_level spl
            JOIN public.study_plan sp ON sp.id = spl.study_plan_id
            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3
-             AND spl.is_active = TRUE
-             AND sp.is_active = TRUE`,
+           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
           [params.code, params.externalPlanId, params.levelNumber],
         );
         if (!levelRows[0]) return [];
+        if (!includeInactive && (!levelRows[0].level_is_active || !levelRows[0].plan_is_active)) {
+          return [];
+        }
         const levelId = Number(levelRows[0].id);
         const rows = yield* sql.unsafe<LevelCourseRow>(
           `SELECT splc.id, splc.course_id, c.code AS course_code, c.name AS course_name,
-                  splc.credits, splc.weekly_hours, splc.sort_order
+                  splc.credits, splc.weekly_hours, splc.sort_order, splc.is_active
            FROM public.study_plan_level_course splc
            JOIN public.course c ON c.id = splc.course_id
            WHERE splc.study_plan_level_id = $1
-             AND splc.is_active = TRUE
+             AND ($2::boolean IS TRUE OR splc.is_active = TRUE)
            ORDER BY splc.sort_order, c.code`,
-          [levelId],
+          [levelId, includeInactive],
         );
         return rows.map(mapLevelCourse);
       });
@@ -1371,8 +1488,15 @@ export const catalogHandlers = HttpApiBuilder.group(
       courses: readonly LevelCourseInput[],
     ) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
-        const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        if (!plan.is_active) {
+          return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
+        }
+        const level = yield* lockLevelByPlan(sql, plan.id, params.levelNumber);
+        if (!level.is_active) {
+          return yield* new WriteValidationError({ error: "El nivel está inactivo" });
+        }
+        const levelId = level.id;
 
         const codeById = yield* resolveCourseIdsByCode(
           sql,
@@ -1386,8 +1510,13 @@ export const catalogHandlers = HttpApiBuilder.group(
           { credits?: number; weeklyHours?: number; sortOrder: number }
         >();
         for (const item of courses) {
-          const courseId =
-            item.courseId ?? (item.courseCode ? codeById.get(item.courseCode) : undefined);
+          const byCode = item.courseCode ? codeById.get(item.courseCode) : undefined;
+          if (byCode !== undefined && !byCode.is_active) {
+            return yield* new WriteValidationError({
+              error: `El curso ${item.courseCode ?? ""} está inactivo`,
+            });
+          }
+          const courseId = item.courseId ?? byCode?.id;
           if (courseId === undefined) {
             return yield* new WriteValidationError({
               error: `Curso ${item.courseCode ?? ""} no encontrado`,
@@ -1406,18 +1535,26 @@ export const catalogHandlers = HttpApiBuilder.group(
             ? []
             : yield* sql.unsafe<{
                 id: number | string;
+                code: string;
+                is_active: boolean;
                 default_credits: number | string;
                 default_weekly_hours: number | string;
               }>(
-                `SELECT id, default_credits, default_weekly_hours
+                `SELECT id, code, is_active, default_credits, default_weekly_hours
                  FROM public.course
                  WHERE id = ANY($1::bigint[])`,
                 [courseIds],
               );
         const defaultsById = new Map(defaults.map((row) => [Number(row.id), row]));
         for (const courseId of courseIds) {
-          if (!defaultsById.has(courseId)) {
+          const row = defaultsById.get(courseId);
+          if (!row) {
             return yield* new WriteValidationError({ error: "Curso no encontrado" });
+          }
+          if (!row.is_active) {
+            return yield* new WriteValidationError({
+              error: `El curso ${row.code} está inactivo`,
+            });
           }
         }
 
@@ -1446,7 +1583,12 @@ export const catalogHandlers = HttpApiBuilder.group(
                weekly_hours = EXCLUDED.weekly_hours,
                sort_order = EXCLUDED.sort_order,
                is_active = TRUE,
-               deactivated_at = NULL`,
+               deactivated_at = NULL
+             WHERE public.study_plan_level_course.is_active IS DISTINCT FROM TRUE
+                OR public.study_plan_level_course.deactivated_at IS NOT NULL
+                OR public.study_plan_level_course.credits IS DISTINCT FROM EXCLUDED.credits
+                OR public.study_plan_level_course.weekly_hours IS DISTINCT FROM EXCLUDED.weekly_hours
+                OR public.study_plan_level_course.sort_order IS DISTINCT FROM EXCLUDED.sort_order`,
             [levelId, courseIds, credits, weeklyHours, sortOrders],
           );
         }
@@ -1474,19 +1616,26 @@ export const catalogHandlers = HttpApiBuilder.group(
       JOIN public.course fc ON fc.id = cr.from_course_id
       JOIN public.course tc ON tc.id = cr.to_course_id`;
 
-    const listPlanRelations = (params: UnitPlanParams) =>
+    const listPlanRelations = (params: UnitPlanParams, query: IncludeInactiveQuery = {}) =>
       Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
         const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
         const rows = yield* sql.unsafe<RelationRow>(
-          `${relationSelect} WHERE cr.study_plan_id = $1 AND cr.is_active = TRUE ORDER BY cr.id`,
-          [planId],
+          `${relationSelect} WHERE cr.study_plan_id = $1
+             AND ($2::boolean IS TRUE OR cr.is_active = TRUE) ORDER BY cr.id`,
+          [planId, includeInactive],
         );
         return rows.map(mapRelation);
       });
 
     const replacePlanRelations = (params: UnitPlanParams, relations: readonly RelationInput[]) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        if (!plan.is_active) {
+          return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
+        }
+        const planId = plan.id;
 
         const codeById = yield* resolveCourseIdsByCode(
           sql,
@@ -1498,12 +1647,22 @@ export const catalogHandlers = HttpApiBuilder.group(
 
         const unique = new Map<string, { fromId: number; toId: number; type: string }>();
         for (const relation of relations) {
-          const fromId =
-            relation.fromCourseId ??
-            (relation.fromCourseCode ? codeById.get(relation.fromCourseCode) : undefined);
-          const toId =
-            relation.toCourseId ??
-            (relation.toCourseCode ? codeById.get(relation.toCourseCode) : undefined);
+          const fromByCode = relation.fromCourseCode
+            ? codeById.get(relation.fromCourseCode)
+            : undefined;
+          const toByCode = relation.toCourseCode ? codeById.get(relation.toCourseCode) : undefined;
+          if (fromByCode !== undefined && !fromByCode.is_active) {
+            return yield* new WriteValidationError({
+              error: `El curso ${relation.fromCourseCode ?? ""} está inactivo`,
+            });
+          }
+          if (toByCode !== undefined && !toByCode.is_active) {
+            return yield* new WriteValidationError({
+              error: `El curso ${relation.toCourseCode ?? ""} está inactivo`,
+            });
+          }
+          const fromId = relation.fromCourseId ?? fromByCode?.id;
+          const toId = relation.toCourseId ?? toByCode?.id;
           if (fromId === undefined || toId === undefined) {
             return yield* new WriteValidationError({
               error: `Curso ${relation.fromCourseCode ?? relation.toCourseCode ?? ""} no encontrado`,
@@ -1514,6 +1673,39 @@ export const catalogHandlers = HttpApiBuilder.group(
             toId,
             type: relation.relationType,
           });
+        }
+
+        // Courses referenced by numeric id bypass the code lookup above;
+        // verify they exist and are active before writing relations.
+        const numericIds = [
+          ...new Set(
+            relations.flatMap((relation) =>
+              [relation.fromCourseId, relation.toCourseId].filter(
+                (id): id is number => id !== undefined,
+              ),
+            ),
+          ),
+        ];
+        if (numericIds.length > 0) {
+          const courseRows = yield* sql.unsafe<{
+            id: number | string;
+            code: string;
+            is_active: boolean;
+          }>("SELECT id, code, is_active FROM public.course WHERE id = ANY($1::bigint[])", [
+            numericIds,
+          ]);
+          const byId = new Map(courseRows.map((row) => [Number(row.id), row]));
+          for (const courseId of numericIds) {
+            const row = byId.get(courseId);
+            if (!row) {
+              return yield* new WriteValidationError({ error: "Curso no encontrado" });
+            }
+            if (!row.is_active) {
+              return yield* new WriteValidationError({
+                error: `El curso ${row.code} está inactivo`,
+              });
+            }
+          }
         }
 
         const fromIds: number[] = [];
@@ -1533,7 +1725,9 @@ export const catalogHandlers = HttpApiBuilder.group(
              FROM unnest($2::bigint[], $3::bigint[], $4::text[])
                AS d(from_id, to_id, rel_type)
              ON CONFLICT (study_plan_id, from_course_id, to_course_id, relation_type)
-             DO UPDATE SET is_active = TRUE, deactivated_at = NULL`,
+             DO UPDATE SET is_active = TRUE, deactivated_at = NULL
+             WHERE public.course_relation.is_active IS DISTINCT FROM TRUE
+                OR public.course_relation.deactivated_at IS NOT NULL`,
             [planId, fromIds, toIds, relationTypes],
           );
         }
@@ -1648,7 +1842,20 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!rows[0]) return;
 
         yield* sql.unsafe(
-          `UPDATE public.course SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.course SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.study_plan_level_course
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE course_id = $1 AND is_active = TRUE`,
+          [rows[0].id],
+        );
+        yield* sql.unsafe(
+          `UPDATE public.course_relation
+           SET is_active = FALSE, deactivated_at = NOW()
+           WHERE (from_course_id = $1 OR to_course_id = $1) AND is_active = TRUE`,
           [rows[0].id],
         );
         yield* deactivateOfferingsWhere(sql, "co.course_id = $1", [rows[0].id]);
@@ -1729,13 +1936,14 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!rows[0]) return;
         const professorId = Number(rows[0].id);
         yield* sql.unsafe(
-          `UPDATE public.professor SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.professor SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [professorId],
         );
         yield* sql.unsafe(
           `UPDATE public.course_offering_group_professor
            SET is_active = FALSE, deactivated_at = NOW()
-           WHERE professor_id = $1`,
+           WHERE professor_id = $1 AND is_active = TRUE`,
           [professorId],
         );
       });
@@ -1832,7 +2040,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (!rows[0]) return;
         const termId = Number(rows[0].id);
         yield* sql.unsafe(
-          `UPDATE public.academic_term SET is_active = FALSE, deactivated_at = NOW() WHERE id = $1`,
+          `UPDATE public.academic_term SET is_active = FALSE, deactivated_at = NOW()
+           WHERE id = $1 AND is_active = TRUE`,
           [termId],
         );
         yield* sql.unsafe(
@@ -1872,6 +2081,11 @@ export const catalogHandlers = HttpApiBuilder.group(
     ) =>
       Effect.gen(function* () {
         const term = yield* resolveTermByPath(sql, params);
+        if (!term.is_active) {
+          return yield* new WriteValidationError({
+            error: "El periodo académico está inactivo",
+          });
+        }
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
           `SELECT id, is_active FROM public.academic_term_event
            WHERE academic_term_id = $1 AND type = $2 AND name = $3
@@ -2142,7 +2356,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* mapTransaction(sql.withTransaction(deleteLevel(params)), "/levels");
         }),
       )
-      .handle("listLevelCourses", ({ params }) => mapReadErrors(listLevelCourses(params)))
+      .handle("listLevelCourses", ({ params, query }) =>
+        mapReadErrors(listLevelCourses(params, query)),
+      )
       .handle("replaceLevelCourses", ({ params, payload }) =>
         Effect.gen(function* () {
           yield* requireWrite("catalog");
@@ -2152,7 +2368,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           );
         }),
       )
-      .handle("listPlanRelations", ({ params }) => mapReadErrors(listPlanRelations(params)))
+      .handle("listPlanRelations", ({ params, query }) =>
+        mapReadErrors(listPlanRelations(params, query)),
+      )
       .handle("replacePlanRelations", ({ params, payload }) =>
         Effect.gen(function* () {
           yield* requireWrite("catalog");

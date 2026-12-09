@@ -50,13 +50,57 @@ const apiKeyCacheKey = async (key: string): Promise<string> => {
   ).join("")}`;
 };
 
+const isValidCachedApiKey = (value: unknown): value is CachedApiKey => {
+  if (!value || typeof value !== "object") return false;
+  const cached = value as CachedApiKey;
+  if (!cached.key || typeof cached.key !== "object") return false;
+  if (typeof cached.key.id !== "string" || cached.key.id === "") return false;
+  if (
+    cached.key.permissions !== undefined &&
+    cached.key.permissions !== null &&
+    typeof cached.key.permissions !== "object"
+  ) {
+    return false;
+  }
+  if (!cached.user || typeof cached.user !== "object") return false;
+  if (typeof cached.user.id !== "string" || cached.user.id === "") return false;
+  if (typeof cached.user.email !== "string" || typeof cached.user.name !== "string") return false;
+  if ("banned" in cached.user && typeof cached.user.banned !== "boolean") return false;
+  return true;
+};
+
 const readCachedApiKey = async (env: Env, key: string): Promise<CachedApiKey | null> => {
   if (!env.API_KEY_CACHE) return null;
   try {
-    return await env.API_KEY_CACHE.get<CachedApiKey>(await apiKeyCacheKey(key), "json");
+    const cached = await env.API_KEY_CACHE.get<CachedApiKey>(await apiKeyCacheKey(key), "json");
+    return isValidCachedApiKey(cached) ? cached : null;
   } catch {
     return null;
   }
+};
+
+const isActivelyBanned = (user: {
+  banned?: boolean | null;
+  banExpires?: Date | string | null;
+}): boolean => {
+  if (!user.banned) return false;
+  if (!user.banExpires) return true;
+  const expiresAt =
+    user.banExpires instanceof Date
+      ? user.banExpires.getTime()
+      : new Date(user.banExpires).getTime();
+  return Number.isNaN(expiresAt) || expiresAt > Date.now();
+};
+
+const isRateLimited = (error: unknown): boolean => {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { status?: unknown; statusCode?: unknown; code?: unknown };
+  return (
+    record.status === 429 ||
+    record.statusCode === 429 ||
+    record.status === "TOO_MANY_REQUESTS" ||
+    record.code === "RATE_LIMITED"
+  );
 };
 
 const writeCachedApiKey = async (env: Env, key: string, value: CachedApiKey): Promise<void> => {
@@ -270,9 +314,17 @@ export default {
       // API keys take precedence over cookies. We deliberately never call
       // getSession when the header is present.
       if (apiKeyHeader) {
-        const cached = await readCachedApiKey(env, apiKeyHeader);
+        const isWriteRequest = request.method !== "GET";
+        const cached = isWriteRequest ? null : await readCachedApiKey(env, apiKeyHeader);
         if (cached) {
-          sessionUser = hydrateCachedUser(cached.user);
+          const hydratedUser = hydrateCachedUser(cached.user);
+          if (isActivelyBanned(hydratedUser)) {
+            return Response.json(
+              { error: "Cuenta suspendida" },
+              { status: 403, headers: corsHeaders },
+            );
+          }
+          sessionUser = hydratedUser;
           apiKeyPrincipal = cached.key;
         } else {
           const authPool = getDbPool(env);
@@ -332,6 +384,13 @@ export default {
               updatedAt: ownerUser.updatedAt,
             };
 
+            if (isActivelyBanned(user)) {
+              return Response.json(
+                { error: "Cuenta suspendida" },
+                { status: 403, headers: corsHeaders },
+              );
+            }
+
             const principal: ApiKeyPrincipal = {
               id: result.key.id,
               name: result.key.name ?? null,
@@ -343,6 +402,12 @@ export default {
             await writeCachedApiKey(env, apiKeyHeader, { key: principal, user });
           } catch (e) {
             console.warn("Failed to verify API key:", e);
+            if (isRateLimited(e)) {
+              return Response.json(
+                { error: "Demasiadas solicitudes" },
+                { status: 429, headers: corsHeaders },
+              );
+            }
             return Response.json(
               { error: "Llave de API inválida" },
               { status: 401, headers: corsHeaders },
@@ -422,7 +487,7 @@ export default {
       await client.connect();
 
       const databaseLayer = createDatabaseLayer(client, {
-        id: sessionUser?.id ?? null,
+        id: apiKeyPrincipal?.id ?? sessionUser?.id ?? null,
         source: apiKeyPrincipal ? "api_key" : sessionUser ? "session" : "system",
       });
       const storageLayer = Layer.succeed(Storage, makeStorageService(env.EVALUATIONS_BUCKET));

@@ -4,6 +4,7 @@ export const CourseListItem = Schema.Struct({
   id: Schema.Number,
   code: Schema.String,
   name: Schema.String,
+  active: Schema.optional(Schema.Boolean),
 });
 export type CourseListItem = typeof CourseListItem.Type;
 

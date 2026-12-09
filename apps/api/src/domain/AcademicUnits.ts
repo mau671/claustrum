@@ -13,6 +13,7 @@ export const AcademicUnit = Schema.Struct({
   code: Schema.String,
   name: Schema.String,
   university_id: Schema.optional(Schema.Number),
+  active: Schema.optional(Schema.Boolean),
   campuses: Schema.optional(Schema.Array(AcademicUnitCampus)),
 });
 export type AcademicUnit = typeof AcademicUnit.Type;

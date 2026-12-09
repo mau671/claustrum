@@ -50,8 +50,9 @@ export const campusesHandlers = HttpApiBuilder.group(
               university_id: string | number;
               code: string;
               name: string;
+              is_active: boolean;
             }>(
-              `SELECT id, university_id, code, name
+              `SELECT id, university_id, code, name, is_active
                FROM public.campus
                WHERE ($3::boolean IS TRUE OR is_active = true)
                  AND ($1::bigint IS NULL OR university_id = $1)
@@ -70,6 +71,7 @@ export const campusesHandlers = HttpApiBuilder.group(
             university_id: Number(row.university_id),
             code: row.code,
             name: row.name,
+            active: Boolean(row.is_active),
           }));
         }),
     });

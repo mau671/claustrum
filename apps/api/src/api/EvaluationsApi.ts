@@ -78,7 +78,13 @@ export class EvaluationsApiGroup extends HttpApiGroup.make("evaluations")
       params: { id: Schema.NumberFromString },
       query: GetEvaluationQuery,
       success: EvaluationDetail,
-      error: [UnauthorizedError, ForbiddenError, NotFoundError, InternalServerError],
+      error: [
+        UnauthorizedError,
+        ForbiddenError,
+        NotFoundError,
+        InternalServerError,
+        ...WriteErrors,
+      ],
     }),
     HttpApiEndpoint.get("getFile", "/:id/file", {
       params: { id: Schema.NumberFromString },

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { ClaustrumApi } from "../api/index";
 import {
+  type AuthUser,
   CurrentApiKey,
   CurrentUser,
   requireApiKeyWrite,
@@ -23,6 +24,9 @@ import {
   type EvaluationTermItem,
   EvaluationImportBatch,
   formatFileName,
+  MAX_EVALUATION_FILE_KEY_LENGTH,
+  MAX_EVALUATION_PDF_SIZE,
+  sanitizeDownloadFileName,
   validateEvaluationFields,
   validateUploadFields,
 } from "../domain/Evaluations";
@@ -63,6 +67,7 @@ interface EvaluationDbRow {
   readonly term_display_name: string | null;
   readonly professor_name: string | null;
   readonly note?: string | null;
+  readonly is_active?: boolean;
   readonly extraordinary: boolean;
   readonly variant: number | string | null;
 }
@@ -100,8 +105,119 @@ interface PreparedImportItem {
   readonly fileSha256: string;
 }
 
-const MAX_PDF_SIZE = 10 * 1024 * 1024;
+const MAX_PDF_SIZE = MAX_EVALUATION_PDF_SIZE;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/i;
+
+const hasModeratorRole = (user: AuthUser): boolean => {
+  const roles = (user.role ?? "user").split(",").map((role) => role.trim());
+  return roles.some((role) => role === "admin" || role === "moderator");
+};
+
+/** PDF magic bytes (`%PDF-`); extension/content-type alone are never trusted. */
+function hasPdfHeader(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 5) return false;
+  const bytes = new Uint8Array(buffer, 0, 5);
+  return (
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  );
+}
+
+interface ImportedObjectHead {
+  readonly size: number;
+  readonly httpMetadata?: { readonly contentType?: string };
+  readonly customMetadata?: Record<string, string>;
+  readonly checksums?: { readonly sha256?: ArrayBuffer };
+}
+
+/**
+ * Import integrity for JSON imports, where the claimed SHA-256 arrives out of
+ * band and cannot be recomputed without downloading every object (up to
+ * 200 x 10 MB). Always verified: R2 existence and exact size. Verified
+ * whenever the uploader stored trusted metadata: a stored SHA-256 checksum
+ * or `sha256` custom metadata must equal the claimed hash, and an explicit
+ * non-PDF content type is rejected. Residual risk: an object uploaded with
+ * no checksum metadata relies on the API-key holder's claimed hash for
+ * dedupe identity; the bytes served are whatever R2 holds at that key.
+ */
+function verifyImportedObject(
+  ref: EvaluationFileRef,
+  head: ImportedObjectHead | null,
+  label: string,
+): string | null {
+  if (!head) {
+    return `El archivo no existe en R2: ${ref.key}`;
+  }
+  if (head.size !== ref.size) {
+    return `El tamaño de ${label} no coincide con el objeto de R2`;
+  }
+
+  const contentType = head.httpMetadata?.contentType?.split(";")[0]?.trim().toLowerCase();
+  if (
+    contentType &&
+    contentType !== "application/pdf" &&
+    contentType !== "application/octet-stream"
+  ) {
+    return `El tipo de contenido de ${label} en R2 no es PDF: ${contentType}`;
+  }
+
+  const claimedSha256 = ref.sha256.toLowerCase();
+
+  if (head.checksums?.sha256) {
+    const storedSha256 = Array.from(new Uint8Array(head.checksums.sha256))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    if (storedSha256 !== claimedSha256) {
+      return `El SHA-256 almacenado de ${label} no coincide con el declarado`;
+    }
+  }
+
+  const customMetadata = head.customMetadata ?? {};
+  const customEntry = Object.entries(customMetadata).find(([key]) =>
+    ["sha256", "sha-256", "x-sha256", "content-sha256"].includes(key.trim().toLowerCase()),
+  );
+  if (customEntry && customEntry[1].trim().toLowerCase() !== claimedSha256) {
+    return `El SHA-256 de metadatos de ${label} no coincide con el declarado`;
+  }
+
+  return null;
+}
+
+const MAX_IMPORT_TOTAL_BYTES = 50 * 1024 * 1024;
+
+const verifyImportedContent = (
+  storage: StorageService,
+  ref: EvaluationFileRef,
+  label: string,
+): Effect.Effect<string | null, InternalServerError> =>
+  Effect.gen(function* () {
+    const object = yield* storage
+      .get(ref.key)
+      .pipe(
+        Effect.mapError((e) => new InternalServerError({ error: `Storage error: ${e.message}` })),
+      );
+    if (!object) {
+      return `El archivo no existe en R2: ${ref.key}`;
+    }
+    const buffer = yield* Effect.tryPromise({
+      try: () => object.arrayBuffer(),
+      catch: () => new InternalServerError({ error: `No se pudo leer ${label}` }),
+    });
+    if (!hasPdfHeader(buffer)) {
+      return `El ${label} no es un PDF valido`;
+    }
+    const actual = yield* Effect.tryPromise({
+      try: () => sha256Hex(buffer),
+      catch: () => new InternalServerError({ error: `No se pudo calcular el SHA-256 de ${label}` }),
+    });
+    if (actual.toLowerCase() !== ref.sha256.toLowerCase()) {
+      return `El SHA-256 real de ${label} no coincide con el declarado`;
+    }
+    return null;
+  });
 
 function mapEvaluationRow(r: EvaluationDbRow): EvaluationItem {
   return {
@@ -165,6 +281,9 @@ function validateFileRef(file: EvaluationFileRef, field: string): string | null 
   if (file.key.trim() === "") {
     return `${field}.key es requerido`;
   }
+  if (file.key.trim().length > MAX_EVALUATION_FILE_KEY_LENGTH) {
+    return `${field}.key excede el limite de ${MAX_EVALUATION_FILE_KEY_LENGTH} caracteres`;
+  }
   if (!SHA256_PATTERN.test(file.sha256)) {
     return `${field}.sha256 debe ser un SHA-256 hexadecimal de 64 caracteres`;
   }
@@ -214,33 +333,6 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           ),
         );
         return rows[0] ?? null;
-      });
-
-    const reactivate = (
-      id: number | string,
-    ): Effect.Effect<ExistingEvaluationRow, InternalServerError> =>
-      Effect.gen(function* () {
-        const rows = yield* sql<ExistingEvaluationRow>`
-            UPDATE public.course_evaluations
-            SET is_active = TRUE,
-                deactivated_at = NULL,
-                updated_at = NOW()
-            WHERE id = ${id}
-            RETURNING id, status::TEXT AS status, is_active
-          `.pipe(
-          Effect.mapError(
-            (e) =>
-              new InternalServerError({
-                error: `Database error: ${e.message}`,
-              }),
-          ),
-        );
-        if (!rows[0]) {
-          return yield* new InternalServerError({
-            error: "No se pudo restaurar la evaluacion",
-          });
-        }
-        return rows[0];
       });
 
     const verifyTurnstile = (
@@ -362,6 +454,11 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           try: () => evaluationFile.arrayBuffer(),
           catch: () => new BadRequestError({ error: "No se pudo leer el archivo PDF" }),
         });
+        if (!hasPdfHeader(evaluationBuffer)) {
+          return yield* new BadRequestError({
+            error: "El archivo no es un PDF valido",
+          });
+        }
         const fileSha256 = yield* Effect.tryPromise({
           try: () => sha256Hex(evaluationBuffer),
           catch: () => new InternalServerError({ error: "No se pudo calcular el SHA-256" }),
@@ -369,19 +466,10 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
 
         const existing = yield* lookupByHash(fileSha256);
         if (existing) {
-          if (existing.is_active) {
-            return {
-              success: true,
-              message: uploadMessage({ created: false, restored: false }),
-              ...toEvaluationResult(existing, false, false, fileSha256),
-            };
-          }
-
-          const restored = yield* reactivate(existing.id);
           return {
             success: true,
-            message: uploadMessage({ created: false, restored: true }),
-            ...toEvaluationResult(restored, false, true, fileSha256),
+            message: uploadMessage({ created: false, restored: false }),
+            ...toEvaluationResult(existing, false, false, fileSha256),
           };
         }
 
@@ -389,6 +477,27 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
         let answersKey: string | null = null;
         let answersSha256: string | null = null;
         let answersSize: number | null = null;
+        let answersBuffer: ArrayBuffer | null = null;
+
+        // Read and verify the answers file before uploading anything, so a
+        // bad answers file never orphans the already-uploaded main file.
+        if (payload.answersSeparate && answersFile instanceof File) {
+          answersBuffer = yield* Effect.tryPromise({
+            try: () => answersFile.arrayBuffer(),
+            catch: () => new BadRequestError({ error: "No se pudo leer el archivo de respuestas" }),
+          });
+          if (!hasPdfHeader(answersBuffer)) {
+            return yield* new BadRequestError({
+              error: "El archivo de respuestas no es un PDF valido",
+            });
+          }
+          answersSha256 = yield* Effect.tryPromise({
+            try: () => sha256Hex(answersBuffer as ArrayBuffer),
+            catch: () => new InternalServerError({ error: "No se pudo calcular el SHA-256" }),
+          });
+          answersSize = answersFile.size;
+          answersKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}_answers.pdf`;
+        }
 
         yield* storage
           .put(fileKey, evaluationBuffer, {
@@ -403,17 +512,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             ),
           );
 
-        if (payload.answersSeparate && answersFile instanceof File) {
-          const answersBuffer = yield* Effect.tryPromise({
-            try: () => answersFile.arrayBuffer(),
-            catch: () => new BadRequestError({ error: "No se pudo leer el archivo de respuestas" }),
-          });
-          answersSha256 = yield* Effect.tryPromise({
-            try: () => sha256Hex(answersBuffer),
-            catch: () => new InternalServerError({ error: "No se pudo calcular el SHA-256" }),
-          });
-          answersSize = answersFile.size;
-          answersKey = `evaluations/${payload.courseId}/${crypto.randomUUID()}_answers.pdf`;
+        if (answersKey && answersBuffer) {
           yield* storage
             .put(answersKey, answersBuffer, {
               contentType: "application/pdf",
@@ -425,6 +524,8 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                     error: `Storage upload error: ${e.message}`,
                   }),
               ),
+              // Do not orphan the main upload when the answers upload fails.
+              Effect.tapError(() => storage.delete(fileKey).pipe(Effect.ignore)),
             );
         }
 
@@ -495,19 +596,10 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           });
         }
 
-        if (raced.is_active) {
-          return {
-            success: true,
-            message: uploadMessage({ created: false, restored: false }),
-            ...toEvaluationResult(raced, false, false, fileSha256),
-          };
-        }
-
-        const restored = yield* reactivate(raced.id);
         return {
           success: true,
-          message: uploadMessage({ created: false, restored: true }),
-          ...toEvaluationResult(restored, false, true, fileSha256),
+          message: uploadMessage({ created: false, restored: false }),
+          ...toEvaluationResult(raced, false, false, fileSha256),
         };
       });
 
@@ -531,6 +623,17 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
         );
 
         const prepared: PreparedImportItem[] = [];
+
+        const totalBytes = payload.reduce(
+          (sum, item) => sum + item.file.size + (item.answerFile?.size ?? 0),
+          0,
+        );
+        if (totalBytes > MAX_IMPORT_TOTAL_BYTES) {
+          return yield* new WriteValidationError({
+            error: "El lote de evaluaciones excede el tamano maximo permitido",
+            path: "/evaluations",
+          });
+        }
 
         for (let index = 0; index < payload.length; index++) {
           const item = payload[index];
@@ -583,15 +686,17 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 }),
             ),
           );
-          if (!fileHead) {
+          const fileIntegrityError = verifyImportedObject(file, fileHead, "el archivo");
+          if (fileIntegrityError) {
             return yield* new WriteValidationError({
-              error: `El archivo no existe en R2: ${file.key}`,
+              error: fileIntegrityError,
               path: `${basePath}.file`,
             });
           }
-          if (fileHead.size !== file.size) {
+          const fileContentError = yield* verifyImportedContent(storage, file, "el archivo");
+          if (fileContentError) {
             return yield* new WriteValidationError({
-              error: "El tamaño del archivo no coincide con el objeto de R2",
+              error: fileContentError,
               path: `${basePath}.file`,
             });
           }
@@ -605,15 +710,25 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                   }),
               ),
             );
-            if (!answerHead) {
+            const answerIntegrityError = verifyImportedObject(
+              answerFile,
+              answerHead,
+              "el archivo de respuestas",
+            );
+            if (answerIntegrityError) {
               return yield* new WriteValidationError({
-                error: `El archivo de respuestas no existe en R2: ${answerFile.key}`,
+                error: answerIntegrityError,
                 path: `${basePath}.answerFile`,
               });
             }
-            if (answerHead.size !== answerFile.size) {
+            const answerContentError = yield* verifyImportedContent(
+              storage,
+              answerFile,
+              "el archivo de respuestas",
+            );
+            if (answerContentError) {
               return yield* new WriteValidationError({
-                error: "El tamaño del archivo de respuestas no coincide con el objeto de R2",
+                error: answerContentError,
                 path: `${basePath}.answerFile`,
               });
             }
@@ -683,11 +798,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                   'approved'
                 )
                 ON CONFLICT (file_sha256) WHERE file_sha256 IS NOT NULL
-                DO UPDATE SET
-                  is_active = TRUE,
-                  deactivated_at = NULL,
-                  updated_at = NOW()
-                WHERE course_evaluations.is_active = FALSE
+                DO NOTHING
                 RETURNING id, status::TEXT AS status, is_active, (xmax = '0'::xid) AS created
               `.pipe(
               Effect.mapError(
@@ -706,7 +817,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               return toEvaluationResult(
                 row,
                 created,
-                !created,
+                false,
                 item.fileSha256,
               ) satisfies EvaluationImportResult;
             }
@@ -800,7 +911,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("search", ({ query }) =>
         Effect.gen(function* () {
-          const term = query.q?.trim() ?? "";
+          const term = (query.q?.trim() ?? "").slice(0, 100);
           const pattern = term.length > 0 ? `%${term}%` : null;
           const type = query.type ?? null;
           const limit = Math.min(Math.max(query.limit ?? 25, 1), 50);
@@ -863,13 +974,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("browseCourses", ({ query }) =>
         Effect.gen(function* () {
-          const term = query.q?.trim() ?? "";
+          const term = (query.q?.trim() ?? "").slice(0, 100);
           const pattern = term.length > 0 ? `%${term}%` : null;
           const types =
             query.types
               ?.split(",")
               .map((value) => value.trim())
-              .filter(Boolean) ?? [];
+              .filter(Boolean)
+              .slice(0, 20) ?? [];
 
           const rows = yield* sql<{
             course_id: number | string;
@@ -911,13 +1023,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("browseTerms", ({ params, query }) =>
         Effect.gen(function* () {
-          const term = query.q?.trim() ?? "";
+          const term = (query.q?.trim() ?? "").slice(0, 100);
           const pattern = term.length > 0 ? `%${term}%` : null;
           const types =
             query.types
               ?.split(",")
               .map((value) => value.trim())
-              .filter(Boolean) ?? [];
+              .filter(Boolean)
+              .slice(0, 20) ?? [];
 
           const rows = yield* sql<{
             term_id: number | string | null;
@@ -968,13 +1081,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("browseEvaluations", ({ params, query }) =>
         Effect.gen(function* () {
-          const term = query.q?.trim() ?? "";
+          const term = (query.q?.trim() ?? "").slice(0, 100);
           const pattern = term.length > 0 ? `%${term}%` : null;
           const types =
             query.types
               ?.split(",")
               .map((value) => value.trim())
-              .filter(Boolean) ?? [];
+              .filter(Boolean)
+              .slice(0, 20) ?? [];
           const noTerm = params.termId === "none";
           const termId = noTerm ? null : Number(params.termId);
 
@@ -1061,8 +1175,17 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
         Effect.gen(function* () {
           const includeInactive = query.includeInactive === "true";
 
+          let isModerator = false;
           if (includeInactive) {
             yield* requireModeratorSession();
+            isModerator = true;
+          } else {
+            const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+            const currentUser = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+            if (!apiKey && currentUser && !currentUser.banned) {
+              const roles = (currentUser.role ?? "user").split(",").map((role) => role.trim());
+              isModerator = roles.some((role) => role === "admin" || role === "moderator");
+            }
           }
 
           const rows = yield* sql<EvaluationDbRow>`
@@ -1086,6 +1209,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.note,
+                e.is_active,
                 e.created_at,
                 e.extraordinary,
                 e.variant
@@ -1111,6 +1235,13 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           }
 
           const r = rows[0];
+
+          if (!isModerator && (r.status !== "approved" || r.is_active !== true)) {
+            return yield* new NotFoundError({
+              error: "Evaluacion no encontrada",
+            });
+          }
+
           const detail: EvaluationDetail = {
             id: Number(r.id),
             course_id: Number(r.course_id),
@@ -1130,7 +1261,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             file_size: Number(r.file_size),
             answer_file_key: r.answer_file_key ?? null,
             status: r.status,
-            note: r.note ?? null,
+            note: isModerator ? (r.note ?? null) : null,
             created_at: toIsoString(r.created_at) ?? "",
             extraordinary: Boolean(r.extraordinary),
             variant: r.variant !== null ? Number(r.variant) : null,
@@ -1141,6 +1272,15 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("getFile", ({ params }) =>
         Effect.gen(function* () {
+          // Session-only: API keys must never reach evaluation files, even
+          // though the index allowlist already blocks them.
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          if (apiKey) {
+            return yield* new ForbiddenError({
+              error: "Las llaves de API no pueden acceder a archivos de evaluaciones",
+            });
+          }
+
           const userOption = yield* Effect.serviceOption(CurrentUser);
           const user = Option.getOrNull(userOption);
 
@@ -1172,8 +1312,13 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             if (!user) {
               return yield* new UnauthorizedError({ error: "No autorizado" });
             }
-            const userRole = user.role ?? "user";
-            if (!["admin", "moderator"].includes(userRole)) {
+            if (user.banned) {
+              return yield* new ForbiddenError({
+                error: "Cuenta suspendida",
+                reason: user.banReason ?? null,
+              });
+            }
+            if (!hasModeratorRole(user)) {
               return yield* new ForbiddenError({ error: "Acceso denegado" });
             }
           }
@@ -1207,7 +1352,8 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             headers: {
               "Content-Type": "application/pdf",
               "Content-Length": String(object.size),
-              "Content-Disposition": `inline; filename="${fileName}"`,
+              "X-Content-Type-Options": "nosniff",
+              "Content-Disposition": `inline; filename="${sanitizeDownloadFileName(fileName)}"`,
               "Cache-Control": "private, max-age=3600",
             },
           });
@@ -1215,6 +1361,15 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("getAnswers", ({ params }) =>
         Effect.gen(function* () {
+          // Session-only: API keys must never reach evaluation answer files,
+          // even though the index allowlist already blocks them.
+          const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+          if (apiKey) {
+            return yield* new ForbiddenError({
+              error: "Las llaves de API no pueden acceder a archivos de respuestas",
+            });
+          }
+
           const userOption = yield* Effect.serviceOption(CurrentUser);
           const user = Option.getOrNull(userOption);
 
@@ -1252,8 +1407,13 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             if (!user) {
               return yield* new UnauthorizedError({ error: "No autorizado" });
             }
-            const userRole = user.role ?? "user";
-            if (!["admin", "moderator"].includes(userRole)) {
+            if (user.banned) {
+              return yield* new ForbiddenError({
+                error: "Cuenta suspendida",
+                reason: user.banReason ?? null,
+              });
+            }
+            if (!hasModeratorRole(user)) {
               return yield* new ForbiddenError({ error: "Acceso denegado" });
             }
           }
@@ -1281,13 +1441,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             Boolean(evaluation.extraordinary),
             evaluation.variant !== null ? Number(evaluation.variant) : null,
           );
-          const fileName = baseName.replace(".pdf", "-respuestas.pdf");
+          const fileName = sanitizeDownloadFileName(baseName.replace(".pdf", "-respuestas.pdf"));
 
           return HttpServerResponse.raw(object.body, {
             status: 200,
             headers: {
               "Content-Type": "application/pdf",
               "Content-Length": String(object.size),
+              "X-Content-Type-Options": "nosniff",
               "Content-Disposition": `inline; filename="${fileName}"`,
               "Cache-Control": "private, max-age=3600",
             },
@@ -1314,7 +1475,12 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
 
           if (payload.status !== undefined) {
             add("status = ?::evaluation_status", payload.status);
-            add("note = ?", payload.note ?? null);
+            // Moderating without a note preserves the existing note; only a
+            // non-blank note replaces it.
+            const note = payload.note?.trim();
+            if (note) {
+              add("note = ?", note);
+            }
             add("moderated_by = ?::uuid", user.id);
             assignments.push("moderated_at = NOW()");
           }
@@ -1322,6 +1488,10 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           if (payload.active !== undefined) {
             add("is_active = ?", payload.active);
             assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+            if (payload.status === undefined) {
+              add("moderated_by = ?::uuid", user.id);
+              assignments.push("moderated_at = NOW()");
+            }
           }
 
           values.push(params.id);
@@ -1365,12 +1535,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       )
       .handle("deleteEvaluation", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireModeratorSession();
+          const moderator = yield* requireModeratorSession();
 
           const rows = yield* sql<{ id: number | string }>`
               UPDATE public.course_evaluations
               SET is_active = FALSE,
                   deactivated_at = NOW(),
+                  moderated_by = ${moderator.id}::uuid,
+                  moderated_at = NOW(),
                   updated_at = NOW()
               WHERE id = ${params.id}
                 AND is_active = TRUE
@@ -1385,9 +1557,31 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           );
 
           if (rows.length === 0) {
-            return yield* new NotFoundError({
-              error: "Evaluacion no encontrada",
-            });
+            // DELETE is idempotent, matching review deletion: deactivating
+            // an already-inactive evaluation still succeeds; 404 is reserved
+            // for ids that never existed. (204 is not used because the API
+            // contract declares a SuccessResponse body for this endpoint.)
+            const existingRows = yield* sql<{ id: number | string }>`
+                SELECT id
+                FROM public.course_evaluations
+                WHERE id = ${params.id}
+                LIMIT 1
+              `.pipe(
+              Effect.mapError(
+                (e) =>
+                  new InternalServerError({
+                    error: `Database error: ${e.message}`,
+                  }),
+              ),
+            );
+
+            if (existingRows.length === 0) {
+              return yield* new NotFoundError({
+                error: "Evaluacion no encontrada",
+              });
+            }
+
+            return { success: true };
           }
 
           return { success: true };

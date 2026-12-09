@@ -239,9 +239,10 @@ async function main(): Promise<void> {
         s.last_review_id_analyzed,
         COUNT(CASE WHEN pr.id > s.last_review_id_analyzed THEN 1 END)::int AS new_since_last
       FROM public.professor p
-      JOIN public.professor_review pr ON pr.professor_id = p.id AND pr.status = 'approved'
+      JOIN public.professor_review pr ON pr.professor_id = p.id AND pr.status = 'approved' AND pr.is_active = TRUE
       LEFT JOIN public.professor_review_summary s ON s.professor_id = p.id
-      ${targetProfId ? `WHERE p.id = ${targetProfId}` : ""}
+      WHERE p.is_active = TRUE
+      ${targetProfId ? `AND p.id = ${targetProfId}` : ""}
       GROUP BY p.id, p.full_name, s.last_review_id_analyzed
       HAVING COUNT(pr.id) > ${minReviews}
          ${isForce ? "" : `AND (s.last_review_id_analyzed IS NULL OR COUNT(CASE WHEN pr.id > s.last_review_id_analyzed THEN 1 END) >= ${minNew})`}
@@ -267,7 +268,7 @@ async function main(): Promise<void> {
         `
           SELECT id, comment, tags, ease_score, quality_score
           FROM public.professor_review
-          WHERE professor_id = $1 AND status = 'approved'
+          WHERE professor_id = $1 AND status = 'approved' AND is_active = TRUE
           ORDER BY id DESC
           LIMIT 60;
         `,

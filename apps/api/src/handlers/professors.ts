@@ -132,7 +132,8 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
               `SELECT p.id, p.full_name, ps.academic_unit
                FROM public.professor p
                LEFT JOIN public.professor_stats ps ON ps.professor_id = p.id
-               WHERE p.id = $1`,
+               WHERE p.id = $1
+                 AND p.is_active = TRUE`,
               [profId],
             )
             .pipe(Effect.orDie);

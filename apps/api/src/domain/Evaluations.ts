@@ -25,8 +25,11 @@ export const GetEvaluationQuery = Schema.Struct({
 });
 export type GetEvaluationQuery = typeof GetEvaluationQuery.Type;
 
+export const MAX_EVALUATION_PDF_SIZE = 10 * 1024 * 1024;
+export const MAX_EVALUATION_FILE_KEY_LENGTH = 1024;
+
 export const SearchEvaluationsQuery = Schema.Struct({
-  q: Schema.optional(Schema.String),
+  q: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))),
   type: Schema.optional(EvaluationType),
   limit: Schema.optional(Schema.NumberFromString),
   offset: Schema.optional(Schema.NumberFromString),
@@ -34,9 +37,9 @@ export const SearchEvaluationsQuery = Schema.Struct({
 export type SearchEvaluationsQuery = typeof SearchEvaluationsQuery.Type;
 
 export const BrowseEvaluationsQuery = Schema.Struct({
-  q: Schema.optional(Schema.String),
+  q: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))),
   /** Comma-separated evaluation types. */
-  types: Schema.optional(Schema.String),
+  types: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))),
 });
 export type BrowseEvaluationsQuery = typeof BrowseEvaluationsQuery.Type;
 
@@ -115,7 +118,7 @@ export type EvaluationDetail = typeof EvaluationDetail.Type;
 
 export const ModerateEvaluationPayload = Schema.Struct({
   status: Schema.optional(Schema.Literals(["approved", "rejected"])),
-  note: Schema.optional(Schema.NullOr(Schema.String)),
+  note: Schema.optional(Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))))),
   active: Schema.optional(Schema.Boolean),
 });
 export type ModerateEvaluationPayload = typeof ModerateEvaluationPayload.Type;
@@ -142,27 +145,35 @@ export const UploadEvaluationResponse = Schema.Struct({
 export type UploadEvaluationResponse = typeof UploadEvaluationResponse.Type;
 
 export const EvaluationFileRef = Schema.Struct({
-  key: Schema.String,
-  sha256: Schema.String,
-  size: Schema.Number,
+  key: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(MAX_EVALUATION_FILE_KEY_LENGTH))),
+  sha256: Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/i))),
+  size: Schema.Number.pipe(
+    Schema.check(Schema.isInt()),
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_EVALUATION_PDF_SIZE })),
+  ),
 });
 export type EvaluationFileRef = typeof EvaluationFileRef.Type;
 
 export const EvaluationImportTerm = Schema.Struct({
-  year: Schema.Number,
-  modality: Schema.String,
-  period: Schema.Number,
+  year: Schema.Number.pipe(
+    Schema.check(Schema.isInt()),
+    Schema.check(Schema.isBetween({ minimum: 1950, maximum: 2100 })),
+  ),
+  modality: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(64))),
+  period: Schema.Number.pipe(Schema.check(Schema.isInt())),
 });
 export type EvaluationImportTerm = typeof EvaluationImportTerm.Type;
 
 export const EvaluationImportItem = Schema.Struct({
-  courseCode: Schema.String,
+  courseCode: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(32))),
   term: Schema.optional(Schema.NullOr(EvaluationImportTerm)),
   professorId: Schema.optional(Schema.NullOr(Schema.Number)),
-  professorName: Schema.optional(Schema.NullOr(Schema.String)),
+  professorName: Schema.optional(
+    Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(200)))),
+  ),
   type: EvaluationType,
   number: Schema.optional(Schema.NullOr(Schema.Number)),
-  name: Schema.optional(Schema.NullOr(Schema.String)),
+  name: Schema.optional(Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(128))))),
   coordinated: Schema.optional(Schema.Boolean),
   answersIncluded: Schema.optional(Schema.Boolean),
   answersSeparate: Schema.optional(Schema.Boolean),
@@ -190,6 +201,34 @@ export type EvaluationImportResult = typeof EvaluationImportResult.Type;
 export const UploadEvaluationBatchResponse = Schema.Array(EvaluationImportResult);
 export type UploadEvaluationBatchResponse = typeof UploadEvaluationBatchResponse.Type;
 
+/**
+ * Strips characters that could break out of a quoted `Content-Disposition`
+ * filename (quotes, backslashes, CR/LF, path separators, control chars).
+ * The evaluation `name` for type `otro` is user-controlled, so the finished
+ * filename is always passed through this before reaching a response header.
+ */
+export function sanitizeDownloadFileName(fileName: string): string {
+  const sanitized = fileName
+    .split("")
+    .map((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return char === '"' ||
+        char === "\\" ||
+        char === "/" ||
+        code < 0x20 ||
+        code === 0x7f ||
+        code > 0xff
+        ? "_"
+        : char;
+    })
+    .join("")
+    .replace(/_+/g, "_")
+    .trim();
+  const fallback = "evaluacion.pdf";
+  if (sanitized === "" || sanitized === ".pdf") return fallback;
+  return sanitized.length > 255 ? `${sanitized.slice(0, 251)}.pdf` : sanitized;
+}
+
 export function formatFileName(
   courseCode: string | null,
   type: string | null,
@@ -199,16 +238,16 @@ export function formatFileName(
   variant: number | null,
 ): string {
   if (type === "otro" && name && name.trim() !== "") {
-    return `${courseCode ?? "evaluacion"}-${name.trim()}.pdf`;
+    return sanitizeDownloadFileName(`${courseCode ?? "evaluacion"}-${name.trim()}.pdf`);
   }
 
-  if (!type) return `${courseCode ?? "evaluacion"}.pdf`;
+  if (!type) return sanitizeDownloadFileName(`${courseCode ?? "evaluacion"}.pdf`);
 
   const base = `${courseCode ?? "evaluacion"}-${type.toUpperCase()}`;
   const withNumber = number && number > 0 ? `${base}-${number}` : base;
   const withExtraordinary = extraordinary ? `${withNumber}-EXTRAORDINARIO` : withNumber;
   const withVariant = variant !== null ? `${withExtraordinary}-V${variant}` : withExtraordinary;
-  return `${withVariant}.pdf`;
+  return sanitizeDownloadFileName(`${withVariant}.pdf`);
 }
 
 export interface EvaluationFields {

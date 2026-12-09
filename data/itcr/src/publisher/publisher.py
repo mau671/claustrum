@@ -178,6 +178,20 @@ def _extract_offering_diagnostics(
                 dirty.setdefault(coverage_key(entry), counts)
             except Exception:  # noqa: BLE001
                 continue
+    global_dirty = False
+    for source in (
+        snapshot.get("offeringDiagnostics"),
+        snapshot.get("offering_diagnostics"),
+        snapshot.get("diagnostics"),
+    ):
+        if isinstance(source, dict) and source.get("global_dirty"):
+            global_dirty = True
+    if global_dirty:
+        for entry in coverage:
+            try:
+                dirty.setdefault(coverage_key(entry), {"global_dirty": 1})
+            except Exception:  # noqa: BLE001
+                continue
     return dirty
 
 

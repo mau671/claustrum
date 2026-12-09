@@ -76,6 +76,11 @@ def process_offerings(
         "skipped_unknown_course": 0,
         "skipped_invalid_group": 0,
         "skipped_invalid_meeting": 0,
+        "skipped_invalid_file": 0,
+        "skipped_invalid_row": 0,
+        "skipped_empty_course": 0,
+        "skipped_invalid_filename": 0,
+        "global_dirty": 0,
         "by_scope": {},
         "scopes": [],
     }
@@ -90,6 +95,9 @@ def process_offerings(
                 "skipped_unknown_course": 0,
                 "skipped_invalid_group": 0,
                 "skipped_invalid_meeting": 0,
+                "skipped_invalid_file": 0,
+                "skipped_invalid_row": 0,
+                "skipped_empty_course": 0,
             },
         )
         entry[name] = entry.get(name, 0) + 1
@@ -101,9 +109,13 @@ def process_offerings(
     for path in files:
         parts = path.stem.split("_")
         if len(parts) != 5:
+            diagnostics["skipped_invalid_filename"] += 1
+            diagnostics["global_dirty"] = 1
             continue
         campus, unit, file_year, modality, period_text = parts
         if file_year != str(year) or not period_text.isdigit():
+            diagnostics["skipped_invalid_filename"] += 1
+            diagnostics["global_dirty"] = 1
             continue
         term = TermKey(
             year=year,
@@ -113,15 +125,21 @@ def process_offerings(
 
         rows = _load_json(path)
         if not isinstance(rows, list):
+            diagnostics["skipped_invalid_file"] += 1
+            bump_scope_diag(campus, unit, term, "skipped_invalid_file")
             continue
 
         for row in rows:
             if not isinstance(row, dict):
+                diagnostics["skipped_invalid_row"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_invalid_row")
                 continue
             diagnostics["rows"] += 1
 
             course = normalize_text(row.get("IDE_MATERIA"))
             if not course:
+                diagnostics["skipped_empty_course"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_empty_course")
                 continue
             course_data = course_defaults.get(course)
             if course_data is None:

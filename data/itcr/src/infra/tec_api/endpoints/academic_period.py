@@ -26,6 +26,7 @@ class AcademicPeriodClient(APIClient):
             self.session.get(
                 "https://tec-appsext.itcr.ac.cr/guiahorarios/escuela.aspx",
                 verify=False,  # SSL issues only on this endpoint
+                timeout=60,
             )
             for cookie in self.session.cookies:
                 if cookie.name == "AlteonP":
@@ -63,6 +64,7 @@ class AcademicPeriodClient(APIClient):
                 endpoint,
                 headers=headers,
                 verify=False,  # SSL issues only on this endpoint
+                timeout=60,
             )
             response.raise_for_status()
 

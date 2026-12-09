@@ -15,6 +15,12 @@ from reviews.db import load_professors, load_professor_courses, save_json
 from reviews.text import normalize_name
 
 
+def _raise_if_publish_failed(result: dict[str, Any] | None) -> None:
+    """Exit non-zero when a publishing run reported failed reviews."""
+    if result and int(result.get("failed") or 0) > 0:
+        raise SystemExit(1)
+
+
 def run_matching(label: str) -> dict[str, Any]:
     info(label)
     result = build_matches()
@@ -129,7 +135,7 @@ def sync_command() -> None:
     import sys
 
     sys.argv = [sys.argv[0], *process_args]
-    process_main()
+    _raise_if_publish_failed(process_main())
     if not args.skip_audit:
         info("Ejecutando auditoría final...")
         audit_main()
@@ -192,7 +198,7 @@ def import_professor_command(is_subcommand: bool = False) -> None:
         process_argv.extend(["--professor-id", str(professor_id)])
     process_argv.extend(process_args)
     sys.argv = process_argv
-    process_main()
+    _raise_if_publish_failed(process_main())
 
     success("Import completed successfully.")
 

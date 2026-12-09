@@ -490,6 +490,11 @@ def main() -> dict[str, Any]:
     return summary
 
 
-if __name__ == "__main__":
+def cli_main() -> int:
+    """Console-script entrypoint: exit non-zero when any review failed."""
     result = main()
-    raise SystemExit(1 if result.get("failed") else 0)
+    return 1 if result.get("failed") else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli_main())

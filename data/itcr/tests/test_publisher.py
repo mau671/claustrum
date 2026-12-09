@@ -5,8 +5,6 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from src.publisher.publisher import CoverageGapError
-from src.publisher.publisher import DeleteGuardrailError
 from src.publisher.publisher import Publisher
 
 
@@ -18,7 +16,9 @@ class FakeClient:
     def get_list(self, path: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in self.collections.get(path, [])]
 
-    def post_batches(self, path: str, items: list[dict[str, Any]]) -> list[Any]:
+    def post_batches(
+        self, path: str, items: list[dict[str, Any]], batch_size: int = 200
+    ) -> list[Any]:
         self.writes.append(("POST_BATCH", path, items))
         return [items]
 
@@ -30,8 +30,16 @@ class FakeClient:
         self.writes.append(("PATCH", path, payload))
         return payload
 
+    def patch_batches(self, path: str, items: list[dict[str, Any]]) -> list[Any]:
+        self.writes.append(("PATCH_BATCH", path, items))
+        return [items]
+
     def put(self, path: str, payload: Any) -> Any:
         self.writes.append(("PUT", path, payload))
+        return payload
+
+    def delete(self, path: str, payload: Any = None) -> Any:
+        self.writes.append(("DELETE", path, payload))
         return payload
 
     def delete_batches(self, path: str, items: list[dict[str, Any]]) -> None:
@@ -79,19 +87,19 @@ class PublisherCatalogTests(unittest.TestCase):
             [
                 "/campuses",
                 "/academicunits",
+                "/terms",
                 "/courses",
                 "/academicunits/AE/campuses",
-                "/terms",
             ],
         )
         self.assertEqual(client.writes[0][2][0]["code"], "CA")
         self.assertEqual(client.writes[1][2][0]["name"], "ESCUELA")
-        self.assertEqual(client.writes[2][2][0]["code"], "AE1219")
-        self.assertEqual(client.writes[3][2], ["CA"])
+        self.assertEqual(client.writes[3][2][0]["code"], "AE1219")
+        self.assertEqual(client.writes[4][2], ["CA"])
 
 
 class PublisherGuardrailTests(unittest.TestCase):
-    def test_incomplete_coverage_aborts_without_writes(self) -> None:
+    def test_incomplete_coverage_skips_scope_without_writes(self) -> None:
         coverage = [
             {
                 "term": {"year": 2026, "modality": "S", "period": 2},
@@ -102,11 +110,14 @@ class PublisherGuardrailTests(unittest.TestCase):
         ]
         client = FakeClient()
         publisher = Publisher(client, dry_run=False)
-        with self.assertRaises(CoverageGapError):
-            publisher.publish_offering(catalog_snapshot(coverage=coverage))
+        report = publisher.publish_offering(catalog_snapshot(coverage=coverage))
         self.assertEqual(client.writes, [])
+        self.assertEqual(len(report.coverage_gaps), 1)
+        self.assertTrue(report.blocked_scopes)
+        self.assertEqual(report.blocked_scopes[0]["reason"], "incomplete_coverage")
+        self.assertFalse(report.is_fully_complete())
 
-    def test_massive_nested_delete_aborts_without_writes(self) -> None:
+    def test_massive_nested_delete_blocked_per_scope_without_writes(self) -> None:
         coverage = [
             {
                 "term": {"year": 2026, "modality": "S", "period": 2},
@@ -149,11 +160,15 @@ class PublisherGuardrailTests(unittest.TestCase):
         }
         client = FakeClient({"/offerings": [existing]})
         publisher = Publisher(client, dry_run=False)
-        with self.assertRaises(DeleteGuardrailError):
-            publisher.publish_offering(
-                catalog_snapshot(coverage=coverage, offerings=[desired])
-            )
-        self.assertEqual(client.writes, [])
+        report = publisher.publish_offering(
+            catalog_snapshot(coverage=coverage, offerings=[desired])
+        )
+        deletes = [w for w in client.writes if w[0].startswith("DELETE")]
+        self.assertEqual(deletes, [])
+        self.assertTrue(
+            any(e["reason"] == "delete_guardrail" for e in report.blocked_scopes)
+        )
+        self.assertFalse(report.is_fully_complete())
 
     def test_dry_run_computes_without_writing(self) -> None:
         coverage = [

@@ -26,7 +26,7 @@ class StudyPlanClient(APIClient):
         endpoint = "tds-curriculum-exp/ajax/carga_planes_json"
         params = {"id_sede": campus_code, "id_depto": academic_unit_code}
         response = self.session.get(
-            f"{self.base_url}/{endpoint}", params=params, verify=self._verify_ssl
+            f"{self.base_url}/{endpoint}", params=params, verify=self._verify_ssl, timeout=60
         )
         response.raise_for_status()
         return response.json()
@@ -40,7 +40,7 @@ class StudyPlanClient(APIClient):
         endpoint = "tds-curriculum-exp/ajax/json_draw_angular"
         params = {"id_plan": plan_key}
         response = self.session.get(
-            f"{self.base_url}/{endpoint}", params=params, verify=self._verify_ssl
+            f"{self.base_url}/{endpoint}", params=params, verify=self._verify_ssl, timeout=60
         )
         response.raise_for_status()
         return response.json()

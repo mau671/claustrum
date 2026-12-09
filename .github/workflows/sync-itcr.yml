@@ -7,6 +7,16 @@ on:
         description: "Academic year to extract and publish"
         required: false
         default: "2026"
+      force:
+        description: "Publish even when the snapshot matches the last complete run"
+        required: false
+        type: boolean
+        default: false
+      force_deletes:
+        description: "Bypass the per-scope delete guardrail (never applies to incomplete scopes)"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "0 7 * * 1"
 
@@ -21,8 +31,11 @@ jobs:
   sync:
     name: Extract and publish ITCR data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       YEAR: ${{ inputs.year || '2026' }}
+      FORCE: ${{ inputs.force || 'false' }}
+      FORCE_DELETES: ${{ inputs.force_deletes || 'false' }}
       API_BASE_URL: ${{ vars.API_BASE_URL }}
       CLAUSTRUM_API_KEY: ${{ secrets.CLAUSTRUM_API_KEY }}
 
@@ -41,11 +54,16 @@ jobs:
       - name: Restore ITCR snapshot state
         uses: actions/cache@v4
         with:
-          path: data/itcr/data
+          path: data/itcr/data/last-published.json
           key: itcr-data-${{ env.YEAR }}-${{ github.run_id }}
           restore-keys: |
             itcr-data-${{ env.YEAR }}-
 
       - name: Run ITCR sync
         working-directory: data/itcr
-        run: uv run itcr --year "$YEAR"
+        shell: bash
+        run: |
+          args=(--year "$YEAR")
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          if [ "$FORCE_DELETES" = "true" ]; then args+=(--force-deletes); fi
+          uv run itcr "${args[@]}"

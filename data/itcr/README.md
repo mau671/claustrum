@@ -28,10 +28,12 @@ uv run itcr --year 2026
 uv run itcr --year 2026 --dry-run
 ```
 
-| Opción      | Descripción                                                                 |
-| ----------- | --------------------------------------------------------------------------- |
-| `--year`    | Año académico a extraer y publicar (por defecto `2026`).                    |
-| `--dry-run` | Calcula e imprime el diff completo, sin realizar escrituras HTTP.           |
+| Opción               | Descripción                                                                 |
+| -------------------- | --------------------------------------------------------------------------- |
+| `--year`             | Año académico a extraer y publicar (por defecto `2026`).                    |
+| `--dry-run`          | Calcula e imprime el diff completo, sin realizar escrituras HTTP.           |
+| `--force`            | Publica aunque el snapshot coincida con la última corrida completa.         |
+| `--force-deletes` / `--allow-deletes` | Escape hatch explícito: omite el guardrail de borrados por scope (50 absolutos / 5%) y la supresión de borrados por diagnósticos de fila. **Nunca** autoriza borrados en scopes con cobertura incompleta o desconocida. |
 
 `--dry-run` sí ejecuta los `GET` necesarios para calcular el diff; solo omite
 `POST`, `PATCH` y `DELETE`.
@@ -56,8 +58,11 @@ inactivas (`includeInactive`).
 2. **Catálogo**: descarga los planes de estudio por combinación sede-escuela y
    extrae cursos, planes, niveles, cursos por nivel y relaciones.
 3. **Publicación del catálogo**: upsert por llave natural en orden de
-   dependencia (sedes → unidades → cursos → sedes por unidad → planes → niveles
-   → cursos por nivel → relaciones → términos).
+   dependencia (sedes → unidades → términos → cursos → sedes por unidad →
+   planes → niveles → cursos por nivel → relaciones). La oferta se publica
+   después del catálogo. Un fallo en un padre (unidad, plan, nivel, curso u
+   oferta) omite sus hijos y registra el fallo en `failed_writes`, sin abortar
+   los demás scopes.
 4. **Oferta**: descarga `course_offer` por escuela y año y `schedule_guia` por
    combinación sede-escuela-período. La guía se consulta usando el registry de
    la corrida, no un `academic_unit/data.json` exportado de la base.
@@ -125,7 +130,9 @@ tiene llaves de negocio, sin ids ni `external_key`:
 ```
 
 `snapshotSha256` es el SHA-256 del JSON canónico del snapshot sin ese mismo
-campo, y permite verificar su integridad.
+campo ni `generatedAt`, y permite verificar su integridad. El snapshot también
+incluye `catalogCoverage` (manifiesto de cobertura del catálogo) y
+`offeringDiagnostics` (diagnósticos por scope de oferta).
 
 ## Reglas de publicación
 
@@ -135,20 +142,56 @@ campo, y permite verificar su integridad.
   `DELETE` hace soft-delete con cascada. Las colecciones anidadas que la API
   expone como reemplazo (campus por unidad, campus por plan, cursos por nivel,
   relaciones y reuniones) se publican con `PUT`.
-- Las colecciones se envían en lotes de máximo 200 y son todo-o-nada.
+- Las colecciones planas se envían en lotes de máximo 200; las creaciones
+  anidadas de ofertas y grupos usan lotes de 20. Los lotes de la API son
+  todo-o-nada: ante un `ApiError` en un lote de ofertas/grupos se reintentan
+  los ítems de ese chunk uno a uno (aislamiento de ítems venenosos) y los
+  fallos quedan en `failed_writes`. Las respuestas de creación de ofertas se
+  validan (dict con `id`); una respuesta inválida omite los hijos de esa oferta
+  sin afectar a las demás.
 - **Cursos y profesores nunca se borran automáticamente.** Solo se insertan,
   actualizan o restauran. Los que existen y ya no aparecen se reportan como
   “not seen”.
 - Los borrados de oferta (`offering`, grupos, profesores por grupo y reuniones)
   solo se aplican para un `(term, campus, unit)` cuyo `coverage.complete` sea
   `true`.
-- **Guardrail de borrados**: si el diff de borrados supera 50 en absoluto o el
-  5% del set activo, el proceso aborta sin escribir el scope de oferta. No
-  existe ningún override ni variable de entorno para saltarlo. Un retiro masivo
-  legítimo se resuelve retirando el término, la sede o la unidad en el catálogo.
-- Si cualquier entrada de `coverage` tiene `complete: false`, el proceso aborta
-  la publicación de la oferta, reporta los huecos y sale con código distinto de
-  cero. Tampoco escribe profesores en ese scope.
+- **Guardrail de borrados por scope**: si el diff de borrados de un scope
+  `(campus, unit, term)` supera 50 en absoluto o el 5% del set activo de ese
+  scope, se aplican sus escrituras sin borrado y todos sus borrados quedan
+  diferidos (`blocked_scopes` con `reason: "delete_guardrail"`), sin abortar
+  los demás scopes. Se reintentan en la próxima corrida. El escape hatch es
+  `--force-deletes`/`--allow-deletes` (ver tabla de opciones).
+- **Independencia por scope**: las ofertas se particionan por
+  `(campus, unit, term)`. Un scope con `coverage.complete: false` se omite por
+  completo y se registra (`reason: "incomplete_coverage"`); los scopes
+  completos se publican igual. En un scope desconocido (sin entrada de
+  cobertura) se aplican solo escrituras sin borrado
+  (`reason: "unknown_coverage"`). Nunca se borran ofertas, grupos, profesores
+  ni reuniones en scopes incompletos o desconocidos.
+- **Diagnósticos de fila**: curso desconocido, grupo inválido o reunión
+  inválida en un scope completo (`offeringDiagnostics` por scope) no abortan:
+  se aplican las escrituras sin borrado de ese scope, se suprimen sus borrados
+  (`reason: "row_diagnostics"`) y las reuniones se publican con POST aditivo
+  en vez de PUT de reemplazo. Para no perder ofertas de cursos que solo están
+  en la base (p. ej. porque el draw de su plan falló hoy), el pipeline mezcla
+  los cursos existentes en la API bajo los del catálogo solo para procesar la
+  oferta; si esa lectura falla se advierte y esos cursos quedan como riesgo
+  residual (sus scopes quedan sucios y sin borrados).
+- **Cobertura del catálogo**: `catalogCoverage` registra fallos de listado de
+  unidades por sede, de listado de planes por `(campus, unit)` y de draw por
+  plan. Si un listado falla, los PUT destructivos de `unitCampuses` y
+  `studyPlanCampuses` usan unión aditiva (deseado ∪ actual activo) o se omiten,
+  nunca borran asociaciones válidas desconocidas. El contenido de un plan
+  (niveles, cursos por nivel, relaciones) solo se reemplaza si su draw fue
+  obtenido.
+- **Estado de publicación**: `last-published.json` solo queda completo
+  (`complete: true`) cuando la corrida no tiene huecos de cobertura, scopes
+  bloqueados ni escrituras fallidas y el catálogo está completo. En caso
+  contrario se escribe estado parcial (`complete: false` con resúmenes) y el
+  skip por snapshot sin cambios nunca se dispara, para reintentar lo diferido
+  en la próxima corrida. La CLI sale con código 1 ante un éxito parcial (las
+  escrituras ya aplicadas quedan en pie) y reporta scopes bloqueados con su
+  `reason` y las `failed_writes`.
 
 ### Cobertura de horarios
 
@@ -161,7 +204,7 @@ Los archivos o períodos vacíos no se borran.
 
 ```bash
 uv run python -m unittest discover -s tests -v
-uv run ruff check src
+uv run ruff check src tests
 ```
 
 ## Integración continua

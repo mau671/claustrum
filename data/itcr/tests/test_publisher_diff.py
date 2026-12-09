@@ -243,6 +243,63 @@ class CoverageAndSnapshotTests(unittest.TestCase):
         snapshot["snapshotSha256"] = digest
         self.assertEqual(snapshot_sha256(snapshot), digest)
         self.assertEqual(len(digest), 64)
+        snapshot["generatedAt"] = "2027-02-03T04:05:06Z"
+        self.assertEqual(snapshot_sha256(snapshot), digest)
+
+
+class InactiveLeafDiffTests(unittest.TestCase):
+    def test_inactive_professor_links_and_meetings_are_not_removals(self) -> None:
+        desired = {
+            "groups": [
+                {
+                    "code": 1,
+                    "type": "teorico",
+                    "capacity": 20,
+                    "professors": [{"fullName": "PROF A"}],
+                    "meetings": [
+                        {
+                            "weekday": 1,
+                            "startsAt": "08:00",
+                            "endsAt": "10:00",
+                            "classroom": "A1",
+                        }
+                    ],
+                }
+            ]
+        }
+        current = {
+            "groups": [
+                {
+                    "code": 1,
+                    "type": "teorico",
+                    "capacity": 20,
+                    "active": True,
+                    "professors": [
+                        {"fullName": "PROF A", "active": True, "linkActive": True},
+                        {"fullName": "PROF B", "active": True, "linkActive": False},
+                    ],
+                    "meetings": [
+                        {
+                            "weekday": 1,
+                            "startsAt": "08:00",
+                            "endsAt": "10:00",
+                            "classroom": "A1",
+                            "active": True,
+                        },
+                        {
+                            "weekday": 2,
+                            "startsAt": "08:00",
+                            "endsAt": "10:00",
+                            "classroom": "A1",
+                            "active": False,
+                        },
+                    ],
+                }
+            ]
+        }
+        plan = nested_diff(desired, current)
+        self.assertEqual(plan.professor_removes, {})
+        self.assertEqual(plan.meeting_removes, {})
 
 
 if __name__ == "__main__":

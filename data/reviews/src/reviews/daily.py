@@ -673,9 +673,11 @@ def main() -> None:
 
     if not args.json:
         try:
-            run_daily_sync(args)
+            result = run_daily_sync(args)
         except Exception:
             console.print_exception()
+            sys.exit(1)
+        if int(result.get("failed") or 0) > 0:
             sys.exit(1)
         return
 
@@ -687,7 +689,10 @@ def main() -> None:
     console.file = sys.stderr
     exit_code = 0
     try:
-        payload = json.dumps(run_daily_sync(args), indent=2, ensure_ascii=False)
+        result = run_daily_sync(args)
+        if int(result.get("failed") or 0) > 0:
+            exit_code = 1
+        payload = json.dumps(result, indent=2, ensure_ascii=False)
     except Exception as err:
         payload = json.dumps({"status": "error", "message": str(err)})
         exit_code = 1

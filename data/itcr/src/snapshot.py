@@ -16,7 +16,11 @@ def canonical_json(value: Any) -> str:
 
 
 def snapshot_sha256(snapshot: dict[str, Any]) -> str:
-    payload = {key: value for key, value in snapshot.items() if key != "snapshotSha256"}
+    payload = {
+        key: value
+        for key, value in snapshot.items()
+        if key not in {"snapshotSha256", "generatedAt"}
+    }
     return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
@@ -28,6 +32,8 @@ def build_snapshot(
     unit_campuses: list[dict[str, Any]],
     offerings: list[dict[str, Any]],
     coverage: list[dict[str, Any]],
+    catalog_coverage: dict[str, Any] | None = None,
+    offering_diagnostics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     snapshot: dict[str, Any] = {
         "generatedAt": datetime.now(UTC).isoformat(timespec="seconds").replace(
@@ -70,6 +76,11 @@ def build_snapshot(
         "offerings": offerings,
         "coverage": coverage,
     }
+    if catalog_coverage is not None:
+        snapshot["catalogCoverage"] = catalog_coverage
+        snapshot["catalog"]["coverage"] = catalog_coverage
+    if offering_diagnostics is not None:
+        snapshot["offeringDiagnostics"] = offering_diagnostics
     snapshot["snapshotSha256"] = snapshot_sha256(snapshot)
     return snapshot
 

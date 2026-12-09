@@ -51,11 +51,46 @@ def _print_summary(report: PublishReport) -> None:
         )
     if len(report.coverage_gaps) > 10:
         typer.echo(f"  ... and {len(report.coverage_gaps) - 10} more gaps")
+    typer.echo(f"Catalog: complete={report.catalog_complete}")
     if report.blocked_scopes:
         typer.echo(
-            f"Blocked delete scopes (incomplete coverage): "
-            f"{len(report.blocked_scopes)}"
+            f"Blocked scopes: {len(report.blocked_scopes)}"
         )
+        for entry in report.blocked_scopes[:10]:
+            term = entry.get("term", {}) if isinstance(entry.get("term"), dict) else {}
+            scope_label = "/".join(
+                str(part)
+                for part in (
+                    entry.get("campus", ""),
+                    entry.get("unit", ""),
+                    term.get("year", ""),
+                    term.get("modality", ""),
+                    term.get("period", ""),
+                )
+                if part != ""
+            )
+            typer.echo(
+                f"  blocked: {scope_label or entry.get('scope')} "
+                f"reason={entry.get('reason', 'unknown')}"
+                + (
+                    f" externalPlanId={entry['externalPlanId']}"
+                    if entry.get("externalPlanId") is not None
+                    else ""
+                )
+            )
+        if len(report.blocked_scopes) > 10:
+            typer.echo(f"  ... and {len(report.blocked_scopes) - 10} more blocked scopes")
+    if report.failed_writes:
+        typer.echo(f"Failed writes: {len(report.failed_writes)}")
+        for entry in report.failed_writes[:10]:
+            typer.echo(
+                f"  failed: {entry.get('method') or ''} {entry.get('path')} "
+                f"resource={entry.get('resource')} item={entry.get('item')} "
+                f"error={entry.get('error')}"
+            )
+        if len(report.failed_writes) > 10:
+            typer.echo(f"  ... and {len(report.failed_writes) - 10} more failed writes")
+    typer.echo(f"Complete: {report.is_fully_complete()}")
     typer.echo(
         f"Pending course removals (not seen): "
         f"{len(report.pending_course_removals)}"
@@ -87,10 +122,22 @@ def main(
         "--force",
         help="Publish even when the snapshot matches the last successful run.",
     ),
+    force_deletes: bool = typer.Option(
+        False,
+        "--force-deletes",
+        "--allow-deletes",
+        help=(
+            "Escape hatch: bypass the per-scope delete guardrail (50 absolute "
+            "/ 5% ratio) and row-diagnostic delete suppression. Never "
+            "authorizes deletes in incomplete or unknown coverage scopes."
+        ),
+    ),
 ) -> None:
     """Extract ITCR data and publish it through the REST API."""
     try:
-        report = run(year, dry_run=dry_run, force=force)
+        report = run(
+            year, dry_run=dry_run, force=force, force_deletes=force_deletes
+        )
     except PublisherAbort as exc:
         typer.echo(f"ABORTED: {exc}", err=True)
         _print_summary(exc.report)
@@ -102,6 +149,13 @@ def main(
     _print_summary(report)
     if report.skipped:
         typer.echo("Snapshot unchanged; publish skipped.")
+    elif not dry_run and not report.is_fully_complete():
+        typer.echo(
+            "Published with partial success: writes stand, but coverage "
+            "gaps / blocked scopes / failed writes remain. Exit 1.",
+            err=True,
+        )
+        raise typer.Exit(1)
     elif not dry_run:
         typer.echo("Published successfully.")
 

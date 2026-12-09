@@ -345,7 +345,9 @@ def nested_diff(
             if professor_name(item)
         }
         existing_professors = {
-            professor_name(item) for item in current.get("professors", [])
+            professor_name(item)
+            for item in current.get("professors", [])
+            if item.get("linkActive") is not False
         }
         added_professors = sorted(set(desired_professors) - existing_professors)
         removed_professors = sorted(existing_professors - set(desired_professors))
@@ -362,7 +364,9 @@ def nested_diff(
             meeting_key(item): item for item in group.get("meetings", [])
         }
         existing_meetings = {
-            meeting_key(item): item for item in current.get("meetings", [])
+            meeting_key(item): item
+            for item in current.get("meetings", [])
+            if is_active(item)
         }
         added_meetings = sorted(set(desired_meetings) - set(existing_meetings))
         removed_meetings = sorted(set(existing_meetings) - set(desired_meetings))
@@ -419,6 +423,12 @@ def active_counts(offerings: list[dict[str, Any]]) -> int:
             if not is_active(group):
                 continue
             total += 1
-            total += len(group.get("professors", []))
-            total += len(group.get("meetings", []))
+            total += sum(
+                1
+                for professor in group.get("professors", [])
+                if is_active(professor) and professor.get("linkActive") is not False
+            )
+            total += sum(
+                1 for meeting in group.get("meetings", []) if is_active(meeting)
+            )
     return total

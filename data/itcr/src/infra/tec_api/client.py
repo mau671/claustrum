@@ -16,6 +16,7 @@ class APIClient:
     def get(self, endpoint: str, **kwargs: Any) -> Any:
         """Perform a GET request."""
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
+        kwargs.setdefault("timeout", 60)
         response = self.session.get(url, **kwargs)
         response.raise_for_status()
         return response
@@ -23,6 +24,7 @@ class APIClient:
     def post(self, endpoint: str, **kwargs: Any) -> Any:
         """Perform a POST request."""
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
+        kwargs.setdefault("timeout", 60)
         response = self.session.post(url, **kwargs)
         response.raise_for_status()
         return response

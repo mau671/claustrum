@@ -315,7 +315,8 @@ def download_offerings(
         if gaps:
             print(
                 f"[offering] WARNING: {len(gaps)} schedule combinations have "
-                "incomplete coverage; offering publishing will abort.",
+                "incomplete coverage; those scopes will be skipped and "
+                "recorded as blocked while complete scopes are published.",
                 flush=True,
             )
     finally:

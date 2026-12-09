@@ -181,6 +181,14 @@ class ReviewsApiClient:
                     timeout=self.timeout,
                 )
             except requests.RequestException as exc:
+                if attempt < self.max_attempts:
+                    delay = min(
+                        self.backoff_seconds * (2 ** (attempt - 1)),
+                        self.max_backoff_seconds,
+                    )
+                    if delay > 0:
+                        time.sleep(delay)
+                    continue
                 raise ReviewsApiError(method, path, None, str(exc), cause=exc) from exc
 
             status = response.status_code
@@ -199,10 +207,18 @@ class ReviewsApiClient:
 
             body = _error_body(response)
             if _is_retryable(status) and attempt < self.max_attempts:
-                delay = min(
-                    self.backoff_seconds * (2 ** (attempt - 1)),
-                    self.max_backoff_seconds,
-                )
+                retry_after = response.headers.get("Retry-After")
+                delay = None
+                if retry_after:
+                    try:
+                        delay = max(0.0, float(retry_after))
+                    except ValueError:
+                        delay = None
+                if delay is None:
+                    delay = min(
+                        self.backoff_seconds * (2 ** (attempt - 1)),
+                        self.max_backoff_seconds,
+                    )
                 if delay > 0:
                     time.sleep(delay)
                 continue

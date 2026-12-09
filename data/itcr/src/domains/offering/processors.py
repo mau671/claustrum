@@ -76,7 +76,23 @@ def process_offerings(
         "skipped_unknown_course": 0,
         "skipped_invalid_group": 0,
         "skipped_invalid_meeting": 0,
+        "by_scope": {},
+        "scopes": [],
     }
+    by_scope: dict[tuple[str, str, TermKey], dict[str, int]] = {}
+
+    def bump_scope_diag(
+        campus_code: str, unit_code: str, term_key: TermKey, name: str
+    ) -> None:
+        entry = by_scope.setdefault(
+            (campus_code, unit_code, term_key),
+            {
+                "skipped_unknown_course": 0,
+                "skipped_invalid_group": 0,
+                "skipped_invalid_meeting": 0,
+            },
+        )
+        entry[name] = entry.get(name, 0) + 1
 
     schedule_dir = raw_dir / "schedule_guia" / str(year)
     files = sorted(schedule_dir.glob("*.json")) if schedule_dir.exists() else []
@@ -110,12 +126,14 @@ def process_offerings(
             course_data = course_defaults.get(course)
             if course_data is None:
                 diagnostics["skipped_unknown_course"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_unknown_course")
                 continue
 
             try:
                 group_code = group_code_as_int(row.get("IDE_GRUPO"))
             except ValueError:
                 diagnostics["skipped_invalid_group"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_invalid_group")
                 continue
 
             offering_key = (course, campus, unit, term)
@@ -161,11 +179,13 @@ def process_offerings(
             weekday = weekday_from_name(row.get("NOM_DIA"))
             if weekday is None:
                 diagnostics["skipped_invalid_meeting"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_invalid_meeting")
                 continue
             starts_at = normalize_text(row.get("HINICIO"))
             ends_at = normalize_text(row.get("HFIN"))
             if not starts_at or not ends_at:
                 diagnostics["skipped_invalid_meeting"] += 1
+                bump_scope_diag(campus, unit, term, "skipped_invalid_meeting")
                 continue
             meeting_key = (weekday, starts_at, ends_at)
             if any(
@@ -226,6 +246,26 @@ def process_offerings(
                 item[0][1],
                 item[0][2],
             ),
+        )
+    ]
+
+    diagnostics["by_scope"] = {
+        f"{campus}|{unit}|{term.year}|{term.modality}|{term.period}": dict(counts)
+        for (campus, unit, term), counts in sorted(
+            by_scope.items(),
+            key=lambda item: (item[0][0], item[0][1], item[0][2].year, item[0][2].modality, item[0][2].period),
+        )
+    }
+    diagnostics["scopes"] = [
+        {
+            "campus": campus,
+            "unit": unit,
+            "term": term.as_dict(),
+            **counts,
+        }
+        for (campus, unit, term), counts in sorted(
+            by_scope.items(),
+            key=lambda item: (item[0][0], item[0][1], item[0][2].year, item[0][2].modality, item[0][2].period),
         )
     ]
 

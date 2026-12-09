@@ -209,27 +209,36 @@ def publish_reviews(
 
     owns_client = client is None
     api = client or ReviewsApiClient()
-    try:
-        for index, batch in enumerate(batches, start=1):
-            try:
-                response = api.post_batch(batch)
-            except ProfessorAmbiguousApiError as error:
-                _report_ambiguous(error)
-                raise
-            except ReviewsApiError as error:
-                result.failed += len(batch)
-                message = f"batch {index}/{len(batches)} failed: {error}"
+
+    def send(batch: list[dict[str, Any]], label: str) -> None:
+        try:
+            response = api.post_batch(batch)
+        except ProfessorAmbiguousApiError as error:
+            _report_ambiguous(error)
+            raise
+        except ReviewsApiError as error:
+            if len(batch) == 1:
+                result.failed += 1
+                message = f"batch {label} failed: {error}"
                 result.errors.append(message)
                 print(f"Review batch failed: {message}", file=sys.stderr)
-                continue
+                return
+            mid = len(batch) // 2
+            send(batch[:mid], f"{label}a")
+            send(batch[mid:], f"{label}b")
+            return
 
-            created, restored, skipped, failed = extract_batch_counts(response, len(batch))
-            # Reactivations are reported as created: the requested counters are
-            # created/skipped/failed and restored rows are successful writes.
-            result.created += created + restored
-            result.restored += restored
-            result.skipped += skipped
-            result.failed += failed
+        created, restored, skipped, failed = extract_batch_counts(response, len(batch))
+        # Reactivations are reported as created: the requested counters are
+        # created/skipped/failed and restored rows are successful writes.
+        result.created += created + restored
+        result.restored += restored
+        result.skipped += skipped
+        result.failed += failed
+
+    try:
+        for index, batch in enumerate(batches, start=1):
+            send(batch, f"{index}/{len(batches)}")
     finally:
         if owns_client:
             api.close()

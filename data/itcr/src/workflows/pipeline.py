@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.domains.catalog.processors import build_catalog_coverage
 from src.domains.catalog.processors import process_academic_period
 from src.domains.catalog.processors import process_catalog
 from src.domains.offering.processors import process_offerings
@@ -15,6 +16,7 @@ from src.domains.registry import build_registry
 from src.publisher.client import ApiClient
 from src.publisher.publisher import PublishReport
 from src.publisher.publisher import Publisher
+from src.shared.text import normalize_text
 from src.snapshot import build_snapshot
 from src.snapshot import write_snapshot
 from src.workflows.download_workflow import DEFAULT_CONCURRENCY
@@ -33,18 +35,117 @@ def _read_state() -> dict[str, Any]:
         return {}
 
 
-def _write_state(snapshot_sha256: str) -> None:
+def _report_is_complete(
+    report: PublishReport | None, catalog_coverage: dict[str, Any] | None = None
+) -> bool:
+    if report is not None and not report.is_fully_complete():
+        return False
+    if catalog_coverage is not None and not catalog_coverage.get("complete", True):
+        return False
+    return True
+
+
+def state_payload(
+    snapshot_sha256: str,
+    *,
+    complete: bool = True,
+    report: PublishReport | None = None,
+    catalog_coverage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the ``last-published.json`` payload (pure, testable)."""
+    if report is not None:
+        complete = _report_is_complete(report, catalog_coverage)
+    payload: dict[str, Any] = {
+        "snapshotSha256": snapshot_sha256,
+        "publishedAt": datetime.now(UTC).isoformat(),
+        "complete": bool(complete),
+    }
+    if report is not None:
+        payload["catalogComplete"] = bool(report.catalog_complete)
+        payload["coverageGaps"] = len(report.coverage_gaps)
+        payload["blockedScopes"] = report.blocked_scopes
+        payload["failedWrites"] = report.failed_writes
+        payload["skippedScopes"] = report.skipped_scopes
+    return payload
+
+
+def _write_state(
+    snapshot_sha256: str,
+    complete: bool | None = None,
+    *,
+    report: PublishReport | None = None,
+    catalog_coverage: dict[str, Any] | None = None,
+) -> None:
+    if complete is None:
+        complete = _report_is_complete(report, catalog_coverage)
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(
         json.dumps(
-            {
-                "snapshotSha256": snapshot_sha256,
-                "publishedAt": datetime.now(UTC).isoformat(),
-            },
+            state_payload(
+                snapshot_sha256,
+                complete=complete,
+                report=report,
+                catalog_coverage=catalog_coverage,
+            ),
             indent=2,
+            ensure_ascii=False,
         ),
         encoding="utf-8",
     )
+
+
+def _should_skip(
+    previous: dict[str, Any],
+    snapshot_sha256: str,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+) -> bool:
+    """Skip only after a fully complete publish of the same snapshot."""
+    if dry_run or force or not snapshot_sha256:
+        return False
+    if previous.get("snapshotSha256") != snapshot_sha256:
+        return False
+    # Legacy states have no "complete" key and count as complete; a partial
+    # state (complete: false) must never trigger the skip.
+    return previous.get("complete") is not False
+
+
+def _merge_existing_courses(
+    catalog_courses: list[dict[str, Any]],
+    existing_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Merge DB-existing courses under catalog courses for offering extraction.
+
+    Catalog courses take precedence. DB-only courses (e.g. from a plan whose
+    draw failed today) keep their offerings from being dropped as unknown.
+    The merged list is used only for offering processing, never written back
+    into the snapshot catalog.
+    """
+    merged: dict[str, dict[str, Any]] = {}
+    for row in existing_rows:
+        if not isinstance(row, dict):
+            continue
+        code = normalize_text(
+            row.get("code") or row.get("courseCode") or row.get("course")
+        )
+        if not code:
+            continue
+        merged[code] = {
+            "code": code,
+            "name": normalize_text(row.get("name")) or code,
+            "defaultCredits": row.get("defaultCredits", row.get("default_credits", row.get("credits", 0))) or 0,
+            "defaultWeeklyHours": row.get(
+                "defaultWeeklyHours",
+                row.get("default_weekly_hours", row.get("weeklyHours", 0)),
+            )
+            or 0,
+        }
+    for course in catalog_courses:
+        code = normalize_text(course.get("code", ""))
+        if code:
+            merged[code] = course
+    return [merged[code] for code in sorted(merged)]
 
 
 def _print_registry(registry) -> None:
@@ -68,10 +169,22 @@ def _modalities_by_unit(plans: list[dict[str, Any]]) -> dict[str, set[str]]:
     return mapping
 
 
-def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishReport:
+def run(
+    year: int,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+    force_deletes: bool = False,
+    allow_deletes: bool = False,
+) -> PublishReport:
     """Run registry, catalog, offering extraction and publishing."""
     client = ApiClient()
-    publisher = Publisher(client, dry_run=dry_run)
+    publisher = Publisher(
+        client,
+        dry_run=dry_run,
+        force_deletes=force_deletes,
+        allow_deletes=allow_deletes,
+    )
     report = publisher.report
     try:
         with tempfile.TemporaryDirectory(prefix="itcr-") as temp_dir:
@@ -96,6 +209,9 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
             )
 
             courses, plans, unit_campuses = process_catalog(registry, raw_dir)
+            catalog_coverage = build_catalog_coverage(raw_dir, registry)
+            report.catalog_coverage = catalog_coverage
+            report.catalog_complete = bool(catalog_coverage.get("complete", True))
             modalities, terms = process_academic_period(registry)
             print(
                 f"[catalog] courses={len(courses)} plans={len(plans)} "
@@ -126,7 +242,9 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
                     "courses": courses,
                     "plans": plans,
                     "unitCampuses": unit_campuses,
+                    "coverage": catalog_coverage,
                 },
+                "catalogCoverage": catalog_coverage,
                 "offerings": [],
                 "coverage": [],
             }
@@ -141,11 +259,24 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
                 modalities_by_unit=_modalities_by_unit(plans),
                 concurrency=DEFAULT_CONCURRENCY,
             )
+            try:
+                existing_course_rows = client.get_list(
+                    "/courses", {"includeInactive": "true"}
+                )
+            except Exception as exc:  # noqa: BLE001 - fall back to catalog only
+                print(
+                    f"[offering] WARNING: could not fetch existing courses "
+                    f"({exc}); offerings for DB-only courses may be dropped "
+                    "and their scopes marked dirty.",
+                    flush=True,
+                )
+                existing_course_rows = []
+            offering_courses = _merge_existing_courses(courses, existing_course_rows)
             offerings, coverage, diagnostics = process_offerings(
                 raw_dir,
                 registry,
                 download_report,
-                courses,
+                offering_courses,
             )
             print(
                 f"[offering] offerings={len(offerings)} coverage={len(coverage)} "
@@ -162,6 +293,8 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
                 unit_campuses=unit_campuses,
                 offerings=offerings,
                 coverage=coverage,
+                catalog_coverage=catalog_coverage,
+                offering_diagnostics=diagnostics,
             )
             write_snapshot(SNAPSHOT_PATH, snapshot)
             print(f"[snapshot] {SNAPSHOT_PATH} sha256={snapshot['snapshotSha256']}")
@@ -169,10 +302,11 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
             report.coverage_entries = len(coverage)
 
             previous = _read_state()
-            if (
-                not dry_run
-                and not force
-                and previous.get("snapshotSha256") == report.snapshot_sha256
+            if _should_skip(
+                previous,
+                report.snapshot_sha256,
+                dry_run=dry_run,
+                force=force,
             ):
                 print("[publish] snapshot unchanged; skipping", flush=True)
                 report.skipped = True
@@ -190,7 +324,21 @@ def run(year: int, *, dry_run: bool = False, force: bool = False) -> PublishRepo
             )
             report = publisher.publish_offering(snapshot)
             if not dry_run:
-                _write_state(report.snapshot_sha256)
+                complete = _report_is_complete(report, catalog_coverage)
+                _write_state(
+                    report.snapshot_sha256,
+                    complete=complete,
+                    report=report,
+                    catalog_coverage=catalog_coverage,
+                )
+                if not complete:
+                    print(
+                        "[publish] WARNING: partial publish (coverage gaps, "
+                        "blocked scopes, failed writes, or incomplete "
+                        "catalog); writes stand and the next run will retry. "
+                        "State recorded with complete=false.",
+                        flush=True,
+                    )
             return report
     finally:
         client.close()

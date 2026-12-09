@@ -399,7 +399,11 @@ export default {
 
             sessionUser = user;
             apiKeyPrincipal = principal;
-            await writeCachedApiKey(env, apiKeyHeader, { key: principal, user });
+            // Write requests bypass the cache read above. Caching them here
+            // would turn every bulk mutation into one KV write.
+            if (!isWriteRequest) {
+              await writeCachedApiKey(env, apiKeyHeader, { key: principal, user });
+            }
           } catch (e) {
             console.warn("Failed to verify API key:", e);
             if (isRateLimited(e)) {

@@ -5,7 +5,15 @@ name: Sync university data
 # point and data/<slug>/data/last-published.json state), add a matrix row
 # below with its slug and its upper-case API key secret
 # (CLAUSTRUM_API_KEY_<SLUG>), and add the slug to the dispatch choices.
-# Only ITCR exists today, so the matrix and the weekly cron run just itcr.
+#
+# Activation order after the multi-university API is deployed:
+# utn -> ucr -> una -> uned. Verify each with a manual dispatch
+# (dry-run behaviour is built into each pipeline's --force/--dry-run flags
+# via the shared publisher) before relying on the weekly cron.
+# NOTE on --year: publish the year of the guide/terms being extracted
+# (e.g. in December the current UTN guide belongs to I-2027, so dispatch
+# with year=2027; the UTN pipeline refuses to publish groups of a
+# mismatched year by design).
 
 on:
   workflow_dispatch:
@@ -17,6 +25,10 @@ on:
         default: "itcr"
         options:
           - itcr
+          - utn
+          - ucr
+          - una
+          - uned
       year:
         description: "Academic year to extract and publish"
         required: false
@@ -41,13 +53,23 @@ jobs:
   sync:
     name: Extract and publish ${{ matrix.university }} data
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # UNA extracts a full Banner census (all terms/subjects + Banner 8
+    # details) and can take well over an hour; keep headroom for it.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
           - university: itcr
             secret: CLAUSTRUM_API_KEY_ITCR
+          - university: utn
+            secret: CLAUSTRUM_API_KEY_UTN
+          - university: ucr
+            secret: CLAUSTRUM_API_KEY_UCR
+          - university: una
+            secret: CLAUSTRUM_API_KEY_UNA
+          - university: uned
+            secret: CLAUSTRUM_API_KEY_UNED
     concurrency:
       group: sync-university-${{ matrix.university }}
       cancel-in-progress: false
@@ -81,6 +103,14 @@ jobs:
           key: ${{ matrix.university }}-data-${{ env.YEAR }}-${{ github.run_id }}
           restore-keys: |
             ${{ matrix.university }}-data-${{ env.YEAR }}-
+
+      # UNED tutorías are extracted with a real headless Firefox via
+      # Playwright from the pipeline script itself (the Worker never scrapes).
+      - name: Install Firefox for ${{ matrix.university }} (Playwright)
+        if: matrix.university == 'uned'
+        working-directory: data/uned
+        shell: bash
+        run: uv run playwright install --with-deps firefox
 
       - name: Run ${{ matrix.university }} sync
         working-directory: data/${{ matrix.university }}

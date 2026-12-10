@@ -206,8 +206,6 @@ def group_key(row: dict[str, Any]) -> int | str:
             "groupNumber",
             "group_number",
             "code",
-            "groupCode",
-            "group_code",
         )
     )
 

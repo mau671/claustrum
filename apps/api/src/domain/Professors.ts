@@ -62,11 +62,18 @@ export const ProfessorDetail = Schema.Struct({
   id: Schema.Number,
   universityId: Schema.Number,
   universitySlug: Schema.String,
+  universityName: Schema.String,
+  universityShortName: Schema.String,
+  universityUrl: Schema.NullOr(Schema.String),
   university_id: Schema.Number,
   university_slug: Schema.String,
+  university_name: Schema.String,
+  university_short_name: Schema.String,
+  university_url: Schema.NullOr(Schema.String),
   full_name: Schema.String,
   academic_unit: Schema.optional(Schema.NullOr(Schema.String)),
   has_teaching_history: Schema.optional(Schema.Boolean),
+  hasTeachingHistory: Schema.optional(Schema.Boolean),
 });
 export type ProfessorDetail = typeof ProfessorDetail.Type;
 

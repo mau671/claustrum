@@ -1,0 +1,20 @@
+Nivel de Licenciatura (*)
+Bloque Código  Asignatura Créditos Requisitos
+I
+03303 Ingeniería de requerimientos avanzada 4
+03087 Sistemas de calidad 3
+13
+II
+** Asignatura de otra especialidad 3
+** Asignatura de otra especialidad 3
+12
+III
+** Asignatura de otra especialidad 3
+03399 Ingeniería de Software Experimental (semestral) 4 03085 / 03086 / 03087 / 03303
+7
+Modalidad de trabajo final de graduación
+03109 Investigación dirigida (Semestral) 3 Aprobar Solicitud  de Tema TFG
+03106 Trabajo final de graduación (Semestral) 03109
+09502 Pasantía de ingeniería informática y administración de proyectos (Semestral) 03109
+3
+Total créditos nivel de Licenciatura 32

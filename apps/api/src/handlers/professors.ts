@@ -29,6 +29,9 @@ interface RawProfessorDetailRow {
   id: number | string;
   university_id: number | string;
   university_slug: string;
+  university_name: string;
+  university_short_name: string;
+  university_domain: string | null;
   full_name: string;
   academic_unit?: string | null;
   has_teaching_history?: boolean;
@@ -221,7 +224,16 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
           const rows = yield* sql
             .unsafe<RawProfessorDetailRow>(
-              `SELECT p.id, p.university_id, u.slug AS university_slug, p.full_name, ps.academic_unit,
+              `SELECT p.id, p.university_id, u.slug AS university_slug, u.name AS university_name,
+                      u.short_name AS university_short_name,
+                      (
+                        SELECT d.domain
+                        FROM public.university_email_domain d
+                        WHERE d.university_id = p.university_id AND d.is_active = TRUE
+                        ORDER BY (d.domain LIKE '%' || u.slug || '%') DESC, length(d.domain) ASC
+                        LIMIT 1
+                      ) AS university_domain,
+                      p.full_name, ps.academic_unit,
                       EXISTS (
                         SELECT 1
                         FROM public.course_offering_group_professor cogp
@@ -241,15 +253,25 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           }
 
           const row = rows[0];
+          // university has no website column; build the URL from the active
+          // institutional domain (slug-preferring), or null when none exists.
+          const universityUrl = row.university_domain ? `https://${row.university_domain}` : null;
           return {
             id: Number(row.id),
             universityId: Number(row.university_id),
             universitySlug: row.university_slug,
+            universityName: row.university_name,
+            universityShortName: row.university_short_name,
+            universityUrl,
             university_id: Number(row.university_id),
             university_slug: row.university_slug,
+            university_name: row.university_name,
+            university_short_name: row.university_short_name,
+            university_url: universityUrl,
             full_name: row.full_name,
             academic_unit: row.academic_unit ?? null,
             has_teaching_history: row.has_teaching_history === true,
+            hasTeachingHistory: row.has_teaching_history === true,
           };
         }),
 
@@ -381,6 +403,8 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             return [];
           }
 
+          const universityId = yield* professorUniversityId(sql, params.id).pipe(Effect.orDie);
+
           const rows = yield* sql
             .unsafe<RawProfessorHistoryRow>(
               `SELECT
@@ -403,10 +427,11 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
              JOIN public.academic_term at ON at.id = co.academic_term_id
              JOIN public.academic_modality am ON am.id = at.academic_modality_id
              WHERE cogp.professor_id = $1
+               AND am.university_id = $2
                AND co.is_active = TRUE
                AND (cog.is_active IS NULL OR cog.is_active = TRUE)
              ORDER BY at.year DESC, at.period_number DESC, at.id DESC, c.code ASC, cog.group_number ASC`,
-              [profId],
+              [profId, universityId],
             )
             .pipe(Effect.orDie);
 

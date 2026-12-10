@@ -70,8 +70,8 @@ export type SuccessResponse = typeof SuccessResponse.Type;
 
 export const UpdateStudyPlanPayload = Schema.Struct({
   universityId: Schema.optional(Schema.Number),
-  studyPlanId: Schema.Number,
-  campusId: Schema.Number,
+  studyPlanId: Schema.optional(Schema.Number),
+  campusId: Schema.optional(Schema.Number),
   entryYear: Schema.optional(Schema.Number),
   carnet: Schema.optional(Carnet),
 });

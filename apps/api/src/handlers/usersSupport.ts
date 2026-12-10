@@ -101,3 +101,33 @@ export const upsertAffiliation = (
       [userId, universityId, carnet, becomesMain],
     );
   });
+
+/**
+ * Makes (user, university) the user's main affiliation: clears main on every
+ * other affiliation row, then upserts the target row with main=TRUE.
+ * Must run inside the caller's transaction.
+ */
+export const setMainAffiliation = (
+  sql: SqlClient,
+  userId: string,
+  universityId: number,
+  carnet: string | null,
+): Effect.Effect<void, Error> =>
+  Effect.gen(function* () {
+    yield* sql.unsafe(
+      `UPDATE public.user_university
+       SET main = FALSE
+       WHERE user_id = $1 AND university_id <> $2 AND main = TRUE`,
+      [userId, universityId],
+    );
+    yield* sql.unsafe(
+      `INSERT INTO public.user_university (user_id, university_id, carnet, main, is_active)
+       VALUES ($1, $2, $3, TRUE, TRUE)
+       ON CONFLICT (user_id, university_id) DO UPDATE
+         SET carnet = COALESCE(EXCLUDED.carnet, public.user_university.carnet),
+             main = TRUE,
+             is_active = TRUE,
+             deactivated_at = NULL`,
+      [userId, universityId, carnet],
+    );
+  });

@@ -23,7 +23,12 @@ import {
 import { toIsoString } from "../lib/date";
 import { resolveEntryYear, validateStudentId } from "../lib/student-id";
 import { Database, type SqlClient } from "../services/Database";
-import { loadAffiliations, loadIdentityConfig, upsertAffiliation } from "./usersSupport";
+import {
+  loadAffiliations,
+  loadIdentityConfig,
+  setMainAffiliation,
+  upsertAffiliation,
+} from "./usersSupport";
 
 interface ProfileRow {
   readonly user_study_plan_id?: number | string | null;
@@ -204,6 +209,40 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           yield* sql
             .withTransaction(
               Effect.gen(function* () {
+                if (payload.studyPlanId === undefined || payload.campusId === undefined) {
+                  if (payload.universityId === undefined) {
+                    return yield* new BadRequestError({
+                      error: "Debe indicar universityId o (studyPlanId, campusId)",
+                    });
+                  }
+                  const universityRows = yield* sql<{
+                    id: number | string;
+                    is_active: boolean;
+                  }>`
+                    SELECT id, is_active FROM public.university WHERE id = ${payload.universityId}
+                  `;
+                  if (universityRows.length === 0) {
+                    return yield* new BadRequestError({
+                      error: "La universidad indicada no existe",
+                    });
+                  }
+                  if (!universityRows[0].is_active) {
+                    return yield* new BadRequestError({
+                      error: "La universidad indicada está inactiva",
+                    });
+                  }
+                  const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
+                  if (carnet) {
+                    const config = yield* loadIdentityConfig(sqlClient, payload.universityId);
+                    const carnetError = validateStudentId(carnet, config);
+                    if (carnetError) {
+                      return yield* new BadRequestError({ error: carnetError });
+                    }
+                  }
+                  yield* setMainAffiliation(sqlClient, user.id, payload.universityId, carnet);
+                  return;
+                }
+
                 const planRows = yield* sql<{
                   university_id: number | string;
                   academic_unit_id: number | string;

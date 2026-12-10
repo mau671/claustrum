@@ -55,11 +55,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { toast } from "@/components/ui/toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import {
-  formatClosedTermLabel,
-  formatTermNameWithoutYear,
-  groupTermsByYear,
-} from "@/lib/academic-terms";
+import { formatTermLabel, formatTermLabelWithYear, groupTermsByYear } from "@/lib/academic-terms";
 import { getTurnstileSiteKey } from "@/lib/env/public";
 import {
   EVALUATION_TYPE_LABELS,
@@ -466,7 +462,7 @@ export function EvaluationUploadDialog({
               setProfessorId("");
             }}
             itemToString={(group) => group.value}
-            valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+            valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
             disabled={!effectiveCourseId || academicTerms.length === 0}
             showSearch={false}
             emptyText="No se encontraron períodos."
@@ -480,7 +476,7 @@ export function EvaluationUploadDialog({
                   {(term: AcademicTerm) => (
                     <ComboboxItem key={term.id} value={term}>
                       <span className="block min-w-0 flex-1 truncate text-xs">
-                        {formatTermNameWithoutYear(term.displayName)}
+                        {formatTermLabel(term)}
                       </span>
                     </ComboboxItem>
                   )}

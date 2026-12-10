@@ -5,6 +5,7 @@ import { ClaustrumApi } from "../api/index";
 import { requireReadInactive } from "../domain/Auth";
 import { CourseNotFound } from "../domain/Courses";
 import { Database } from "../services/Database";
+import { loadTermSummaries } from "./termSupport";
 
 export const coursesHandlers = HttpApiBuilder.group(
   ClaustrumApi,
@@ -183,12 +184,13 @@ export const coursesHandlers = HttpApiBuilder.group(
               id: string | number;
               year: string | number;
               modality: string;
+              modality_name: string;
+              periods_per_year: string | number;
               period: string | number;
-              display_name: string;
               is_active?: boolean | null;
             }>(
-              `SELECT t.id, t.year, am.code AS modality, t.period_number AS period,
-                      t.display_name, base.is_active
+              `SELECT t.id, t.year, am.code AS modality, am.name AS modality_name,
+                      am.periods_per_year, t.period_number AS period, base.is_active
                FROM public.get_course_offering_terms($1, $2, $3, $4) t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
                JOIN public.academic_term base ON base.id = t.id
@@ -206,8 +208,9 @@ export const coursesHandlers = HttpApiBuilder.group(
             id: Number(r.id),
             year: Number(r.year),
             modality: r.modality,
+            modalityName: r.modality_name,
+            periodsPerYear: Number(r.periods_per_year),
             period: Number(r.period),
-            displayName: r.display_name,
             active: Boolean(r.is_active),
           }));
         }),
@@ -217,9 +220,6 @@ export const coursesHandlers = HttpApiBuilder.group(
           const res = yield* sql
             .unsafe<{
               academic_term_id: string | number;
-              term_display_name: string;
-              term_year: string | number;
-              term_period_number: string | number;
               source_course_id: string | number;
               source_course_code: string;
               source_course_name: string;
@@ -240,37 +240,43 @@ export const coursesHandlers = HttpApiBuilder.group(
             ])
             .pipe(Effect.orDie);
 
-          return res.map((r) => ({
-            academicTermId: Number(r.academic_term_id),
-            termDisplayName: r.term_display_name,
-            termYear: Number(r.term_year),
-            termPeriodNumber: Number(r.term_period_number),
-            sourceCourseId: Number(r.source_course_id),
-            sourceCourseCode: r.source_course_code,
-            sourceCourseName: r.source_course_name,
-            groupId: Number(r.group_id),
-            groupCode: r.group_code,
-            groupType: r.group_type,
-            capacity: Number(r.capacity),
-            campusId:
-              r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
-            campusName: r.campus_name ?? null,
-            professors: (r.professors ?? []) as ReadonlyArray<unknown>,
-            meetings: (r.meetings ?? []) as ReadonlyArray<unknown>,
-            academic_term_id: Number(r.academic_term_id),
-            term_display_name: r.term_display_name,
-            term_year: Number(r.term_year),
-            term_period_number: Number(r.term_period_number),
-            source_course_id: Number(r.source_course_id),
-            source_course_code: r.source_course_code,
-            source_course_name: r.source_course_name,
-            group_id: Number(r.group_id),
-            group_code: r.group_code,
-            group_type: r.group_type,
-            campus_id:
-              r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
-            campus_name: r.campus_name ?? null,
-          }));
+          const termMap = yield* loadTermSummaries(
+            sql,
+            res.map((r) => Number(r.academic_term_id)),
+          ).pipe(Effect.orDie);
+
+          return res.map((r) => {
+            const term = termMap.get(Number(r.academic_term_id));
+            if (!term) {
+              throw new Error(`Academic term ${r.academic_term_id} not found`);
+            }
+            return {
+              academicTermId: Number(r.academic_term_id),
+              term,
+              sourceCourseId: Number(r.source_course_id),
+              sourceCourseCode: r.source_course_code,
+              sourceCourseName: r.source_course_name,
+              groupId: Number(r.group_id),
+              groupCode: r.group_code,
+              groupType: r.group_type,
+              capacity: Number(r.capacity),
+              campusId:
+                r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
+              campusName: r.campus_name ?? null,
+              professors: (r.professors ?? []) as ReadonlyArray<unknown>,
+              meetings: (r.meetings ?? []) as ReadonlyArray<unknown>,
+              academic_term_id: Number(r.academic_term_id),
+              source_course_id: Number(r.source_course_id),
+              source_course_code: r.source_course_code,
+              source_course_name: r.source_course_name,
+              group_id: Number(r.group_id),
+              group_code: r.group_code,
+              group_type: r.group_type,
+              campus_id:
+                r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
+              campus_name: r.campus_name ?? null,
+            };
+          });
         }),
 
       getProfessors: ({ params, query }) =>
@@ -281,9 +287,6 @@ export const coursesHandlers = HttpApiBuilder.group(
               professor_id: string | number;
               professor_name: string;
               last_taught_term_id: string | number;
-              last_taught_term_name: string;
-              last_taught_year: string | number;
-              last_taught_period_number: string | number;
               groups_in_last_term_count: string | number;
               terms_taught_count: string | number;
             }>("SELECT * FROM public.get_course_recent_professors($1, $2, $3, $4, $5)", [
@@ -295,24 +298,28 @@ export const coursesHandlers = HttpApiBuilder.group(
             ])
             .pipe(Effect.orDie);
 
-          return res.map((r) => ({
-            professorId: Number(r.professor_id),
-            professorName: r.professor_name,
-            lastTaughtTermId: Number(r.last_taught_term_id),
-            lastTaughtTermName: r.last_taught_term_name,
-            lastTaughtYear: Number(r.last_taught_year),
-            lastTaughtPeriodNumber: Number(r.last_taught_period_number),
-            groupsInLastTermCount: Number(r.groups_in_last_term_count),
-            termsTaughtCount: Number(r.terms_taught_count),
-            professor_id: Number(r.professor_id),
-            professor_name: r.professor_name,
-            last_taught_term_id: Number(r.last_taught_term_id),
-            last_taught_term_name: r.last_taught_term_name,
-            last_taught_year: Number(r.last_taught_year),
-            last_taught_period_number: Number(r.last_taught_period_number),
-            groups_in_last_term_count: Number(r.groups_in_last_term_count),
-            terms_taught_count: Number(r.terms_taught_count),
-          }));
+          const termMap = yield* loadTermSummaries(
+            sql,
+            res.map((r) => Number(r.last_taught_term_id)),
+          ).pipe(Effect.orDie);
+
+          return res.map((r) => {
+            const lastTaughtTerm = termMap.get(Number(r.last_taught_term_id)) ?? null;
+            return {
+              professorId: Number(r.professor_id),
+              professorName: r.professor_name,
+              lastTaughtTermId: Number(r.last_taught_term_id),
+              lastTaughtTerm,
+              groupsInLastTermCount: Number(r.groups_in_last_term_count),
+              termsTaughtCount: Number(r.terms_taught_count),
+              professor_id: Number(r.professor_id),
+              professor_name: r.professor_name,
+              last_taught_term_id: Number(r.last_taught_term_id),
+              last_taught_term: lastTaughtTerm,
+              groups_in_last_term_count: Number(r.groups_in_last_term_count),
+              terms_taught_count: Number(r.terms_taught_count),
+            };
+          });
         }),
 
       getEquivalents: ({ params, query }) =>

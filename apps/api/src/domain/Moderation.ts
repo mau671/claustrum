@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { TermSummary } from "./Terms";
+
 export const ModerationCountsData = Schema.Struct({
   pendingReviews: Schema.Number,
   pendingEvaluations: Schema.Number,
@@ -68,7 +70,7 @@ export const ModerationEvaluationItem = Schema.Struct({
   course_code: Schema.String,
   course_name: Schema.String,
   term_id: Schema.NullOr(Schema.Number),
-  term_display_name: Schema.NullOr(Schema.String),
+  term: Schema.NullOr(TermSummary),
   professor_id: Schema.NullOr(Schema.Number),
   professor_name: Schema.NullOr(Schema.String),
   type: Schema.String,

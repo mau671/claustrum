@@ -37,8 +37,9 @@ export interface AcademicTermItem {
   id: number;
   year: number;
   modality: string;
+  modalityName: string;
+  periodsPerYear: number;
   period: number;
-  displayName: string;
   active: boolean;
 }
 

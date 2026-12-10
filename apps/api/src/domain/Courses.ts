@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { TermSummary } from "./Terms";
+
 export const CourseListItem = Schema.Struct({
   id: Schema.Number,
   code: Schema.String,
@@ -45,9 +47,7 @@ export class CourseGroupsQuery extends Schema.Class<CourseGroupsQuery>("CourseGr
 
 export const CourseGroup = Schema.Struct({
   academicTermId: Schema.Number,
-  termDisplayName: Schema.String,
-  termYear: Schema.Number,
-  termPeriodNumber: Schema.Number,
+  term: TermSummary,
   sourceCourseId: Schema.Number,
   sourceCourseCode: Schema.String,
   sourceCourseName: Schema.String,
@@ -60,9 +60,6 @@ export const CourseGroup = Schema.Struct({
   professors: Schema.Array(Schema.Unknown),
   meetings: Schema.Array(Schema.Unknown),
   academic_term_id: Schema.Number,
-  term_display_name: Schema.String,
-  term_year: Schema.Number,
-  term_period_number: Schema.Number,
   source_course_id: Schema.Number,
   source_course_code: Schema.String,
   source_course_name: Schema.String,
@@ -87,17 +84,13 @@ export const CourseRecentProfessor = Schema.Struct({
   professorId: Schema.Number,
   professorName: Schema.String,
   lastTaughtTermId: Schema.Number,
-  lastTaughtTermName: Schema.String,
-  lastTaughtYear: Schema.Number,
-  lastTaughtPeriodNumber: Schema.Number,
+  lastTaughtTerm: Schema.NullOr(TermSummary),
   groupsInLastTermCount: Schema.Number,
   termsTaughtCount: Schema.Number,
   professor_id: Schema.Number,
   professor_name: Schema.String,
   last_taught_term_id: Schema.Number,
-  last_taught_term_name: Schema.String,
-  last_taught_year: Schema.Number,
-  last_taught_period_number: Schema.Number,
+  last_taught_term: Schema.NullOr(TermSummary),
   groups_in_last_term_count: Schema.Number,
   terms_taught_count: Schema.Number,
 });

@@ -24,11 +24,7 @@ import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  formatClosedTermLabel,
-  formatTermNameWithoutYear,
-  groupTermsByYear,
-} from "@/lib/academic-terms";
+import { formatTermLabel, formatTermLabelWithYear, groupTermsByYear } from "@/lib/academic-terms";
 import { cn } from "@/lib/utils";
 
 interface ScheduleFiltersProps {
@@ -291,7 +287,7 @@ export function ScheduleFilters({
                 onTermChange((term as unknown as AcademicTerm | null)?.id ?? null)
               }
               itemToString={(group) => group.value}
-              valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+              valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
               showSearch={terms.length >= COMBOBOX_SEARCH_THRESHOLD}
               clearable
               triggerClassName="sm:max-w-[360px] sm:min-w-[240px]"
@@ -303,7 +299,7 @@ export function ScheduleFilters({
                     {(term) => (
                       <ComboboxItem key={term.id} value={term}>
                         <span className="block w-full min-w-0 truncate text-xs">
-                          {formatTermNameWithoutYear(term.displayName)}
+                          {formatTermLabel(term)}
                         </span>
                       </ComboboxItem>
                     )}

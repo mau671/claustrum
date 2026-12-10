@@ -41,11 +41,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { toast } from "@/components/ui/toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import {
-  formatTermNameWithoutYear,
-  formatClosedTermLabel,
-  groupTermsByYear,
-} from "@/lib/academic-terms";
+import { formatTermLabel, formatTermLabelWithYear, groupTermsByYear } from "@/lib/academic-terms";
 import {
   useCourseOfferingTerms,
   useCourseDetailRelatedCourses,
@@ -304,7 +300,7 @@ export function QuickRegisterDialog({
             setAcademicTermId(term ? String((term as unknown as AcademicTerm).id) : "")
           }
           itemToString={(group) => group.value}
-          valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+          valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
           emptyText="No se encontraron períodos."
           container={comboboxPortalContainerRef}
           contentClassName="w-72 min-w-72"
@@ -317,7 +313,7 @@ export function QuickRegisterDialog({
                 {(term) => (
                   <ComboboxItem key={term.id} value={term}>
                     <span className="block min-w-0 flex-1 truncate text-xs">
-                      {formatTermNameWithoutYear(term.displayName)}
+                      {formatTermLabel(term)}
                     </span>
                   </ComboboxItem>
                 )}

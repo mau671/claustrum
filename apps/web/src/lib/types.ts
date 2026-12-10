@@ -74,7 +74,7 @@ export interface Course {
   statusOriginGrade?: number | null;
   statusOriginRecordedAt?: string | null;
   statusOriginAcademicTermId?: number | null;
-  statusOriginAcademicTermName?: string | null;
+  statusOriginTerm?: TermSummary | null;
   isAvailable?: boolean;
 }
 
@@ -99,7 +99,7 @@ export interface CourseEffectiveStatus {
   originGrade: number | null;
   originRecordedAt: string | null;
   originAcademicTermId: number | null;
-  originAcademicTermName: string | null;
+  originTerm: TermSummary | null;
   originType: CourseStatusOriginType | null;
 }
 
@@ -178,10 +178,8 @@ export interface CourseAttempt {
 export interface CourseRecentProfessor {
   professorId: number;
   professorName: string;
-  lastTaughtTermId: number;
-  lastTaughtTermName: string;
-  lastTaughtYear: number;
-  lastTaughtPeriodNumber: number;
+  lastTaughtTermId: number | null;
+  lastTaughtTerm: TermSummary | null;
   groupsInLastTermCount: number;
   termsTaughtCount: number;
 }
@@ -200,9 +198,7 @@ export interface CourseDetailRelatedCourse {
 
 export interface CourseLatestTermGroup {
   academicTermId: number;
-  termDisplayName: string;
-  termYear: number;
-  termPeriodNumber: number;
+  term: TermSummary;
   sourceCourseId: number;
   sourceCourseCode: string;
   sourceCourseName: string;
@@ -237,12 +233,16 @@ export interface NextCourse {
   prerequisites: string[];
 }
 
-export interface AcademicTerm {
+export interface TermSummary {
   id: number;
   year: number;
   modality: string;
+  modalityName: string;
+  periodsPerYear: number;
   period: number;
-  displayName: string;
+}
+
+export interface AcademicTerm extends TermSummary {
   active: boolean;
 }
 
@@ -276,7 +276,7 @@ export interface ScheduleCourse {
   academic_unit_name: string;
   campus_id: number;
   academic_term_id: number;
-  term_display_name: string;
+  term: TermSummary;
   groups: ScheduleGroup[] | null;
   level_number: number | null;
   level_label?: string | null;

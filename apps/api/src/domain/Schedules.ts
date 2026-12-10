@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { TermSummary } from "./Terms";
+
 export { CurrentUser } from "./Auth";
 
 export const ScheduleCourseOffering = Schema.Struct({
@@ -14,7 +16,7 @@ export const ScheduleCourseOffering = Schema.Struct({
   academic_unit_name: Schema.String,
   campus_id: Schema.Number,
   academic_term_id: Schema.Number,
-  term_display_name: Schema.String,
+  term: TermSummary,
   groups: Schema.Array(Schema.Unknown),
   level_number: Schema.NullOr(Schema.Number),
   level_label: Schema.NullOr(Schema.String),

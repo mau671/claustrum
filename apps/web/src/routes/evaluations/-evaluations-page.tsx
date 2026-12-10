@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatTermLabel } from "@/lib/academic-terms";
 import {
   EVALUATION_TYPE_LABELS,
   formatEvaluationLevelLabel,
@@ -316,7 +317,7 @@ function TermGroup({
   params: BrowseEvaluationsParams;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const termKey = term.term_id === null ? "none" : String(term.term_id);
+  const termKey = term.term === null ? "none" : String(term.term.id);
   const evaluationsQuery = useCourseTermEvaluations(
     expanded ? course.course_id : null,
     expanded ? termKey : null,
@@ -330,7 +331,7 @@ function TermGroup({
   return (
     <div className="py-0.5">
       <GroupToggle
-        label={term.label}
+        label={term.term ? formatTermLabel(term.term) : "Sin período"}
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
         className="text-muted-foreground text-xs tracking-wide uppercase"
@@ -355,7 +356,7 @@ function TermGroup({
 function groupByYear(terms: EvaluationTermItem[]): { year: string; terms: EvaluationTermItem[] }[] {
   const groups = new Map<string, EvaluationTermItem[]>();
   for (const term of terms) {
-    const year = term.year === null ? "Sin año" : String(term.year);
+    const year = term.term === null ? "Sin año" : String(term.term.year);
     const bucket = groups.get(year) ?? [];
     bucket.push(term);
     groups.set(year, bucket);
@@ -399,7 +400,7 @@ function CourseGroup({
                 <div className="border-border/60 mt-1 ml-4 space-y-0.5 border-l pl-3 sm:ml-5">
                   {group.terms.map((term) => (
                     <TermGroup
-                      key={term.term_id ?? "none"}
+                      key={term.term?.id ?? "none"}
                       course={course}
                       term={term}
                       params={params}

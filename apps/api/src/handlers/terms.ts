@@ -11,8 +11,9 @@ interface TermRow {
   id: string | number;
   year: string | number;
   modality: string;
+  modality_name: string;
+  periods_per_year: string | number;
   period: string | number;
-  display_name: string;
   is_active?: boolean | string | null;
 }
 
@@ -20,8 +21,9 @@ const TERM_COLUMNS = `
   t.id,
   t.year,
   am.code AS modality,
+  am.name AS modality_name,
+  am.periods_per_year,
   t.period_number AS period,
-  t.display_name,
   base.is_active
 `;
 
@@ -29,8 +31,9 @@ const toTerm = (row: TermRow): AcademicTerm => ({
   id: Number(row.id),
   year: Number(row.year),
   modality: row.modality,
+  modalityName: row.modality_name,
+  periodsPerYear: Number(row.periods_per_year),
   period: Number(row.period),
-  displayName: row.display_name,
   active: row.is_active === undefined || row.is_active === null ? true : Boolean(row.is_active),
 });
 
@@ -98,8 +101,9 @@ export const termsHandlers = HttpApiBuilder.group(
                  t.id,
                  t.year,
                  am.code AS modality,
+                 am.name AS modality_name,
+                 am.periods_per_year,
                  t.period_number AS period,
-                 t.display_name,
                  t.is_active
                FROM public.academic_term t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id

@@ -5,6 +5,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import type { TermSummary } from "../domain/Terms";
+
 import { ClaustrumApi } from "../api/index";
 import {
   type AuthUser,
@@ -64,7 +66,11 @@ interface EvaluationDbRow {
   readonly answer_file_key: string | null;
   readonly status: string;
   readonly created_at: unknown;
-  readonly term_display_name: string | null;
+  readonly term_year: number | string | null;
+  readonly term_modality: string | null;
+  readonly term_modality_name: string | null;
+  readonly term_periods_per_year: number | string | null;
+  readonly term_period_number: number | string | null;
   readonly professor_name: string | null;
   readonly note?: string | null;
   readonly is_active?: boolean;
@@ -219,6 +225,27 @@ const verifyImportedContent = (
     return null;
   });
 
+function toEvaluationTerm(r: EvaluationDbRow): TermSummary | null {
+  if (
+    r.term_id === null ||
+    r.term_year === null ||
+    r.term_modality === null ||
+    r.term_modality_name === null ||
+    r.term_periods_per_year === null ||
+    r.term_period_number === null
+  ) {
+    return null;
+  }
+  return {
+    id: Number(r.term_id),
+    year: Number(r.term_year),
+    modality: r.term_modality,
+    modalityName: r.term_modality_name,
+    periodsPerYear: Number(r.term_periods_per_year),
+    period: Number(r.term_period_number),
+  };
+}
+
 function mapEvaluationRow(r: EvaluationDbRow): EvaluationItem {
   return {
     id: Number(r.id),
@@ -238,7 +265,7 @@ function mapEvaluationRow(r: EvaluationDbRow): EvaluationItem {
     answer_file_key: r.answer_file_key ?? null,
     status: r.status,
     created_at: toIsoString(r.created_at) ?? "",
-    term_display_name: r.term_display_name ?? null,
+    term: toEvaluationTerm(r),
     professor_name: r.professor_name ?? null,
     extraordinary: Boolean(r.extraordinary),
     variant: r.variant !== null ? Number(r.variant) : null,
@@ -880,13 +907,18 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
-                at.display_name AS term_display_name,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 p.full_name AS professor_name,
                 e.extraordinary,
                 e.variant
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.course_id IN (SELECT course_id FROM target_courses)
                 AND e.status = 'approved'
@@ -936,7 +968,11 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
-                at.display_name AS term_display_name,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 p.full_name AS professor_name,
                 e.extraordinary,
                 e.variant,
@@ -944,6 +980,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
                 AND e.is_active = TRUE
@@ -1034,21 +1071,25 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
 
           const rows = yield* sql<{
             term_id: number | string | null;
-            year: number | string | null;
-            label: string;
+            term_year: number | string | null;
+            term_modality: string | null;
+            term_modality_name: string | null;
+            term_periods_per_year: number | string | null;
+            term_period_number: number | string | null;
             total_count: number | string;
           }>`
               SELECT
                 e.term_id,
-                at.year,
-                COALESCE(
-                  NULLIF(regexp_replace(at.display_name, '^\\s*\\d{4}\\s*[-:]\\s*', ''), ''),
-                  'Sin período'
-                ) AS label,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 COUNT(*)::bigint AS total_count
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
                 AND e.is_active = TRUE
@@ -1059,7 +1100,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                      p.full_name ILIKE ${pattern} OR
                      e.name ILIKE ${pattern})
                 AND (${types.length}::int = 0 OR e.type::TEXT = ANY(${types}::text[]))
-              GROUP BY e.term_id, at.year, at.period_number, label
+              GROUP BY e.term_id, at.year, at.period_number, am.code, am.name, am.periods_per_year
               ORDER BY at.year DESC NULLS LAST, at.period_number DESC NULLS LAST, e.term_id DESC NULLS LAST
             `.pipe(
             Effect.mapError(
@@ -1072,8 +1113,22 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
 
           const mapped: EvaluationTermItem[] = rows.map((r) => ({
             term_id: r.term_id !== null ? Number(r.term_id) : null,
-            year: r.year !== null ? Number(r.year) : null,
-            label: r.label,
+            term:
+              r.term_id !== null &&
+              r.term_year !== null &&
+              r.term_modality !== null &&
+              r.term_modality_name !== null &&
+              r.term_periods_per_year !== null &&
+              r.term_period_number !== null
+                ? {
+                    id: Number(r.term_id),
+                    year: Number(r.term_year),
+                    modality: r.term_modality,
+                    modalityName: r.term_modality_name,
+                    periodsPerYear: Number(r.term_periods_per_year),
+                    period: Number(r.term_period_number),
+                  }
+                : null,
             total_count: Number(r.total_count),
           }));
           return mapped;
@@ -1111,13 +1166,18 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
-                at.display_name AS term_display_name,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 p.full_name AS professor_name,
                 e.extraordinary,
                 e.variant
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
                 AND e.is_active = TRUE
@@ -1195,7 +1255,11 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 c.code AS course_code,
                 c.name AS course_name,
                 e.term_id,
-                at.display_name AS term_display_name,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 e.professor_id,
                 p.full_name AS professor_name,
                 e.type::TEXT,
@@ -1216,6 +1280,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.id = ${params.id}
                 AND (${includeInactive} OR e.is_active = TRUE)
@@ -1248,7 +1313,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             course_code: r.course_code,
             course_name: r.course_name,
             term_id: r.term_id !== null ? Number(r.term_id) : null,
-            term_display_name: r.term_display_name ?? null,
+            term: toEvaluationTerm(r),
             professor_id: r.professor_id !== null ? Number(r.professor_id) : null,
             professor_name: r.professor_name ?? null,
             type: r.type,

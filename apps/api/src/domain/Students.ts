@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { TermSummary } from "./Terms";
+
 export class StudyPlanIdQuery extends Schema.Class<StudyPlanIdQuery>("StudyPlanIdQuery")({
   studyPlanId: Schema.NumberFromString,
 }) {}
@@ -18,7 +20,7 @@ export const StudentCourseStatus = Schema.Struct({
   originGrade: Schema.NullOr(Schema.Number),
   originRecordedAt: Schema.NullOr(Schema.String),
   originAcademicTermId: Schema.NullOr(Schema.Number),
-  originAcademicTermName: Schema.NullOr(Schema.String),
+  originTerm: Schema.NullOr(TermSummary),
   originType: Schema.NullOr(Schema.String),
   course_id: Schema.Number,
   recorded_at: Schema.NullOr(Schema.String),
@@ -31,7 +33,7 @@ export const StudentCourseStatus = Schema.Struct({
   origin_grade: Schema.NullOr(Schema.Number),
   origin_recorded_at: Schema.NullOr(Schema.String),
   origin_academic_term_id: Schema.NullOr(Schema.Number),
-  origin_academic_term_name: Schema.NullOr(Schema.String),
+  origin_term: Schema.NullOr(TermSummary),
   origin_type: Schema.NullOr(Schema.String),
 });
 export type StudentCourseStatus = typeof StudentCourseStatus.Type;

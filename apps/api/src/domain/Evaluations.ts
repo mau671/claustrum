@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { TermSummary } from "./Terms";
+
 export const EvaluationType = Schema.Literals([
   "parcial",
   "quiz",
@@ -53,8 +55,7 @@ export type EvaluationCourseItem = typeof EvaluationCourseItem.Type;
 
 export const EvaluationTermItem = Schema.Struct({
   term_id: Schema.NullOr(Schema.Number),
-  year: Schema.NullOr(Schema.Number),
-  label: Schema.String,
+  term: Schema.NullOr(TermSummary),
   total_count: Schema.Number,
 });
 export type EvaluationTermItem = typeof EvaluationTermItem.Type;
@@ -77,7 +78,7 @@ export const EvaluationItem = Schema.Struct({
   answer_file_key: Schema.NullOr(Schema.String),
   status: Schema.String,
   created_at: Schema.String,
-  term_display_name: Schema.NullOr(Schema.String),
+  term: Schema.NullOr(TermSummary),
   professor_name: Schema.NullOr(Schema.String),
   extraordinary: Schema.Boolean,
   variant: Schema.NullOr(Schema.Number),
@@ -96,7 +97,7 @@ export const EvaluationDetail = Schema.Struct({
   course_code: Schema.String,
   course_name: Schema.String,
   term_id: Schema.NullOr(Schema.Number),
-  term_display_name: Schema.NullOr(Schema.String),
+  term: Schema.NullOr(TermSummary),
   professor_id: Schema.NullOr(Schema.Number),
   professor_name: Schema.NullOr(Schema.String),
   type: Schema.String,

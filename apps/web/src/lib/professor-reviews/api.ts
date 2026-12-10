@@ -16,6 +16,7 @@ import type {
   SubmitProfessorReviewReportPayload,
 } from "@/lib/professor-reviews/types";
 
+import { mapAcademicTerm, mapTermSummary } from "@/lib/academic-terms";
 import { apiClient, ApiError } from "@/lib/api/client";
 
 function normalizeReviewCourses<T extends { courses: unknown }>(row: T) {
@@ -161,19 +162,27 @@ export async function getProfessorReviewCourses(
 export async function getProfessorOfferingTerms(
   professorId: string,
 ): Promise<ProfessorReviewTermOption[]> {
-  const data = await apiClient<ProfessorReviewTermOption[]>(
-    `/professors/${encodeURIComponent(professorId)}/terms`,
-  );
-  return data ?? [];
+  const data = await apiClient<unknown[]>(`/professors/${encodeURIComponent(professorId)}/terms`);
+  return (data ?? []).flatMap((row) => {
+    const term = mapAcademicTerm(row);
+    return term ? [term] : [];
+  });
 }
 
 export async function getProfessorTeachingHistory(
   professorId: string,
 ): Promise<ProfessorTeachingHistoryTerm[]> {
-  const data = await apiClient<ProfessorTeachingHistoryTerm[]>(
+  type RawHistoryTerm = {
+    term?: unknown;
+    courses?: ProfessorTeachingHistoryTerm["courses"];
+  } & Record<string, unknown>;
+  const data = await apiClient<RawHistoryTerm[]>(
     `/professors/${encodeURIComponent(professorId)}/history`,
   );
-  return data ?? [];
+  return (data ?? []).flatMap((row) => {
+    const term = mapTermSummary(row.term) ?? mapTermSummary(row);
+    return term ? [{ term, courses: row.courses ?? [] }] : [];
+  });
 }
 
 export async function submitProfessorReview(payload: SubmitProfessorReviewPayload): Promise<void> {

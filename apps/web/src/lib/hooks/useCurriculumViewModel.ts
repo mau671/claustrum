@@ -89,7 +89,7 @@ export function useCurriculumViewModel(
           statusOriginGrade: effectiveStatus?.originGrade ?? null,
           statusOriginRecordedAt: effectiveStatus?.originRecordedAt ?? null,
           statusOriginAcademicTermId: effectiveStatus?.originAcademicTermId ?? null,
-          statusOriginAcademicTermName: effectiveStatus?.originAcademicTermName ?? null,
+          statusOriginTerm: effectiveStatus?.originTerm ?? null,
           isAvailable,
         } satisfies Course;
       });

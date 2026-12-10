@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { TermSummary } from "./Terms";
+
 // ---------------------------------------------------------------------------
 // Shared errors
 // ---------------------------------------------------------------------------
@@ -648,10 +650,10 @@ export const OfferingResponse = Schema.Struct({
   academicUnitCode: Schema.String,
   academicUnitName: Schema.String,
   termId: Schema.Number,
+  term: TermSummary,
   year: Schema.Number,
   modality: Schema.String,
   period: Schema.Number,
-  termDisplayName: Schema.String,
   credits: Schema.Number,
   weeklyHours: Schema.Number,
   courseType: Schema.NullOr(Schema.String),

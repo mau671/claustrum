@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { TermSummary } from "./Terms";
+
 export const ProfessorSortBy = Schema.Literals([
   "reviews",
   "score",
@@ -84,11 +86,7 @@ export const ProfessorCourse = Schema.Struct({
 export type ProfessorCourse = typeof ProfessorCourse.Type;
 
 export const ProfessorTerm = Schema.Struct({
-  id: Schema.Number,
-  year: Schema.Number,
-  modality: Schema.String,
-  period: Schema.Number,
-  displayName: Schema.String,
+  ...TermSummary.fields,
   active: Schema.Boolean,
 });
 export type ProfessorTerm = typeof ProfessorTerm.Type;
@@ -102,11 +100,7 @@ export const ProfessorHistoryCourse = Schema.Struct({
 export type ProfessorHistoryCourse = typeof ProfessorHistoryCourse.Type;
 
 export const ProfessorHistoryTerm = Schema.Struct({
-  term_id: Schema.Number,
-  year: Schema.Number,
-  period_number: Schema.Number,
-  term_display_name: Schema.String,
-  modality_name: Schema.NullOr(Schema.String),
+  term: TermSummary,
   courses: Schema.Array(ProfessorHistoryCourse),
 });
 export type ProfessorHistoryTerm = typeof ProfessorHistoryTerm.Type;

@@ -79,8 +79,9 @@ interface OfferingRow {
   academic_term_id: number | string;
   year: number | string;
   modality: string;
+  modality_name: string;
+  periods_per_year: number | string;
   period: number | string;
-  term_display_name: string;
   credits_snapshot: number | string;
   weekly_hours_snapshot: number | string;
   course_type: string | null;
@@ -99,10 +100,17 @@ const mapOffering = (r: OfferingRow): OfferingResponse => ({
   academicUnitCode: r.academic_unit_code,
   academicUnitName: r.academic_unit_name,
   termId: Number(r.academic_term_id),
+  term: {
+    id: Number(r.academic_term_id),
+    year: Number(r.year),
+    modality: r.modality,
+    modalityName: r.modality_name,
+    periodsPerYear: Number(r.periods_per_year),
+    period: Number(r.period),
+  },
   year: Number(r.year),
   modality: r.modality,
   period: Number(r.period),
-  termDisplayName: r.term_display_name,
   credits: Number(r.credits_snapshot),
   weeklyHours: Number(r.weekly_hours_snapshot),
   courseType: r.course_type ?? null,
@@ -156,8 +164,8 @@ const offeringSelect = `
   SELECT co.id, co.course_id, c.code AS course_code, c.name AS course_name,
          co.campus_id, ca.code AS campus_code, ca.name AS campus_name,
          co.academic_unit_id, au.code AS academic_unit_code, au.name AS academic_unit_name,
-         co.academic_term_id, at.year, am.code AS modality, at.period_number AS period,
-         at.display_name AS term_display_name,
+         co.academic_term_id, at.year, am.code AS modality, am.name AS modality_name,
+         am.periods_per_year, at.period_number AS period,
          co.credits_snapshot, co.weekly_hours_snapshot, co.course_type, co.is_active
   FROM public.course_offering co
   JOIN public.course c ON c.id = co.course_id

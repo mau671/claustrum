@@ -49,7 +49,11 @@ interface ModerationEvaluationDbRow {
   readonly course_code: string;
   readonly course_name: string;
   readonly term_id: number | string | null;
-  readonly term_display_name: string | null;
+  readonly term_year: number | string | null;
+  readonly term_modality: string | null;
+  readonly term_modality_name: string | null;
+  readonly term_periods_per_year: number | string | null;
+  readonly term_period_number: number | string | null;
   readonly professor_id: number | string | null;
   readonly professor_name: string | null;
   readonly type: string;
@@ -238,7 +242,11 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
                 c.code AS course_code,
                 c.name AS course_name,
                 e.term_id,
-                at.display_name AS term_display_name,
+                at.year AS term_year,
+                am.code AS term_modality,
+                am.name AS term_modality_name,
+                am.periods_per_year AS term_periods_per_year,
+                at.period_number AS term_period_number,
                 e.professor_id,
                 p.full_name AS professor_name,
                 e.type::TEXT,
@@ -259,6 +267,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               FROM public.course_evaluations e
               JOIN public.course c ON c.id = e.course_id
               LEFT JOIN public.academic_term at ON at.id = e.term_id
+              LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.is_active = TRUE
                 AND e.status = ${status}
@@ -279,7 +288,22 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
             course_code: r.course_code,
             course_name: r.course_name,
             term_id: r.term_id !== null ? Number(r.term_id) : null,
-            term_display_name: r.term_display_name ?? null,
+            term:
+              r.term_id !== null &&
+              r.term_year !== null &&
+              r.term_modality !== null &&
+              r.term_modality_name !== null &&
+              r.term_periods_per_year !== null &&
+              r.term_period_number !== null
+                ? {
+                    id: Number(r.term_id),
+                    year: Number(r.term_year),
+                    modality: r.term_modality,
+                    modalityName: r.term_modality_name,
+                    periodsPerYear: Number(r.term_periods_per_year),
+                    period: Number(r.term_period_number),
+                  }
+                : null,
             professor_id: r.professor_id !== null ? Number(r.professor_id) : null,
             professor_name: r.professor_name ?? null,
             type: r.type,

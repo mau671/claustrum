@@ -63,11 +63,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { COMBOBOX_SEARCH_THRESHOLD, SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  formatClosedTermLabel,
-  formatTermNameWithoutYear,
-  groupTermsByYear,
-} from "@/lib/academic-terms";
+import { formatTermLabel, formatTermLabelWithYear, groupTermsByYear } from "@/lib/academic-terms";
 import {
   useProfessorOfferingTerms,
   useProfessorReviewCourses,
@@ -427,7 +423,7 @@ export function ReviewComposer({
             }}
             itemToString={(group) => group.value}
             valueToString={(term) =>
-              formatClosedTermLabel(term as unknown as (typeof termOptions)[number])
+              formatTermLabelWithYear(term as unknown as (typeof termOptions)[number])
             }
             disabled={termsQuery.isLoading || termOptions.length === 0}
             loading={termsQuery.isLoading && !selectedTerm}
@@ -444,9 +440,7 @@ export function ReviewComposer({
                 <ComboboxCollection>
                   {(term: (typeof termOptions)[number]) => (
                     <ComboboxItem key={term.id} value={term}>
-                      <span className="block min-w-0 flex-1 truncate">
-                        {formatTermNameWithoutYear(term.displayName)}
-                      </span>
+                      <span className="block min-w-0 flex-1 truncate">{formatTermLabel(term)}</span>
                     </ComboboxItem>
                   )}
                 </ComboboxCollection>

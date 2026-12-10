@@ -27,6 +27,7 @@ import type {
   CourseAttempt,
   CourseLatestTermGroup,
   CourseStatus,
+  TermSummary,
 } from "@/lib/types";
 
 import { CourseRelationFlow } from "@/components/course-relation-flow";
@@ -93,8 +94,8 @@ import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
-  formatClosedTermLabel,
-  formatTermNameWithoutYear,
+  formatTermLabel,
+  formatTermLabelWithYear,
   groupTermsByYear,
   sortTermsLogical,
 } from "@/lib/academic-terms";
@@ -371,10 +372,10 @@ function TimelineOriginItem({ course }: { course: Course }) {
               Nota {gradeText}
             </span>
           ) : null}
-          {course.statusOriginAcademicTermName ? (
+          {course.statusOriginTerm ? (
             <span className="inline-flex items-center gap-1">
               <Clock className="size-3.5" />
-              {course.statusOriginAcademicTermName}
+              {formatTermLabelWithYear(course.statusOriginTerm)}
             </span>
           ) : null}
         </div>
@@ -584,7 +585,7 @@ function EvaluationDocument({
     type: string;
     number: number | null;
     name: string | null;
-    term_display_name: string | null;
+    term: TermSummary | null;
     professor_name: string | null;
     coordinated: boolean;
     answers_included: boolean;
@@ -622,9 +623,7 @@ function EvaluationDocument({
           </div>
 
           <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
-            {evaluation.term_display_name ? (
-              <span>{evaluation.term_display_name.replace(" - ", ": ")}</span>
-            ) : null}
+            {evaluation.term ? <span>{formatTermLabelWithYear(evaluation.term)}</span> : null}
             <span>·</span>
             <span>{evaluation.coordinated ? "Cátedra" : evaluation.professor_name}</span>
           </div>
@@ -855,12 +854,11 @@ export function CourseDetails({
     const groups = new Map<string, typeof evaluations>();
     for (const ev of filteredEvaluations) {
       let year = "Otros";
-      if (ev.term_display_name) {
-        const match = ev.term_display_name.match(/^(\d{4})/);
-        if (match) year = match[1];
+      if (ev.term) {
+        year = String(ev.term.year);
       } else if (ev.created_at) {
-        const match = ev.created_at.match(/^(\d{4})/);
-        if (match) year = match[1];
+        const createdYear = ev.created_at.slice(0, 4);
+        if (/^\d{4}$/.test(createdYear)) year = createdYear;
       }
       if (!groups.has(year)) {
         groups.set(year, []);
@@ -900,7 +898,7 @@ export function CourseDetails({
 
   const attempts: CourseAttempt[] = attemptsQuery.data ?? [];
   const termLabelById = new Map<number, string>(
-    academicTerms.map((term: AcademicTerm) => [term.id, formatClosedTermLabel(term)]),
+    academicTerms.map((term: AcademicTerm) => [term.id, formatTermLabelWithYear(term)]),
   );
   const selectedQuickTerm =
     academicTerms.find((term) => String(term.id) === academicTermId) ?? null;
@@ -1143,7 +1141,7 @@ export function CourseDetails({
             setAcademicTermId(selected ? String(selected.id) : "");
           }}
           itemToString={(group) => group.value}
-          valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+          valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
           loading={progressTermsQuery.isLoading && !selectedQuickTerm}
           showSearch={academicTerms.length >= COMBOBOX_SEARCH_THRESHOLD}
           emptyText="No se encontraron períodos."
@@ -1158,7 +1156,7 @@ export function CourseDetails({
                 {(term: AcademicTerm) => (
                   <ComboboxItem key={term.id} value={term}>
                     <span className="block min-w-0 flex-1 truncate text-xs">
-                      {formatTermNameWithoutYear(term.displayName)}
+                      {formatTermLabel(term)}
                     </span>
                   </ComboboxItem>
                 )}
@@ -1267,7 +1265,7 @@ export function CourseDetails({
             setEditAcademicTermId(selected ? String(selected.id) : "");
           }}
           itemToString={(group) => group.value}
-          valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+          valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
           loading={progressTermsQuery.isLoading && !selectedEditTerm}
           showSearch={academicTerms.length >= COMBOBOX_SEARCH_THRESHOLD}
           emptyText="No se encontraron períodos."
@@ -1282,7 +1280,7 @@ export function CourseDetails({
                 {(term: AcademicTerm) => (
                   <ComboboxItem key={term.id} value={term}>
                     <span className="block min-w-0 flex-1 truncate text-xs">
-                      {formatTermNameWithoutYear(term.displayName)}
+                      {formatTermLabel(term)}
                     </span>
                   </ComboboxItem>
                 )}
@@ -1730,7 +1728,7 @@ export function CourseDetails({
                 setOfferingTermId(selected ? String(selected.id) : "");
               }}
               itemToString={(group) => group.value}
-              valueToString={(term) => formatClosedTermLabel(term as unknown as AcademicTerm)}
+              valueToString={(term) => formatTermLabelWithYear(term as unknown as AcademicTerm)}
               loading={offeringTermsQuery.isLoading && !selectedOfferingTerm}
               showSearch={offeringTerms.length >= COMBOBOX_SEARCH_THRESHOLD}
               emptyText="No se encontraron períodos."
@@ -1743,7 +1741,7 @@ export function CourseDetails({
                     {(term: AcademicTerm) => (
                       <ComboboxItem key={term.id} value={term}>
                         <span className="block min-w-0 flex-1 truncate text-xs">
-                          {formatTermNameWithoutYear(term.displayName)}
+                          {formatTermLabel(term)}
                         </span>
                       </ComboboxItem>
                     )}

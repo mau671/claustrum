@@ -1,11 +1,17 @@
 import { Schema } from "effect";
 
-export const AcademicTerm = Schema.Struct({
+export const TermSummary = Schema.Struct({
   id: Schema.Number,
   year: Schema.Number,
   modality: Schema.String,
+  modalityName: Schema.String,
+  periodsPerYear: Schema.Number,
   period: Schema.Number,
-  displayName: Schema.String,
+});
+export type TermSummary = typeof TermSummary.Type;
+
+export const AcademicTerm = Schema.Struct({
+  ...TermSummary.fields,
   active: Schema.Boolean,
 });
 export type AcademicTerm = typeof AcademicTerm.Type;
@@ -24,7 +30,6 @@ export const TermPayload = Schema.Struct({
   year: Schema.Number,
   modality: Schema.String,
   period: Schema.Number,
-  displayName: Schema.optional(Schema.String),
 });
 export type TermPayload = typeof TermPayload.Type;
 
@@ -32,7 +37,6 @@ export const TermPayloadBatch = Schema.Union([TermPayload, Schema.Array(TermPayl
 export type TermPayloadBatch = typeof TermPayloadBatch.Type;
 
 export const TermPatch = Schema.Struct({
-  displayName: Schema.optional(Schema.String),
   active: Schema.optional(Schema.Boolean),
 });
 export type TermPatch = typeof TermPatch.Type;
@@ -41,7 +45,6 @@ export const TermUpdate = Schema.Struct({
   year: Schema.Number,
   modality: Schema.String,
   period: Schema.Number,
-  displayName: Schema.optional(Schema.String),
   active: Schema.optional(Schema.Boolean),
 });
 export type TermUpdate = typeof TermUpdate.Type;

@@ -11,6 +11,7 @@ import {
   Unauthorized,
 } from "../domain/Schedules";
 import { Database } from "../services/Database";
+import { loadTermSummaries } from "./termSupport";
 
 export const schedulesHandlers = HttpApiBuilder.group(
   ClaustrumApi,
@@ -39,7 +40,6 @@ export const schedulesHandlers = HttpApiBuilder.group(
               academic_unit_name: string;
               campus_id: string | number;
               academic_term_id: string | number;
-              term_display_name: string;
               groups?: ReadonlyArray<unknown>;
               level_number?: string | number | null;
               level_label?: string | null;
@@ -55,28 +55,39 @@ export const schedulesHandlers = HttpApiBuilder.group(
             ])
             .pipe(Effect.orDie);
 
-          return res.map((r) => ({
-            offering_id: Number(r.offering_id),
-            course_id: Number(r.course_id),
-            course_code: r.course_code,
-            course_name: r.course_name,
-            credits: Number(r.credits),
-            weekly_hours: Number(r.weekly_hours),
-            course_type: r.course_type ?? null,
-            academic_unit_id: Number(r.academic_unit_id),
-            academic_unit_name: r.academic_unit_name,
-            campus_id: Number(r.campus_id),
-            academic_term_id: Number(r.academic_term_id),
-            term_display_name: r.term_display_name,
-            groups: (r.groups ?? []) as ReadonlyArray<unknown>,
-            level_number:
-              r.level_number !== null && r.level_number !== undefined
-                ? Number(r.level_number)
-                : null,
-            level_label: r.level_label ?? null,
-            sort_order:
-              r.sort_order !== null && r.sort_order !== undefined ? Number(r.sort_order) : null,
-          }));
+          const termMap = yield* loadTermSummaries(
+            sql,
+            res.map((r) => Number(r.academic_term_id)),
+          ).pipe(Effect.orDie);
+
+          return res.map((r) => {
+            const term = termMap.get(Number(r.academic_term_id));
+            if (!term) {
+              throw new Error(`Academic term ${r.academic_term_id} not found`);
+            }
+            return {
+              offering_id: Number(r.offering_id),
+              course_id: Number(r.course_id),
+              course_code: r.course_code,
+              course_name: r.course_name,
+              credits: Number(r.credits),
+              weekly_hours: Number(r.weekly_hours),
+              course_type: r.course_type ?? null,
+              academic_unit_id: Number(r.academic_unit_id),
+              academic_unit_name: r.academic_unit_name,
+              campus_id: Number(r.campus_id),
+              academic_term_id: Number(r.academic_term_id),
+              term,
+              groups: (r.groups ?? []) as ReadonlyArray<unknown>,
+              level_number:
+                r.level_number !== null && r.level_number !== undefined
+                  ? Number(r.level_number)
+                  : null,
+              level_label: r.level_label ?? null,
+              sort_order:
+                r.sort_order !== null && r.sort_order !== undefined ? Number(r.sort_order) : null,
+            };
+          });
         }),
 
       list: () =>

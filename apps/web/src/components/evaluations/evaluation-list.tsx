@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatTermLabelWithYear } from "@/lib/academic-terms";
 import { formatEvaluationTypeLabel } from "@/lib/evaluations/types";
 import { useCourseEvaluations } from "@/lib/hooks/use-evaluations";
 
@@ -76,9 +77,7 @@ export function EvaluationList({ courseId }: EvaluationListProps) {
                 </Badge>
               </TableCell>
               <TableCell className="text-sm">
-                {evaluation.term_display_name
-                  ? evaluation.term_display_name.replace(" - ", ": ")
-                  : "—"}
+                {evaluation.term ? formatTermLabelWithYear(evaluation.term) : "—"}
               </TableCell>
               <TableCell className="text-sm">{evaluation.professor_name ?? "—"}</TableCell>
               <TableCell className="text-sm">{evaluation.coordinated ? "Sí" : "No"}</TableCell>

@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 
 import type {
-  AcademicTerm,
   StudyPeriod,
   CatalogStudyPlan,
   StudyPlanCourse,
@@ -22,8 +21,10 @@ import type {
   CourseRecentProfessor,
   CourseStatus,
   CourseDetailRelatedCourse,
+  TermSummary,
 } from "@/lib/types";
 
+import { mapAcademicTerm, mapTermSummary } from "@/lib/academic-terms";
 import { apiClient } from "@/lib/api/client";
 import { authClient } from "@/lib/auth/client";
 import { appStateServerFn } from "@/lib/auth/server-fn";
@@ -34,6 +35,21 @@ import {
   getStudyPlansServerFn,
 } from "@/lib/catalog-server-fns";
 import { getLocalCourseStatusChanges } from "@/lib/utils/local-storage-utils";
+
+function fallbackTermSummary(id: number | null | undefined): TermSummary {
+  return {
+    id: id ?? 0,
+    year: 0,
+    modality: "",
+    modalityName: "",
+    periodsPerYear: 0,
+    period: 0,
+  };
+}
+
+function mapTermSummaryOrFallback(raw: unknown, id?: number | null): TermSummary {
+  return mapTermSummary(raw) ?? fallbackTermSummary(id);
+}
 
 export function universitiesQueryOptions() {
   return queryOptions({
@@ -489,8 +505,11 @@ export function academicTermsQueryOptions(campusId: number | null, studyPlanId?:
       const q = new URLSearchParams();
       q.set("campusId", String(campusId));
       if (studyPlanId) q.set("studyPlanId", String(studyPlanId));
-      const data = await apiClient<AcademicTerm[]>(`/terms?${q.toString()}`);
-      return (data ?? []) as AcademicTerm[];
+      const data = await apiClient<unknown[]>(`/terms?${q.toString()}`);
+      return (data ?? []).flatMap((row) => {
+        const term = mapAcademicTerm(row);
+        return term ? [term] : [];
+      });
     },
     enabled: !!campusId,
     placeholderData: keepPreviousData,
@@ -517,8 +536,11 @@ export function useCourseOfferingTerms(
       if (academicUnitId) q.set("academicUnitId", String(academicUnitId));
       if (studyPlanId) q.set("studyPlanId", String(studyPlanId));
 
-      const data = await apiClient<AcademicTerm[]>(`/courses/${courseId}/terms?${q.toString()}`);
-      return (data ?? []) as AcademicTerm[];
+      const data = await apiClient<unknown[]>(`/courses/${courseId}/terms?${q.toString()}`);
+      return (data ?? []).flatMap((row) => {
+        const term = mapAcademicTerm(row);
+        return term ? [term] : [];
+      });
     },
     enabled: !!courseId,
     placeholderData: keepPreviousData,
@@ -556,10 +578,15 @@ export function scheduleCoursesQueryOptions(params: {
       q.set("otherCampuses", String(params.includeOtherCampuses));
       q.set("showAll", String(params.userId ? params.showAllCourses : true));
 
-      const data = await apiClient<import("@/lib/types").ScheduleCourse[]>(
-        `/schedules/courses?${q.toString()}`,
-      );
-      return (data ?? []) as import("@/lib/types").ScheduleCourse[];
+      type RawScheduleCourse = Omit<import("@/lib/types").ScheduleCourse, "term"> & {
+        term?: unknown;
+        academicTermId?: number;
+      };
+      const data = await apiClient<RawScheduleCourse[]>(`/schedules/courses?${q.toString()}`);
+      return (data ?? []).map((row) => ({
+        ...row,
+        term: mapTermSummaryOrFallback(row.term, row.academic_term_id ?? row.academicTermId),
+      }));
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -625,7 +652,7 @@ export function useStudentCourseStatuses(userId: string | null, studyPlanId: num
               originGrade: null,
               originRecordedAt: null,
               originAcademicTermId: null,
-              originAcademicTermName: null,
+              originTerm: null,
               originType: "direct_plan_status",
             });
           }
@@ -654,8 +681,8 @@ export function useStudentCourseStatuses(userId: string | null, studyPlanId: num
         originAttemptNumber?: number | null;
         origin_academic_term_id?: number | null;
         originAcademicTermId?: number | null;
-        origin_academic_term_name?: string | null;
-        originAcademicTermName?: string | null;
+        origin_term?: unknown;
+        originTerm?: unknown;
         origin_type?: string | null;
         originType?: string | null;
       };
@@ -681,8 +708,7 @@ export function useStudentCourseStatuses(userId: string | null, studyPlanId: num
           originRecordedAt: recordedAt,
           originAcademicTermId:
             record.originAcademicTermId ?? record.origin_academic_term_id ?? null,
-          originAcademicTermName:
-            record.originAcademicTermName ?? record.origin_academic_term_name ?? null,
+          originTerm: mapTermSummary(record.originTerm ?? record.origin_term),
           originType: (record.originType ??
             record.origin_type) as CourseEffectiveStatus["originType"],
         });
@@ -704,7 +730,7 @@ export function useStudentCourseStatuses(userId: string | null, studyPlanId: num
             originGrade: null,
             originRecordedAt: null,
             originAcademicTermId: null,
-            originAcademicTermName: null,
+            originTerm: null,
             originType: "direct_plan_status",
           });
         }
@@ -969,12 +995,8 @@ export function useCourseRecentProfessors(
         professorName?: string;
         last_taught_term_id?: number;
         lastTaughtTermId?: number;
-        last_taught_term_name?: string;
-        lastTaughtTermName?: string;
-        last_taught_year?: number;
-        lastTaughtYear?: number;
-        last_taught_period_number?: number;
-        lastTaughtPeriodNumber?: number;
+        last_taught_term?: unknown;
+        lastTaughtTerm?: unknown;
         groups_in_last_term_count?: number;
         groupsInLastTermCount?: number;
         terms_taught_count?: number;
@@ -990,10 +1012,12 @@ export function useCourseRecentProfessors(
           ({
             professorId: (row.professorId ?? row.professor_id)!,
             professorName: (row.professorName ?? row.professor_name)!,
-            lastTaughtTermId: (row.lastTaughtTermId ?? row.last_taught_term_id)!,
-            lastTaughtTermName: (row.lastTaughtTermName ?? row.last_taught_term_name)!,
-            lastTaughtYear: (row.lastTaughtYear ?? row.last_taught_year)!,
-            lastTaughtPeriodNumber: (row.lastTaughtPeriodNumber ?? row.last_taught_period_number)!,
+            lastTaughtTermId:
+              row.lastTaughtTermId ??
+              row.last_taught_term_id ??
+              mapTermSummary(row.lastTaughtTerm ?? row.last_taught_term)?.id ??
+              null,
+            lastTaughtTerm: mapTermSummary(row.lastTaughtTerm ?? row.last_taught_term),
             groupsInLastTermCount: (row.groupsInLastTermCount ?? row.groups_in_last_term_count)!,
             termsTaughtCount: (row.termsTaughtCount ?? row.terms_taught_count)!,
           }) satisfies CourseRecentProfessor,
@@ -1032,12 +1056,7 @@ export function useCourseLatestTermGroups(
       type RawGroup = {
         academic_term_id?: number;
         academicTermId?: number;
-        term_display_name?: string;
-        termDisplayName?: string;
-        term_year?: number;
-        termYear?: number;
-        term_period_number?: number;
-        termPeriodNumber?: number;
+        term?: unknown;
         source_course_id?: number;
         sourceCourseId?: number;
         source_course_code?: string;
@@ -1070,9 +1089,7 @@ export function useCourseLatestTermGroups(
         (row) =>
           ({
             academicTermId: (row.academicTermId ?? row.academic_term_id)!,
-            termDisplayName: (row.termDisplayName ?? row.term_display_name)!,
-            termYear: (row.termYear ?? row.term_year)!,
-            termPeriodNumber: (row.termPeriodNumber ?? row.term_period_number)!,
+            term: mapTermSummaryOrFallback(row.term, row.academicTermId ?? row.academic_term_id),
             sourceCourseId: (row.sourceCourseId ?? row.source_course_id)!,
             sourceCourseCode: (row.sourceCourseCode ?? row.source_course_code)!,
             sourceCourseName: (row.sourceCourseName ?? row.source_course_name)!,

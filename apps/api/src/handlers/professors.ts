@@ -51,17 +51,19 @@ interface RawProfessorTermRow {
   id: number | string;
   year: number | string;
   modality: string;
+  modality_name: string;
+  periods_per_year: number | string;
   period: number | string;
-  display_name: string;
   is_active: boolean;
 }
 
 interface RawProfessorHistoryRow {
   term_id: number | string;
   year: number | string;
+  modality: string;
+  modality_name: string;
+  periods_per_year: number | string;
   period_number: number | string;
-  term_display_name: string;
-  modality_name: string | null;
   course_id: number | string;
   course_code: string;
   course_name: string;
@@ -238,8 +240,8 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const rows = yield* sql
             .unsafe<RawProfessorTermRow>(
-              `SELECT t.id, t.year, am.code AS modality, t.period_number AS period,
-                      t.display_name, base.is_active
+              `SELECT t.id, t.year, am.code AS modality, am.name AS modality_name,
+                      am.periods_per_year, t.period_number AS period, base.is_active
                FROM public.get_professor_offering_terms($1) t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
                JOIN public.academic_term base ON base.id = t.id
@@ -252,8 +254,9 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             id: Number(r.id),
             year: Number(r.year),
             modality: r.modality,
+            modalityName: r.modality_name,
+            periodsPerYear: Number(r.periods_per_year),
             period: Number(r.period),
-            displayName: r.display_name,
             active: Boolean(r.is_active),
           }));
         }),
@@ -270,9 +273,10 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
               `SELECT
                at.id AS term_id,
                at.year,
-               at.period_number,
-               at.display_name AS term_display_name,
+               am.code AS modality,
                am.name AS modality_name,
+               am.periods_per_year,
+               at.period_number,
                c.id AS course_id,
                c.code AS course_code,
                c.name AS course_name,
@@ -283,7 +287,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
              JOIN public.course_offering co ON co.id = cog.course_offering_id
              JOIN public.course c ON c.id = co.course_id
              JOIN public.academic_term at ON at.id = co.academic_term_id
-             LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
+             JOIN public.academic_modality am ON am.id = at.academic_modality_id
              WHERE cogp.professor_id = $1
                AND co.is_active = TRUE
                AND (cog.is_active IS NULL OR cog.is_active = TRUE)
@@ -295,11 +299,14 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           const termMap = new Map<
             number,
             {
-              term_id: number;
-              year: number;
-              period_number: number;
-              term_display_name: string;
-              modality_name: string | null;
+              term: {
+                id: number;
+                year: number;
+                modality: string;
+                modalityName: string;
+                periodsPerYear: number;
+                period: number;
+              };
               courses: Map<
                 number,
                 {
@@ -317,11 +324,14 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             let termEntry = termMap.get(termId);
             if (!termEntry) {
               termEntry = {
-                term_id: termId,
-                year: Number(r.year),
-                period_number: Number(r.period_number),
-                term_display_name: r.term_display_name,
-                modality_name: r.modality_name ?? null,
+                term: {
+                  id: termId,
+                  year: Number(r.year),
+                  modality: r.modality,
+                  modalityName: r.modality_name,
+                  periodsPerYear: Number(r.periods_per_year),
+                  period: Number(r.period_number),
+                },
                 courses: new Map(),
               };
               termMap.set(termId, termEntry);
@@ -345,11 +355,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           }
 
           return Array.from(termMap.values()).map((term) => ({
-            term_id: term.term_id,
-            year: term.year,
-            period_number: term.period_number,
-            term_display_name: term.term_display_name,
-            modality_name: term.modality_name,
+            term: term.term,
             courses: Array.from(term.courses.values()),
           }));
         }),

@@ -1,3 +1,5 @@
+import type { TermSummary } from "@/lib/types";
+
 export type EvaluationType =
   | "parcial"
   | "quiz"
@@ -84,9 +86,7 @@ export type EvaluationCourseItem = {
 };
 
 export type EvaluationTermItem = {
-  term_id: number | null;
-  year: number | null;
-  label: string;
+  term: TermSummary | null;
   total_count: number;
 };
 
@@ -108,7 +108,7 @@ export type EvaluationRow = {
   answer_file_key: string | null;
   status: EvaluationStatus;
   created_at: string;
-  term_display_name: string | null;
+  term: TermSummary | null;
   professor_name: string | null;
   extraordinary: boolean;
   variant: number | null;
@@ -124,7 +124,7 @@ export type EvaluationModerationRow = {
   course_code: string;
   course_name: string;
   term_id: number | null;
-  term_display_name: string | null;
+  term: TermSummary | null;
   professor_id: number | null;
   professor_name: string | null;
   type: EvaluationType;

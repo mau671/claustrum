@@ -232,16 +232,18 @@ interface TermRow {
   id: number | string;
   year: number | string;
   modality: string;
+  modality_name: string;
+  periods_per_year: number | string;
   period: number | string;
-  display_name: string;
   is_active: boolean;
 }
 const mapTerm = (r: TermRow): AcademicTerm => ({
   id: Number(r.id),
   year: Number(r.year),
   modality: r.modality,
+  modalityName: r.modality_name,
+  periodsPerYear: Number(r.periods_per_year),
   period: Number(r.period),
-  displayName: r.display_name,
   active: Boolean(r.is_active),
 });
 
@@ -492,8 +494,8 @@ const resolveTermByPath = (
 ): Effect.Effect<TermRow, WriteNotFoundError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<TermRow>(
-      `SELECT at.id, at.year, am.code AS modality, at.period_number AS period,
-              at.display_name, at.is_active
+      `SELECT at.id, at.year, am.code AS modality, am.name AS modality_name,
+              am.periods_per_year, at.period_number AS period, at.is_active
        FROM public.academic_term at
        JOIN public.academic_modality am ON am.id = at.academic_modality_id
        WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
@@ -554,9 +556,6 @@ const deactivateOfferingsWhere = (
       params,
     );
   });
-
-const composeTermName = (modalityName: string, year: number, period: number): string =>
-  `${modalityName} ${year} - Periodo ${period}`;
 
 // ---------------------------------------------------------------------------
 // Handler
@@ -1954,8 +1953,6 @@ export const catalogHandlers = HttpApiBuilder.group(
     const createTerm = (payload: TermPayload) =>
       Effect.gen(function* () {
         const modality = yield* resolveModality(sql, payload.modality);
-        const displayName =
-          payload.displayName ?? composeTermName(modality.name, payload.year, payload.period);
 
         const existing = yield* sql.unsafe<{
           id: number | string;
@@ -1973,23 +1970,35 @@ export const catalogHandlers = HttpApiBuilder.group(
             });
           }
           const rows = yield* sql.unsafe<TermRow>(
-            `UPDATE public.academic_term
-             SET display_name = $2, is_active = TRUE, deactivated_at = NULL
-             WHERE id = $1
-             RETURNING id, year, $3::text AS modality, period_number AS period,
-                       display_name, is_active`,
-            [existing[0].id, displayName, modality.code],
+            `WITH updated AS (
+               UPDATE public.academic_term
+               SET is_active = TRUE, deactivated_at = NULL
+               WHERE id = $1
+               RETURNING id, year, period_number, is_active, academic_modality_id
+             )
+             SELECT updated.id, updated.year, am.code AS modality,
+                    am.name AS modality_name, am.periods_per_year,
+                    updated.period_number AS period, updated.is_active
+             FROM updated
+             JOIN public.academic_modality am ON am.id = updated.academic_modality_id`,
+            [existing[0].id],
           );
           return mapTerm(rows[0]);
         }
 
         const rows = yield* sql.unsafe<TermRow>(
-          `INSERT INTO public.academic_term
-             (academic_modality_id, year, period_number, display_name)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id, year, $5::text AS modality, period_number AS period,
-                     display_name, is_active`,
-          [modality.id, payload.year, payload.period, displayName, modality.code],
+          `WITH inserted AS (
+             INSERT INTO public.academic_term
+               (academic_modality_id, year, period_number)
+             VALUES ($1, $2, $3)
+             RETURNING id, year, period_number, is_active, academic_modality_id
+           )
+           SELECT inserted.id, inserted.year, am.code AS modality,
+                  am.name AS modality_name, am.periods_per_year,
+                  inserted.period_number AS period, inserted.is_active
+           FROM inserted
+           JOIN public.academic_modality am ON am.id = inserted.academic_modality_id`,
+          [modality.id, payload.year, payload.period],
         );
         return mapTerm(rows[0]);
       });
@@ -2008,10 +2017,6 @@ export const catalogHandlers = HttpApiBuilder.group(
         const existing = yield* resolveTermByPath(sql, params);
         const values: unknown[] = [existing.id];
         const assignments: string[] = [];
-        if (payload.displayName !== undefined) {
-          values.push(payload.displayName);
-          assignments.push(`display_name = $${values.length}`);
-        }
         if (payload.active !== undefined) {
           values.push(payload.active);
           assignments.push(`is_active = $${values.length}`);

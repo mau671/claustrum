@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { formatTermLabelWithYear } from "@/lib/academic-terms";
 import { formatEvaluationFileName, formatEvaluationTypeLabel } from "@/lib/evaluations/types";
 import { useBlobUrl } from "@/lib/hooks/use-blob-url";
 import {
@@ -793,9 +794,7 @@ export function EvaluationSection({
                     </div>
                     <div className="flex flex-col items-end gap-0.5 text-xs whitespace-nowrap">
                       <span className="text-muted-foreground">
-                        {evaluation.term_display_name
-                          ? evaluation.term_display_name.replace(" - ", ": ")
-                          : "—"}
+                        {evaluation.term ? formatTermLabelWithYear(evaluation.term) : "—"}
                       </span>
                       <span className="text-muted-foreground font-mono">
                         {formatFileSize(evaluation.file_size)}
@@ -845,8 +844,8 @@ export function EvaluationSection({
                   </span>
                   <span>
                     <strong className="text-foreground font-medium">Período:</strong>{" "}
-                    {selectedEvaluation.term_display_name
-                      ? selectedEvaluation.term_display_name.replace(" - ", ": ")
+                    {selectedEvaluation.term
+                      ? formatTermLabelWithYear(selectedEvaluation.term)
                       : "—"}
                   </span>
                   <span>

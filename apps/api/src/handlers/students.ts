@@ -19,6 +19,7 @@ import {
 } from "../domain/Students";
 import { toIsoString } from "../lib/date";
 import { Database } from "../services/Database";
+import { loadTermSummaries } from "./termSupport";
 
 interface RawCourseStatusRow {
   course_id: number | string;
@@ -34,7 +35,6 @@ interface RawCourseStatusRow {
   origin_grade?: number | string | null;
   origin_recorded_at?: unknown;
   origin_academic_term_id?: number | string | null;
-  origin_academic_term_name?: string | null;
   origin_type?: string | null;
 }
 
@@ -93,6 +93,13 @@ export const StudentsApiHandlers = HttpApiBuilder.group(
             )
             .pipe(Effect.orDie);
 
+          const termMap = yield* loadTermSummaries(
+            sql,
+            (rows as readonly RawCourseStatusRow[])
+              .map((r) => Number(r.origin_academic_term_id))
+              .filter((id) => Number.isFinite(id) && id > 0),
+          ).pipe(Effect.orDie);
+
           return (rows as readonly RawCourseStatusRow[]).map(
             (r: RawCourseStatusRow): StudentCourseStatus => {
               const grade = r.grade !== null && r.grade !== undefined ? Number(r.grade) : null;
@@ -135,7 +142,10 @@ export const StudentsApiHandlers = HttpApiBuilder.group(
                 originGrade,
                 originRecordedAt: toIsoString(r.origin_recorded_at),
                 originAcademicTermId,
-                originAcademicTermName: r.origin_academic_term_name ?? null,
+                originTerm:
+                  originAcademicTermId !== null
+                    ? (termMap.get(originAcademicTermId) ?? null)
+                    : null,
                 originType: r.origin_type ?? null,
                 course_id: Number(r.course_id),
                 recorded_at: toIsoString(r.recorded_at),
@@ -148,7 +158,10 @@ export const StudentsApiHandlers = HttpApiBuilder.group(
                 origin_grade: originGrade,
                 origin_recorded_at: toIsoString(r.origin_recorded_at),
                 origin_academic_term_id: originAcademicTermId,
-                origin_academic_term_name: r.origin_academic_term_name ?? null,
+                origin_term:
+                  originAcademicTermId !== null
+                    ? (termMap.get(originAcademicTermId) ?? null)
+                    : null,
                 origin_type: r.origin_type ?? null,
               };
             },

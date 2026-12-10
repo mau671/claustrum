@@ -1,3 +1,5 @@
+import type { AcademicTerm, TermSummary } from "@/lib/types";
+
 export const REVIEW_TAG_OPTIONS = [
   "Tomaría su clase nuevamente",
   "Brinda apoyo",
@@ -133,14 +135,7 @@ export type ProfessorReviewCourseOption = {
   name: string;
 };
 
-export type ProfessorReviewTermOption = {
-  id: number;
-  year: number;
-  modality: string;
-  period: number;
-  displayName: string;
-  active: boolean;
-};
+export type ProfessorReviewTermOption = AcademicTerm;
 
 export type ProfessorTeachingHistoryCourse = {
   id: number;
@@ -150,11 +145,7 @@ export type ProfessorTeachingHistoryCourse = {
 };
 
 export type ProfessorTeachingHistoryTerm = {
-  term_id: number;
-  year: number;
-  period_number: number;
-  term_display_name: string;
-  modality_name: string | null;
+  term: TermSummary;
   courses: ProfessorTeachingHistoryCourse[];
 };
 

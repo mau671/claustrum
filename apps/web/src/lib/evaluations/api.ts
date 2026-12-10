@@ -9,7 +9,21 @@ import type {
   UploadEvaluationPayload,
 } from "@/lib/evaluations/types";
 
+import { mapTermSummary } from "@/lib/academic-terms";
 import { apiClient, getApiV1Url } from "@/lib/api/client";
+
+type RawEvaluationRow<T> = Omit<T, "term"> & { term?: unknown };
+
+function mapEvaluationRow<T>(row: RawEvaluationRow<T>): T {
+  return {
+    ...row,
+    term: mapTermSummary(row.term),
+  } as T;
+}
+
+function mapEvaluationRows<T>(rows: RawEvaluationRow<T>[] | null | undefined): T[] {
+  return (rows ?? []).map(mapEvaluationRow);
+}
 
 async function sha256File(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
@@ -25,8 +39,8 @@ export async function getCourseEvaluations(
   const query = studyPlanId
     ? `/evaluations?courseId=${courseId}&studyPlanId=${studyPlanId}`
     : `/evaluations?courseId=${courseId}`;
-  const data = await apiClient<EvaluationRow[]>(query);
-  return data ?? [];
+  const data = await apiClient<RawEvaluationRow<EvaluationRow>[]>(query);
+  return mapEvaluationRows(data);
 }
 
 export interface EvaluationSearchParams {
@@ -45,8 +59,10 @@ export async function searchEvaluations(
   query.set("limit", String(params.limit ?? 25));
   query.set("offset", String(params.offset ?? 0));
 
-  const data = await apiClient<EvaluationSearchRow[]>(`/evaluations/search?${query.toString()}`);
-  return data ?? [];
+  const data = await apiClient<RawEvaluationRow<EvaluationSearchRow>[]>(
+    `/evaluations/search?${query.toString()}`,
+  );
+  return mapEvaluationRows(data);
 }
 
 export interface BrowseEvaluationsParams {
@@ -89,10 +105,18 @@ export async function getEvaluationTerms(
   courseId: number,
   params: BrowseEvaluationsParams,
 ): Promise<EvaluationTermItem[]> {
-  const data = await apiClient<EvaluationTermItem[]>(
+  type RawEvaluationTermItem = {
+    term?: unknown;
+    term_id?: number | null;
+    total_count?: number;
+  } & Record<string, unknown>;
+  const data = await apiClient<RawEvaluationTermItem[]>(
     `/evaluations/courses/${courseId}/terms?${browseQuery(params)}`,
   );
-  return data ?? [];
+  return (data ?? []).map((row) => ({
+    term: mapTermSummary(row.term) ?? mapTermSummary(row),
+    total_count: Number(row.total_count ?? 0),
+  }));
 }
 
 export async function getCourseTermEvaluations(
@@ -100,10 +124,10 @@ export async function getCourseTermEvaluations(
   termKey: string,
   params: BrowseEvaluationsParams,
 ): Promise<EvaluationRow[]> {
-  const data = await apiClient<EvaluationRow[]>(
+  const data = await apiClient<RawEvaluationRow<EvaluationRow>[]>(
     `/evaluations/courses/${courseId}/terms/${termKey}/evaluations?${browseQuery(params)}`,
   );
-  return data ?? [];
+  return mapEvaluationRows(data);
 }
 
 export async function getEvaluationModerationQueue(
@@ -111,10 +135,10 @@ export async function getEvaluationModerationQueue(
   limit: number,
   offset: number,
 ): Promise<EvaluationModerationRow[]> {
-  const data = await apiClient<EvaluationModerationRow[]>(
+  const data = await apiClient<RawEvaluationRow<EvaluationModerationRow>[]>(
     `/moderation/evaluations?status=${status}&limit=${limit}&offset=${offset}`,
   );
-  return data ?? [];
+  return mapEvaluationRows(data);
 }
 
 export async function uploadEvaluation(payload: UploadEvaluationPayload): Promise<void> {

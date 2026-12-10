@@ -2,7 +2,7 @@
 
 import type React from "react";
 
-import { StarIcon } from "@hugeicons/core-free-icons";
+import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -29,24 +29,27 @@ function ProfessorPreviewContent({ professorId }: { professorId: string }) {
   const summary = summaryQuery.data?.community_summary?.summary ?? null;
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {summaryQuery.isLoading ? (
-        <div className="flex flex-col gap-1.5" aria-hidden="true">
-          <Skeleton className="h-3 w-full" />
-          <Skeleton className="h-3 w-11/12" />
-          <Skeleton className="h-3 w-4/5" />
-        </div>
-      ) : summary ? (
-        <div className="max-h-56 overflow-y-auto overscroll-contain pr-1">
+    <div className="flex flex-col gap-2">
+      <div className="h-48 overflow-y-auto overscroll-contain pr-1">
+        {summaryQuery.isLoading ? (
+          <div className="flex flex-col gap-1.5" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <Skeleton
+                key={index}
+                className={cn("h-3", index === 7 ? "w-1/2" : index % 3 === 2 ? "w-4/5" : "w-full")}
+              />
+            ))}
+          </div>
+        ) : summary ? (
           <FormattedSummary summary={summary} />
-        </div>
-      ) : (
-        <p className="text-muted-foreground text-xs">
-          Este profesor todavía no tiene un resumen de reseñas.
-        </p>
-      )}
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            Este profesor todavía no tiene un resumen de reseñas.
+          </p>
+        )}
+      </div>
 
-      <div className="border-border/70 flex justify-end border-t pt-2">
+      <div className="flex justify-end">
         <Button
           variant="ghost"
           size="xs"
@@ -61,6 +64,12 @@ function ProfessorPreviewContent({ professorId }: { professorId: string }) {
           }
         >
           Ver todas las reseñas
+          <HugeiconsIcon
+            icon={ArrowUpRight01Icon}
+            size={12}
+            className="size-3"
+            aria-hidden="true"
+          />
         </Button>
       </div>
     </div>
@@ -112,13 +121,12 @@ export function ProfessorRatingBadge({
             aria-label={`Calificación de ${professorName}: ${formattedScore} de 10. Ver resumen y reseñas`}
             className={cn(
               badgeVariants({ variant: ratingVariant(score), size: "sm" }),
-              "cursor-help gap-0.5 px-1.5 tabular-nums",
+              "cursor-help px-1.5 tabular-nums",
               isSelected && "opacity-90",
             )}
           />
         }
       >
-        <HugeiconsIcon icon={StarIcon} size={10} className="size-2.5" aria-hidden="true" />
         {formattedScore}
       </PreviewCardTrigger>
       <PreviewCardPopup side="top" align="start" className="p-3">

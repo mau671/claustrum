@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import type {
   ProfessorRatingRow,
@@ -83,6 +83,19 @@ export function useProfessorReviewSummary(professorId: string | null) {
     queryFn: () => getProfessorReviewSummary(professorId!),
     enabled: professorId !== null,
   });
+}
+
+export function usePrefetchProfessorSummary() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (professorId: string) => {
+      void queryClient.prefetchQuery({
+        queryKey: ["professorReviewSummary", professorId],
+        queryFn: () => getProfessorReviewSummary(professorId),
+      });
+    },
+    [queryClient],
+  );
 }
 
 export function useProfessorById(professorId: string | null) {

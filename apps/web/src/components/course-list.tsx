@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getGroupId } from "@/lib/calendar-utils";
+import { usePrefetchProfessorSummary } from "@/lib/hooks/use-professor-reviews";
 import { cn } from "@/lib/utils";
 
 type SelectedGroups = Set<string>;
@@ -621,6 +622,7 @@ const CourseCard = memo(function CourseCard({
 }) {
   const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
   const [isRatingPreviewOpen, setIsRatingPreviewOpen] = useState(false);
+  const prefetchProfessorSummary = usePrefetchProfessorSummary();
   const hasSelectedGroup = groupViews.some((g) => selectedGroupIds.has(g.groupId));
 
   return (
@@ -682,7 +684,12 @@ const CourseCard = memo(function CourseCard({
                           onGroupToggle(course.course_code, groupView.group.group_code);
                         }
                       }}
-                      onPointerEnter={() => setHoveredGroupId(groupView.groupId)}
+                      onPointerEnter={() => {
+                        setHoveredGroupId(groupView.groupId);
+                        for (const professor of groupView.professors) {
+                          if (professor.id !== null) prefetchProfessorSummary(String(professor.id));
+                        }
+                      }}
                       onPointerLeave={() =>
                         setHoveredGroupId((current) =>
                           current === groupView.groupId ? null : current,

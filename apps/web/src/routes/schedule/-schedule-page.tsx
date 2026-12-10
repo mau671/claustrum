@@ -1222,6 +1222,7 @@ export function SchedulePage() {
     !selectedTermId &&
     (termsQuery.isFetching || suggestedTermQuery.isPending || terms.length > 0);
   const isPendingFilters =
+    (hasRequiredScheduleFilters && (!isHydrated || isAuthLoading)) ||
     isWaitingForProfile ||
     isWaitingForProfileNavigation ||
     isAutoSelectingPlan ||

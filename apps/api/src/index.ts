@@ -562,6 +562,11 @@ export default {
               "Cache-Control",
               "public, max-age=120, stale-while-revalidate=3600",
             );
+          } else if (path.includes("/professors")) {
+            responseHeaders.set(
+              "Cache-Control",
+              "public, max-age=300, stale-while-revalidate=86400",
+            );
           } else if (
             path.includes("/students/me") ||
             path.includes("/users/me") ||

@@ -8,9 +8,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useCallback, memo, useRef, useState } from "react";
 
+import type { ProfessorRatingRow } from "@/lib/professor-reviews/types";
 import type { ScheduleCourse, ScheduleGroup } from "@/lib/types";
 
 import { colorOptions } from "@/components/calendar/calendar-tailwind-classes";
+import { ProfessorRatingBadge } from "@/components/professor-rating-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -153,6 +155,7 @@ interface CourseListProps {
   showCampus?: boolean;
   viewMode?: "card" | "table";
   courseColors?: Map<string, string>;
+  professorRatings?: Map<string, ProfessorRatingRow>;
   searchQuery?: string;
   isLoading?: boolean;
 }
@@ -361,6 +364,7 @@ export default function CourseList({
   showCampus = false,
   viewMode = "card",
   courseColors: courseColorsProp,
+  professorRatings,
   searchQuery = "",
   isLoading = false,
 }: CourseListProps) {
@@ -456,6 +460,7 @@ export default function CourseList({
               conflictReasons={conflictReasons}
               handleGroupToggle={handleGroupToggle}
               showCampus={showCampus}
+              professorRatings={professorRatings}
             />
           )}
         </ScrollArea>
@@ -474,6 +479,7 @@ interface VirtualizedCourseListProps {
   conflictReasons: Map<string, ConflictReason[]>;
   handleGroupToggle: (courseCode: string, groupCode: string) => void;
   showCampus: boolean;
+  professorRatings?: Map<string, ProfessorRatingRow>;
 }
 
 function VirtualizedCourseList({
@@ -486,6 +492,7 @@ function VirtualizedCourseList({
   conflictReasons,
   handleGroupToggle,
   showCampus,
+  professorRatings,
 }: VirtualizedCourseListProps) {
   // TanStack Virtual exposes functions that cannot be safely memoized, so React Compiler skips it.
   // oxlint-disable-next-line react/incompatible-library
@@ -584,6 +591,7 @@ function VirtualizedCourseList({
               disabledGroupIdSet={disabledSet}
               conflictReasonsByGroupId={conflictReasons}
               onGroupToggle={handleGroupToggle}
+              professorRatings={professorRatings}
             />
           </div>
         );
@@ -600,6 +608,7 @@ const CourseCard = memo(function CourseCard({
   disabledGroupIdSet,
   conflictReasonsByGroupId,
   onGroupToggle,
+  professorRatings,
 }: {
   course: ScheduleCourse;
   groupViews: GroupView[];
@@ -608,8 +617,10 @@ const CourseCard = memo(function CourseCard({
   disabledGroupIdSet: Set<string>;
   conflictReasonsByGroupId: Map<string, ConflictReason[]>;
   onGroupToggle: (courseCode: string, groupCode: string) => void;
+  professorRatings?: Map<string, ProfessorRatingRow>;
 }) {
   const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
+  const [isRatingPreviewOpen, setIsRatingPreviewOpen] = useState(false);
   const hasSelectedGroup = groupViews.some((g) => selectedGroupIds.has(g.groupId));
 
   return (
@@ -646,7 +657,7 @@ const CourseCard = memo(function CourseCard({
             return (
               <Tooltip
                 key={groupView.groupId}
-                open={disabled && hoveredGroupId === groupView.groupId}
+                open={disabled && !isRatingPreviewOpen && hoveredGroupId === groupView.groupId}
               >
                 <TooltipTrigger
                   render={
@@ -660,9 +671,17 @@ const CourseCard = memo(function CourseCard({
                         isSelected && colorStyles.bg,
                         isSelected && colorStyles.border,
                       )}
-                      onClick={() =>
-                        !disabled && onGroupToggle(course.course_code, groupView.group.group_code)
-                      }
+                      onClick={(event) => {
+                        if (
+                          event.target instanceof Element &&
+                          event.target.closest('[data-slot="preview-card-popup"]')
+                        ) {
+                          return;
+                        }
+                        if (!disabled) {
+                          onGroupToggle(course.course_code, groupView.group.group_code);
+                        }
+                      }}
                       onPointerEnter={() => setHoveredGroupId(groupView.groupId)}
                       onPointerLeave={() =>
                         setHoveredGroupId((current) =>
@@ -732,15 +751,25 @@ const CourseCard = memo(function CourseCard({
                         />
                         <div className="flex flex-col justify-center gap-1">
                           {groupView.professors.map((professor, i) => (
-                            <span
-                              key={`${professor.id}-${i}`}
-                              className={cn(
-                                "text-foreground text-xs leading-tight whitespace-nowrap",
-                                isSelected && "opacity-80",
+                            <div key={`${professor.id}-${i}`} className="flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "text-foreground text-xs leading-tight whitespace-nowrap",
+                                  isSelected && "opacity-80",
+                                )}
+                              >
+                                {professor.name}
+                              </span>
+                              {professor.id !== null && (
+                                <ProfessorRatingBadge
+                                  professorId={professor.id}
+                                  professorName={professor.name}
+                                  rating={professorRatings?.get(String(professor.id)) ?? undefined}
+                                  isSelected={isSelected}
+                                  onPreviewOpenChange={setIsRatingPreviewOpen}
+                                />
                               )}
-                            >
-                              {professor.name}
-                            </span>
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -756,7 +785,7 @@ const CourseCard = memo(function CourseCard({
                         />
                         <div className="min-w-0 flex-1">
                           {groupView.sharedClassroom ? (
-                            <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex w-full min-w-0 items-center gap-2">
                               <div className="flex min-w-0 flex-col gap-1">
                                 {groupView.meetingViews.map((meeting) => (
                                   <span
@@ -773,7 +802,7 @@ const CourseCard = memo(function CourseCard({
                               </div>
                               <span
                                 className={cn(
-                                  "text-muted-foreground self-center font-mono text-xs whitespace-nowrap",
+                                  "text-muted-foreground ml-auto self-center font-mono text-xs whitespace-nowrap",
                                   isSelected && "opacity-80",
                                 )}
                               >
@@ -781,7 +810,7 @@ const CourseCard = memo(function CourseCard({
                               </span>
                             </div>
                           ) : (
-                            <div className="grid min-w-0 grid-cols-[auto_auto] items-center gap-x-2.5 gap-y-1">
+                            <div className="grid w-full min-w-0 grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-1">
                               {groupView.meetingViews.map((meeting) => (
                                 <div key={meeting.id} className="contents">
                                   <span
@@ -795,7 +824,7 @@ const CourseCard = memo(function CourseCard({
                                   </span>
                                   <span
                                     className={cn(
-                                      "text-muted-foreground text-right font-mono text-xs whitespace-nowrap",
+                                      "text-muted-foreground justify-self-end text-right font-mono text-xs whitespace-nowrap",
                                       isSelected && "opacity-80",
                                     )}
                                   >

@@ -248,8 +248,6 @@ export function ProfessorDetailPage() {
       });
       setIsComposerOpen(false);
       resetComposer();
-      await reviewsQuery.refetch();
-      await summaryQuery.refetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo enviar la reseña.");
     }

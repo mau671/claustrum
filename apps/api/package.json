@@ -10,25 +10,24 @@
     "fmt:check": "oxfmt --check"
   },
   "dependencies": {
-    "@better-auth/api-key": "1.7.7",
-    "@effect/sql-pg": "^4.1.2",
-    "@hono/zod-validator": "^0.9.1",
+    "@better-auth/api-key": "1.7.30",
+    "@effect/sql-pg": "^4.2.1",
     "alchemy": "2.0.0-beta.85",
     "bcryptjs": "^3.0.3",
-    "better-auth": "^1.6.11",
-    "effect": "^4.1.2",
-    "hono": "^4.13.16",
-    "jose": "^6.2.3",
+    "better-auth": "^1.7.30",
+    "effect": "^4.2.1",
+    "jose": "^6.3.1",
     "mailchecker": "^6.0.21",
-    "pg": "^8.21.0",
-    "resend": "^6.12.3",
+    "pg": "^8.23.1",
+    "resend": "^6.43.1",
     "zod": "^4.3.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261019.1",
-    "@types/pg": "^8.20.0",
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@types/pg": "^8.23.1",
+    "oxlint": "1.94.0",
     "tsrs": "7.1.0-beta.tsrs4",
-    "wrangler": "^4.152.0"
+    "wrangler": "^4.172.1"
   },
   "packageManager": "pnpm@12.10.1"
 }

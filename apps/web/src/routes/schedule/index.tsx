@@ -101,7 +101,12 @@ export const Route = createFileRoute("/schedule/")({
       );
     }
 
-    if (deps.campus && deps.term) {
+    if (
+      deps.campus &&
+      deps.term &&
+      deps.showAll !== undefined &&
+      deps.otherCampuses !== undefined
+    ) {
       const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
       const userId = appState?.user?.id ?? null;
       promises.push(
@@ -111,8 +116,8 @@ export const Route = createFileRoute("/schedule/")({
             campusId: deps.campus,
             careerId: deps.career ?? null,
             planId: deps.plan ?? null,
-            includeOtherCampuses: deps.otherCampuses ?? false,
-            showAllCourses: deps.showAll ?? false,
+            includeOtherCampuses: deps.otherCampuses,
+            showAllCourses: deps.showAll,
             userId,
           }),
         ),

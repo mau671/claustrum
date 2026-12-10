@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import type {
+  ProfessorRatingRow,
   ProfessorReviewReportStatus,
   ProfessorReviewPublicRow,
   ProfessorReviewReaction,
@@ -14,7 +16,7 @@ import {
   getCurrentUserIsAdmin,
   getProfessorOfferingTerms,
   getProfessorReviewCourses,
-  getProfessorTeachingHistory,
+  getProfessorRatings,
   getProfessorById,
   getProfessorReviewReportsForModeration,
   getProfessorReviewSummary,
@@ -28,6 +30,28 @@ import {
   submitProfessorReviewReport,
   submitProfessorReview,
 } from "@/lib/professor-reviews/api";
+
+export function useProfessorRatings(professorIds: readonly string[]) {
+  const idsKey = useMemo(() => [...new Set(professorIds)].sort().join(","), [professorIds]);
+
+  const query = useQuery({
+    queryKey: ["professorRatings", idsKey],
+    queryFn: () => getProfessorRatings(idsKey.split(",").filter(Boolean)),
+    enabled: idsKey.length > 0,
+    staleTime: 10 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+
+  const ratingsById = useMemo(() => {
+    const map = new Map<string, ProfessorRatingRow>();
+    for (const row of query.data ?? []) {
+      map.set(row.professor_id, row);
+    }
+    return map;
+  }, [query.data]);
+
+  return { ...query, ratingsById };
+}
 
 export function useProfessorReviewStats(params: SearchProfessorReviewStatsParams) {
   return useQuery({
@@ -160,16 +184,6 @@ export function useProfessorOfferingTerms(professorId: string | null) {
   return useQuery({
     queryKey: ["professorOfferingTerms", professorId],
     queryFn: () => getProfessorOfferingTerms(professorId!),
-    enabled: professorId !== null,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-  });
-}
-
-export function useProfessorTeachingHistory(professorId: string | null) {
-  return useQuery({
-    queryKey: ["professorTeachingHistory", professorId],
-    queryFn: () => getProfessorTeachingHistory(professorId!),
     enabled: professorId !== null,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

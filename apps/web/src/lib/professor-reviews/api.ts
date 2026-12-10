@@ -10,6 +10,7 @@ import type {
   ProfessorReviewTagCount,
   ProfessorReviewStatsRow,
   ProfessorReviewStatusFilter,
+  ProfessorRatingRow,
   ProfessorTeachingHistoryTerm,
   SearchProfessorReviewStatsParams,
   SubmitProfessorReviewPayload,
@@ -74,6 +75,45 @@ export async function searchProfessorReviewStats(
   return data ?? [];
 }
 
+export async function getProfessorRatings(
+  professorIds: readonly string[],
+): Promise<ProfessorRatingRow[]> {
+  const uniqueIds = [
+    ...new Set(professorIds.filter((id) => /^\d+$/.test(id.trim())).map((id) => id.trim())),
+  ];
+  if (uniqueIds.length === 0) return [];
+
+  const chunks: string[][] = [];
+  for (let index = 0; index < uniqueIds.length; index += 500) {
+    chunks.push(uniqueIds.slice(index, index + 500));
+  }
+
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const q = new URLSearchParams();
+      for (const id of chunk) q.append("ids", id);
+      const data = await apiClient<
+        Array<{
+          professor_id: string;
+          approved_review_count?: number | string | null;
+          average_overall_score?: number | string | null;
+        }>
+      >(`/professors?${q.toString()}`);
+
+      return (data ?? []).map((row) => ({
+        professor_id: String(row.professor_id),
+        approved_review_count: Number(row.approved_review_count ?? 0),
+        average_overall_score:
+          row.average_overall_score === null || row.average_overall_score === undefined
+            ? null
+            : Number(row.average_overall_score),
+      }));
+    }),
+  );
+
+  return results.flat();
+}
+
 export async function getProfessorReviewsPublic(
   professorId: string,
   limit: number,
@@ -121,13 +161,19 @@ export async function getProfessorReviewSummary(
   };
 }
 
-export async function getProfessorById(
-  professorId: string,
-): Promise<{ id: number; full_name: string; academic_unit?: string | null } | null> {
+export async function getProfessorById(professorId: string): Promise<{
+  id: number;
+  full_name: string;
+  academic_unit?: string | null;
+  has_teaching_history?: boolean;
+} | null> {
   try {
-    return await apiClient<{ id: number; full_name: string; academic_unit?: string | null }>(
-      `/professors/${encodeURIComponent(professorId)}`,
-    );
+    return await apiClient<{
+      id: number;
+      full_name: string;
+      academic_unit?: string | null;
+      has_teaching_history?: boolean;
+    }>(`/professors/${encodeURIComponent(professorId)}`);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       return null;

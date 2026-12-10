@@ -243,6 +243,10 @@ class WpAssociationTests(unittest.TestCase):
         assoc = associations[0]
         self.assertEqual(assoc["unit_code"], "escuela-de-ciencias-biologicas")
         self.assertEqual(assoc["unit_name"], "ESCUELA DE CIENCIAS BIOLÓGICAS")
+        self.assertEqual(assoc["faculty_code"], "facultad-de-ciencias-exactas-y-naturales")
+        self.assertEqual(
+            assoc["faculty_name"], "FACULTAD DE CIENCIAS EXACTAS Y NATURALES"
+        )
         self.assertEqual(assoc["campus_codes"], ["HO", "SA"])
         self.assertEqual(assoc["grados"], ["Licenciatura"])
         self.assertEqual(assoc["handles"], ["19199"])
@@ -329,6 +333,10 @@ class Banner8ParseTests(unittest.TestCase):
         <html><body><pre>
         EIF 401 - Ingeniería de sistemas II
         4.000 Horas crédito
+        Tipos de Horario:
+        Teoría y laboratorio
+        Facult. de Exactas y Naturales División
+        Atributos de Curso:
         Prerrequisitos:
         PREGRADO Y GRADO nivel
         EIF 210
@@ -339,6 +347,7 @@ class Banner8ParseTests(unittest.TestCase):
         detail = parse_course_detail_html(html_text)
         self.assertEqual(detail["credits"], 4)
         self.assertIn("Ingeniería de sistemas II", detail["name"])
+        self.assertEqual(detail["faculty"], "Facult. de Exactas y Naturales")
         self.assertEqual(detail["prereq_codes"], ["EIF210"])
         self.assertFalse(detail["has_disjunction"])
 
@@ -368,6 +377,23 @@ class Banner8ParseTests(unittest.TestCase):
         )
         self.assertTrue(detail["has_disjunction"])
 
+    def test_faculty_line_after_multiline_schedule_types(self) -> None:
+        html_text = """
+        <html><body><pre>
+        QUD 400 - Química General para Ingenierías
+        4.000 Horas crédito
+        Tipos de Horario:
+        Teoría
+        , Teoría y laboratorio,
+        Laboratorio
+        Todas las Secciones para este Curso
+        Facult. de Exactas y Naturales División
+        Atributos de Curso:
+        </pre></body></html>
+        """
+        detail = parse_course_detail_html(html_text)
+        self.assertEqual(detail["faculty"], "Facult. de Exactas y Naturales")
+
     def test_course_detail_without_prerequisites(self) -> None:
         html_text = """
         <html><body><pre>
@@ -383,10 +409,34 @@ class Banner8ParseTests(unittest.TestCase):
     def test_split_and_normalize_course_codes(self) -> None:
         self.assertEqual(split_course_code("QUY515L"), ("QUY", "515", "L"))
         self.assertEqual(split_course_code("EIF401"), ("EIF", "401", ""))
+        self.assertEqual(split_course_code("BIJ002OP"), ("BIJ", "002", "OP"))
+        self.assertEqual(split_course_code("ND1008"), ("ND", "1008", ""))
         self.assertEqual(normalize_course_code("EIF-401"), "EIF401")
         self.assertEqual(normalize_course_code("FIY 310L"), "FIY310L")
         with self.assertRaises(ValueError):
             split_course_code("GEN")
+
+    def test_fetch_retries_with_full_suffix_number(self) -> None:
+        from src.infra.una_api.endpoints.banner8 import Banner8Client
+
+        calls: list[tuple[str, str]] = []
+
+        def fake_get_html(path, params):  # noqa: ANN001 - test stub
+            calls.append((params["crse_numb_in"], params["cat_term_in"]))
+            if params["crse_numb_in"] == "010":
+                return "<html><body><pre>No hay cursos a desplegar</pre></body></html>"
+            return (
+                "<html><body><pre>IDX 010O - Proyecto\n3.000 Horas crédito\n"
+                "Tipos de Horario:\nTeoría\n"
+                "Facultad de Ciencias Sociales División\n</pre></body></html>"
+            )
+
+        client = Banner8Client.__new__(Banner8Client)
+        client._get_html = fake_get_html  # type: ignore[method-assign]
+        detail = client.fetch_course_detail("IDX010O", "202610")
+        self.assertEqual(calls, [("010", "202610"), ("010O", "202610")])
+        self.assertEqual(detail["faculty"], "Facultad de Ciencias Sociales")
+        self.assertEqual(detail["credits"], 3)
 
     def test_crn_detail_capacity(self) -> None:
         html_text = """

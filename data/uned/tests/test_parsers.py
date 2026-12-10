@@ -114,6 +114,30 @@ class FichaParserTests(unittest.TestCase):
         self.assertEqual(item_03106["requirements_raw"], "03109")
 
 
+class FichaPreNivelMergeTests(unittest.TestCase):
+    def test_rows_before_first_nivel_merge_into_first_segment(self) -> None:
+        lines = (
+            (FIXTURES / "ficha_pre_nivel_lines.txt")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
+        plans, _diag = parse_ficha_lines(
+            lines,
+            school="ECE",
+            source_url="https://www.uned.ac.cr/sites/default/files/2026-03/carrera_profesiografica2026.pdf",
+        )
+        # No unlabeled duplicate plan; header row is not a bloque.
+        self.assertEqual(len(plans), 2)
+        diplomado = plans[0]
+        codes = [
+            item["code"] for block in diplomado["blocks"] for item in block["items"]
+        ]
+        self.assertEqual(codes.count("02232"), 1)
+        self.assertIn("02223", codes)
+        labels = [block["label"] for block in diplomado["blocks"]]
+        self.assertFalse(any("CÓDIGO ASIGNATURA" in label for label in labels))
+
+
 class RequirementCodesTests(unittest.TestCase):
     def test_code_only(self) -> None:
         codes, remainder = requirement_codes("03085 / 03086 / 03087 / 03303")

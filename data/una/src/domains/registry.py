@@ -148,6 +148,8 @@ class Registry:
     enrichment_term_code: str = ""
     post_associations: list[dict[str, Any]] = field(default_factory=list)
     wp_diagnostics: dict[str, Any] = field(default_factory=dict)
+    faculties: list[UnitRecord] = field(default_factory=list)
+    unit_faculty: dict[str, str] = field(default_factory=dict)
 
     def campus_codes(self) -> list[str]:
         return [campus.code for campus in self.campuses]
@@ -256,6 +258,8 @@ def build_post_associations(
             diagnostics["posts_without_unit"] += 1
             unit_code = ""
             unit_name = ""
+            faculty_code = ""
+            faculty_name = ""
         else:
             term_key_id = unit_term.get("id")
             if term_key_id not in term_codes:
@@ -265,6 +269,15 @@ def build_post_associations(
                 taken_codes.add(term_codes[term_key_id])
             unit_code = term_codes[term_key_id]
             unit_name = normalize_text(clean_wp_title(unit_term.get("name")))
+            root_term = _category_chain(unit_term, category_by_id)[-1]
+            root_key_id = root_term.get("id")
+            if root_key_id not in term_codes:
+                term_codes[root_key_id] = _unit_code_for_term(
+                    root_term, category_by_id, taken_codes
+                )
+                taken_codes.add(term_codes[root_key_id])
+            faculty_code = term_codes[root_key_id]
+            faculty_name = normalize_text(clean_wp_title(root_term.get("name")))
         campus_codes: list[str] = []
         unmapped = False
         for campus_id in post.get("campus") or []:
@@ -292,6 +305,8 @@ def build_post_associations(
                 "title": clean_wp_title((post.get("title") or {}).get("rendered")),
                 "unit_code": unit_code,
                 "unit_name": unit_name,
+                "faculty_code": faculty_code,
+                "faculty_name": faculty_name,
                 "campus_codes": sorted(campus_codes),
                 "grados": grados,
                 "handles": extract_dspace_handle_ids(content),
@@ -330,14 +345,25 @@ def build_registry(
     unit_names: dict[str, str] = {}
     unit_campus_sets: dict[str, set[str]] = {}
     campus_unit_sets: dict[str, set[str]] = {}
+    faculty_names: dict[str, str] = {}
+    faculty_campus_sets: dict[str, set[str]] = {}
+    unit_faculty: dict[str, str] = {}
     for assoc in associations:
         unit_code = assoc.get("unit_code") or ""
         if not unit_code:
             continue
         unit_names.setdefault(unit_code, assoc.get("unit_name") or unit_code)
+        faculty_code = assoc.get("faculty_code") or ""
+        if faculty_code:
+            unit_faculty[unit_code] = faculty_code
+            faculty_names.setdefault(
+                faculty_code, assoc.get("faculty_name") or faculty_code
+            )
         for campus_code in assoc.get("campus_codes", []):
             unit_campus_sets.setdefault(unit_code, set()).add(campus_code)
             campus_unit_sets.setdefault(campus_code, set()).add(unit_code)
+            if faculty_code:
+                faculty_campus_sets.setdefault(faculty_code, set()).add(campus_code)
 
     campuses = [
         CampusRecord(
@@ -354,6 +380,14 @@ def build_registry(
             campuses=sorted(unit_campus_sets.get(code, set())),
         )
         for code in sorted(unit_names)
+    ]
+    faculties = [
+        UnitRecord(
+            code=code,
+            name=faculty_names.get(code, code),
+            campuses=sorted(faculty_campus_sets.get(code, set())),
+        )
+        for code in sorted(faculty_names)
     ]
     modalities = [
         ModalityRecord(code=code, name=code, periods=periods)
@@ -422,4 +456,6 @@ def build_registry(
         enrichment_term_code=enrichment_code,
         post_associations=associations,
         wp_diagnostics=wp_diagnostics,
+        faculties=faculties,
+        unit_faculty=unit_faculty,
     )

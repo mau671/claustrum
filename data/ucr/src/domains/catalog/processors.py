@@ -133,6 +133,7 @@ def _plan_campuses(
 def process_catalog(
     registry: Registry,
     raw_dir: Path,
+    alt_manifest: dict[str, Any] | None = None,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, Any]],
@@ -140,7 +141,14 @@ def process_catalog(
     list[dict[str, Any]],
     dict[str, Any],
 ]:
-    """Return ``(courses, plans, unit_campuses, draw_outcomes, diagnostics)``."""
+    """Return ``(courses, plans, unit_campuses, draw_outcomes, diagnostics)``.
+
+    Per plan, sources are tried in order: CEA PDF (text + OCR ladder via
+    ``process_plan_pdf``), then each external alternative from
+    ``alt_manifest`` (text + OCR). The first complete draw with courses
+    wins; its source is recorded in the draw outcome. If nothing parses
+    completely the plan stays a shell (see module docstring).
+    """
     cea_payload = _load_json(raw_dir / "cea" / "cea.json") or {}
     cea_rows = cea_payload.get("rows") or []
     cortes_payload = _load_json(raw_dir / "cortes" / "cortes.json") or {}
@@ -209,6 +217,13 @@ def process_catalog(
         "partial_plans": 0,
         "download_failed_plans": 0,
         "courses_without_layout_relations": 0,
+        "alt_recovered_plans": 0,
+        "alt_attempted_plans": 0,
+        "url_variant_recovered": sum(
+            1
+            for record in planes_manifest.values()
+            if isinstance(record, dict) and record.get("variant_url")
+        ),
     }
 
     for external_id in sorted(groups):
@@ -237,13 +252,20 @@ def process_catalog(
         }
         plans[(unit, external_id)] = plan
 
-        # Pick the first successfully downloaded PDF for this plan.
-        downloaded_url = None
+        # Candidate sources in fallback order: CEA first (text + OCR ladder
+        # inside process_plan_pdf), then registered external alternatives.
+        candidates: list[tuple[str, str, Path]] = []
         for url in group["urls"]:
             entry = planes_manifest.get(url) or {}
             if entry.get("is_pdf") and entry.get("path"):
-                downloaded_url = url
+                candidates.append(("cea", url, Path(entry["path"])))
                 break
+        for alt in (alt_manifest or {}).get(external_id) or []:
+            if isinstance(alt, dict) and alt.get("is_pdf") and alt.get("path"):
+                candidates.append(
+                    (f"alt:{alt.get('label', '')}", str(alt.get("url", "")), Path(alt["path"]))
+                )
+
         outcome: dict[str, Any] = {
             "unit": unit,
             "externalPlanId": external_id,
@@ -251,52 +273,95 @@ def process_catalog(
             "campus_source": campus_source,
             "complete": False,
             "error": None,
+            "source": None,
+            "source_url": None,
         }
-        if downloaded_url is None:
-            outcome["error"] = "download_failed"
-            diagnostics["download_failed_plans"] += 1
-            draw_outcomes.append(outcome)
-            continue
-
-        pdf_path = Path((planes_manifest[downloaded_url] or {})["path"])
-        try:
-            parsed = process_plan_pdf(pdf_path)
-        except Exception as exc:  # noqa: BLE001 - per-plan isolation
-            outcome["error"] = f"parse_error:{type(exc).__name__}"
-            draw_outcomes.append(outcome)
-            continue
-        outcome["pages"] = parsed.pages
-        outcome["zero_text_pages"] = parsed.zero_text_pages
-        outcome["ocr_pages"] = parsed.ocr_pages
-        outcome["courses_parsed"] = len(parsed.courses)
-
-        if not parsed.has_text:
-            outcome["error"] = (
-                "image_only_ocr_failed" if parsed.ocr_available else "image_only_no_ocr"
+        parsed = None
+        cea_error: str | None = (
+            None
+            if any(label == "cea" for label, _url, _path in candidates)
+            else "download_failed"
+        )
+        attempts: list[dict[str, Any]] = []
+        for label, url, candidate_path in candidates:
+            try:
+                result = process_plan_pdf(candidate_path)
+            except Exception as exc:  # noqa: BLE001 - per-plan isolation
+                error = f"parse_error:{type(exc).__name__}"
+                attempts.append({"source": label, "url": url, "error": error})
+                if label == "cea":
+                    cea_error = error
+                continue
+            if not result.has_text:
+                error = (
+                    "image_only_ocr_failed"
+                    if result.ocr_available
+                    else "image_only_no_ocr"
+                )
+            elif not result.complete:
+                # Partially readable PDF (unreadable pages remain, or the
+                # document ends without its closing TOTAL): never publish
+                # levels from a partial draw.
+                error = (
+                    "partial_text_ocr_failed"
+                    if result.ocr_available
+                    else "partial_text_no_ocr"
+                )
+            elif not result.courses:
+                error = "no_courses_parsed"
+            else:
+                error = None
+            attempts.append(
+                {
+                    "source": label,
+                    "url": url,
+                    "error": error,
+                    "pages": result.pages,
+                    "zero_text_pages": result.zero_text_pages,
+                    "ocr_pages": result.ocr_pages,
+                    "blank_pages": result.blank_pages,
+                    "courses_parsed": len(result.courses),
+                }
             )
-            diagnostics["image_only_plans"] += 1
-            draw_outcomes.append(outcome)
-            continue
-        if not parsed.complete:
-            # Partially readable PDF (some pages without text even after
-            # OCR): publish only the shell so levels are never replaced
-            # with a partial draw.
-            outcome["error"] = (
-                "partial_text_ocr_failed"
-                if parsed.ocr_available
-                else "partial_text_no_ocr"
+            if label == "cea":
+                cea_error = error
+                outcome["pages"] = result.pages
+                outcome["zero_text_pages"] = result.zero_text_pages
+                outcome["ocr_pages"] = result.ocr_pages
+                outcome["blank_pages"] = result.blank_pages
+                outcome["courses_parsed"] = len(result.courses)
+            if error is None:
+                parsed = result
+                outcome["source"] = label
+                outcome["source_url"] = url
+                break
+
+        if any(attempt["source"] != "cea" for attempt in attempts):
+            diagnostics["alt_attempted_plans"] += 1
+
+        if parsed is None:
+            outcome["error"] = cea_error or (
+                attempts[-1]["error"] if attempts else "download_failed"
             )
-            diagnostics["partial_plans"] += 1
-            draw_outcomes.append(outcome)
-            continue
-        if not parsed.courses:
-            outcome["error"] = "no_courses_parsed"
+            if attempts:
+                outcome["attempts"] = attempts
+            if cea_error == "download_failed" or not candidates:
+                outcome["error"] = cea_error or "download_failed"
+                diagnostics["download_failed_plans"] += 1
+            elif cea_error and cea_error.startswith("image_only"):
+                diagnostics["image_only_plans"] += 1
+            elif cea_error and cea_error.startswith("partial"):
+                diagnostics["partial_plans"] += 1
             draw_outcomes.append(outcome)
             continue
 
         outcome["complete"] = True
-        if parsed.ocr_pages:
-            diagnostics["ocr_recovered_plans"] += 1
+        outcome["attempts"] = attempts
+        if outcome["source"] == "cea":
+            if parsed.ocr_pages:
+                diagnostics["ocr_recovered_plans"] += 1
+        else:
+            diagnostics["alt_recovered_plans"] += 1
 
         levels: dict[int, dict[str, Any]] = {}
         for course in parsed.courses:

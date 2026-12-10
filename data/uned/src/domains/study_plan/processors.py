@@ -41,6 +41,7 @@ from bs4 import BeautifulSoup
 from claustrum_publisher.text import normalize_academic_degree, normalize_text
 
 from src.domains.registry import Registry
+from src.domains.study_plan.flexible_sources import build_flexible_plan_00008
 
 _CODE_RE = re.compile(r"C[oó]digo:\s*(\d{5}|\*)")
 _CREDITS_RES = (
@@ -50,7 +51,9 @@ _CREDITS_RES = (
 )
 _REQ_RE = re.compile(r"[Rr]equisitos?:\s*(.+)$")
 _BLOQUE_RE = re.compile(r"^Bloque\b", re.IGNORECASE)
-_NIVEL_RE = re.compile(r"^Nivel de (.+?)(?:\s*\(.*\))?$")
+_NIVEL_RE = re.compile(
+    r"^Nivel de (Diplomado|Bachillerato|Licenciatura|Profesorado)\b", re.IGNORECASE
+)
 _DEGREE_WORDS = {
     "LICENCIATURA",
     "BACHILLERATO",
@@ -141,7 +144,9 @@ def external_plan_id(label: str, source_url: str) -> str:
     tokens = [
         token
         for token in normalize_text(label).replace(":", " ").split()
-        if token not in _DEGREE_WORDS and token != "NIVEL" and token != "DE"
+        if token not in _DEGREE_WORDS
+        and token not in ("NIVEL", "DE")
+        and any(ch.isalnum() for ch in token)
     ]
     if tokens:
         return "-".join(tokens)
@@ -243,7 +248,7 @@ def parse_plan_html(
             if nivel:
                 if current_label is not None:
                     collected.append((current_label, current_scope))
-                current_label = f"Nivel de {nivel.group(1)}"
+                current_label = f"Nivel de {nivel.group(1).capitalize()}"
                 current_scope = heading.parent or soup
         if current_label is not None:
             collected.append((current_label, current_scope))
@@ -272,7 +277,11 @@ def parse_plan_html(
     return plans, diagnostics
 
 
-_FICHA_COURSE_RE = re.compile(r"^(\d{5})\s+(.+)$")
+_FICHA_COURSE_RE = re.compile(
+    r"^(?:Módulo\s+(?P<mod>\S+)\s+)?(?P<code>\d{5})\s+(?P<rest>.+)$"
+)
+# BIT estructura curricular format: "<créditos> <nombre> (<código>) <req…>".
+_FICHA_CREDITS_FIRST_RE = re.compile(r"^(\d{1,2})\s+(.+?)\s*\((\d{5})\)\s*(.*)$")
 _FICHA_CREDIT_PAREN_RE = re.compile(r"\(\s*(\d+)\s*cr[eé]ditos?\s*\)")
 _FICHA_CREDIT_TOKEN_RE = re.compile(r"(?<!\d)(\d{1,2})(?!\d)")
 
@@ -304,9 +313,16 @@ def _parse_ficha_rest(rest: str) -> tuple[str, int | None, str]:
 
 def _ficha_block_label(line: str) -> str | None:
     text = line.strip()
+    folded = _fold(text)
+    if "codigo" in folded and "asignatura" in folded:
+        return None  # table header row, not a bloque heading
     if re.match(r"^Bloque\s+\S+", text, re.IGNORECASE):
         return text
-    if re.match(r"^[IVX]{1,4}$", text) or re.match(r"^[A-Z]$", text):
+    if (
+        re.match(r"^[IVX]{1,4}$", text)
+        or re.match(r"^[A-Z]$", text)
+        or re.match(r"^[A-Z]\d$", text)
+    ):
         return f"Bloque {text}"
     if text.lower().startswith("modalidad de trabajo final"):
         return text
@@ -325,6 +341,40 @@ def parse_ficha_lines(
         "non_course_items": 0,
         "non_course_texts": [],
     }
+    # Pre-join wrapped «Módulo X <código>» rows whose name/credits spill
+    # onto following lines (Licenciatura en Docencia ficha layout).
+    joined_lines: list[str] = []
+    idx = 0
+    while idx < len(lines):
+        current = lines[idx].strip()
+        if re.match(r"^Módulo\s+\S+\s+\d{5}\s*$", current):
+            parts = [current]
+            idx += 1
+            steps = 0
+            while idx < len(lines) and steps < 6:
+                nxt = lines[idx].strip()
+                steps += 1
+                if not nxt:
+                    idx += 1
+                    continue
+                if (
+                    _NIVEL_RE.match(nxt)
+                    or _ficha_block_label(nxt)
+                    or _FICHA_COURSE_RE.match(nxt)
+                    or _FICHA_CREDITS_FIRST_RE.match(nxt)
+                    or nxt.startswith(("Total", "("))
+                ):
+                    break
+                parts.append(nxt)
+                idx += 1
+                if re.fullmatch(r"\d{1,2}", nxt):
+                    break
+            joined_lines.append(" ".join(parts))
+            continue
+        joined_lines.append(lines[idx])
+        idx += 1
+    lines = joined_lines
+
     # nivel -> blocks
     segments: dict[str, dict[str, Any]] = {}
 
@@ -346,7 +396,7 @@ def parse_ficha_lines(
             continue
         nivel_match = _NIVEL_RE.match(line)
         if nivel_match:
-            current_nivel = f"Nivel de {nivel_match.group(1)}"
+            current_nivel = f"Nivel de {nivel_match.group(1).capitalize()}"
             ensure_segment(current_nivel)
             continue
         block_label = _ficha_block_label(line)
@@ -360,18 +410,36 @@ def parse_ficha_lines(
             diagnostics["wildcard_rows"] += 1
             continue
         course_match = _FICHA_COURSE_RE.match(line)
+        credits_first = None
         if not course_match:
-            continue
-        code = course_match.group(1)
-        rest = course_match.group(2).strip()
-        name, credits_value, requirements_raw = _parse_ficha_rest(rest)
-        requirements_raw = requirements_raw.rstrip(".")
+            credits_first = _FICHA_CREDITS_FIRST_RE.match(line)
+            if not credits_first:
+                continue
+        if credits_first is not None:
+            code = credits_first.group(3)
+            name = _clean_name(credits_first.group(2))
+            credits_value = int(credits_first.group(1))
+            requirements_raw = _clean(credits_first.group(4) or "").rstrip(".")
+            module_tag = None
+        else:
+            assert course_match is not None
+            code = course_match.group("code")
+            module_tag = course_match.group("mod")
+            rest = course_match.group("rest").strip()
+            name, credits_value, requirements_raw = _parse_ficha_rest(rest)
+            requirements_raw = requirements_raw.rstrip(".")
         credits_text = str(credits_value) if credits_value is not None else ""
         if not name:
             diagnostics["non_course_items"] += 1
             continue
         segment = ensure_segment(current_nivel)
         block = segment["_current"]
+        if module_tag:
+            module_label = f"Módulo {module_tag}"
+            if block is None or block["label"] != module_label:
+                block = {"label": module_label, "items": []}
+                segment["blocks"].append(block)
+                segment["_current"] = block
         if block is None:
             block = {"label": "(sin bloque)", "items": []}
             segment["blocks"].append(block)
@@ -391,12 +459,35 @@ def parse_ficha_lines(
         if requirements_raw:
             diagnostics["items_with_requirements"] += 1
 
+    # Rows extracted before the first «Nivel de …» heading belong to the
+    # first nivel segment (pypdf page order); merge them in instead of
+    # emitting a duplicate unlabeled plan. Duplicates by (bloque, código)
+    # are dropped.
+    if "" in segments and len(segments) > 1:
+        empty_segment = segments.pop("")
+        target_label = next(iter(segments))
+        target = segments[target_label]
+        existing = {
+            item["code"] for block in target["blocks"] for item in block["items"]
+        }
+        merged_blocks: list[dict[str, Any]] = []
+        for block in empty_segment["blocks"]:
+            kept = [
+                item for item in block["items"] if item["code"] not in existing
+            ]
+            if kept:
+                merged_blocks.append({"label": block["label"], "items": kept})
+        target["blocks"] = merged_blocks + target["blocks"]
+
     plans: list[dict[str, Any]] = []
     for segment in segments.values():
         blocks = [b for b in segment["blocks"] if b["items"]]
         if not blocks:
             continue
-        label = segment["label"] or urlparse(source_url).path
+        label = (
+            segment["label"]
+            or urlparse(source_url).path.rstrip("/").split("/")[-1].removesuffix(".pdf")
+        )
         plans.append(
             {
                 "label": label,
@@ -518,6 +609,7 @@ def _canonical_plan(
         "campuses": sorted(registry.campus_codes()),
         "levels": levels,
         "relations": relations,
+        "sourceRoute": raw_plan.get("route", ""),
     }
 
 
@@ -547,10 +639,15 @@ def process_study_plans(
         "duplicate_plan_keys": [],
         "pdf_fallback_pages": 0,
         "failed_plan_draws": [],
+        "plans_by_route": {},
+        "duplicate_sources": 0,
+        "flexible_plan_codes": [],
+        "flexible_elective_block": 0,
     }
     courses: dict[str, dict[str, Any]] = {}
     plans: list[dict[str, Any]] = []
     seen_plan_keys: set[tuple[str, str]] = set()
+    seen_pdf_source_urls: set[str] = set()
     if not manifest_path.exists():
         diagnostics["failed_plan_draws"].append(
             {"unit": "", "externalPlanId": None, "error": "planes_manifest_missing"}
@@ -566,6 +663,14 @@ def process_study_plans(
         if entry.get("status") != "ok":
             diagnostics["pages_error"] += 1
             continue
+        # One ficha PDF often covers several career codes (e.g. Ciencias
+        # Policiales 00068/00102/00103): parse each source URL once.
+        if entry.get("kind") == "pdf" and url:
+            if url in seen_pdf_source_urls:
+                diagnostics["duplicate_sources"] += 1
+                continue
+            seen_pdf_source_urls.add(url)
+        entry_route = str(entry.get("route") or "html-browser")
         raw_plans: list[dict[str, Any]] = []
         if entry.get("html_file"):
             html = (raw_dir / "planes" / entry["html_file"]).read_text(
@@ -573,13 +678,18 @@ def process_study_plans(
             )
             raw_plans, page_diag = parse_plan_html(html, school=school, source_url=url)
             _merge_diagnostics(diagnostics, page_diag)
+            for raw_plan in raw_plans:
+                raw_plan["route"] = entry_route
         if not raw_plans and entry.get("pdf_files"):
             diagnostics["pdf_fallback_pages"] += 1
+            pdf_route = entry_route if "pdf" in entry_route else "pdf"
             for pdf_name in entry["pdf_files"]:
                 pdf_plans, page_diag = parse_ficha_pdf(
                     raw_dir / "planes" / pdf_name, school=school, source_url=url
                 )
                 _merge_diagnostics(diagnostics, page_diag)
+                for raw_plan in pdf_plans:
+                    raw_plan["route"] = pdf_route
                 raw_plans.extend(pdf_plans)
         if not raw_plans:
             diagnostics["pages_error"] += 1
@@ -596,5 +706,21 @@ def process_study_plans(
             plan = _canonical_plan(raw_plan, registry, courses, diagnostics)
             plans.append(plan)
             diagnostics["plans"] += 1
+            by_route = diagnostics["plans_by_route"]
+            by_route[plan["sourceRoute"]] = by_route.get(plan["sourceRoute"], 0) + 1
+    # Declarative flexible plan (00008 Estudios Universitarios): its
+    # official plan is free-choice by design, so it is published from the
+    # registered flexible source, never as a failed draw.
+    flexible_plan = build_flexible_plan_00008(registry, courses, diagnostics)
+    flexible_key = (flexible_plan["unit"], flexible_plan["externalPlanId"])
+    if flexible_key not in seen_plan_keys:
+        seen_plan_keys.add(flexible_key)
+        plans.append(flexible_plan)
+        diagnostics["plans"] += 1
+        by_route = diagnostics["plans_by_route"]
+        route_name = flexible_plan["sourceRoute"]
+        by_route[route_name] = by_route.get(route_name, 0) + 1
+        diagnostics["flexible_plan_codes"].append("00008")
+
     plans.sort(key=lambda row: (row["unit"], row["externalPlanId"]))
     return [courses[code] for code in sorted(courses)], plans, diagnostics

@@ -33,10 +33,10 @@ REQUEST_DELAY_SECONDS = 0.2
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (1.0, 2.0)
 
-_COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,4})\s*-?\s*(\d{3}[A-Z]?)\b")
-_SPLIT_CODE_RE = re.compile(r"^([A-Z]{2,4})(\d{3})([A-Z]?)$")
+_COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,4})\s*-?\s*(\d{3,4}[A-Z]{0,2})\b")
+_SPLIT_CODE_RE = re.compile(r"^([A-Z]{2,4})(\d{3,4})([A-Z]{0,2})$")
 _CREDITS_RE = re.compile(r"([\d]+(?:\.\d+)?)\s*Horas cr[eé]dito", re.IGNORECASE)
-_TITLE_RE = re.compile(r"^([A-Z]{2,4})\s+(\d{3}[A-Z]?)\s*-\s*(.+)$", re.MULTILINE)
+_TITLE_RE = re.compile(r"^([A-Z]{2,4})\s+(\d{3,4}[A-Z]{0,2})\s*-\s*(.+)$", re.MULTILINE)
 _LUGARES_RE = re.compile(r"Lugares[\s\S]{0,60}?(\d+)\s+(\d+)\s+(\d+)")
 _DISJUNCTION_RE = re.compile(r"(\bo\b|\|)", re.IGNORECASE)
 
@@ -101,9 +101,24 @@ def parse_course_detail_html(html_text: str) -> dict[str, Any]:
         if code not in seen:
             seen.add(code)
             prereq_codes.append(code)
+    # Faculty/division line: the "<Org> División" line right after the
+    # "Tipos de Horario:" value (e.g. "Facult. de Exactas y Naturales
+    # División", "Centro de Estudios Generales División").
+    faculty = ""
+    for index, line in enumerate(lines):
+        if line.lower().startswith("tipos de horario"):
+            for following in lines[index + 1 : index + 11]:
+                if following.strip().lower().startswith("atributos"):
+                    break
+                folded = following.strip().upper()
+                if folded.endswith("DIVISIÓN") or folded.endswith("DIVISION"):
+                    faculty = following.strip().rsplit(None, 1)[0].strip()
+                    break
+            break
     return {
         "credits": credits,
         "name": name,
+        "faculty": faculty,
         "prereq_codes": prereq_codes,
         "prereq_text": prereq_text,
         "has_disjunction": bool(prereq_codes and _DISJUNCTION_RE.search(prereq_text)),
@@ -165,10 +180,9 @@ class Banner8Client:
         assert last_error is not None  # noqa: S101 - attempts >= 1
         raise last_error
 
-    def fetch_course_detail(self, code: str, term_code: str) -> dict[str, Any]:
-        subject, number, _suffix = split_course_code(code)
-        # Banner 8 course numbers take digits only (spike 11); the suffix
-        # letter of codes such as QUY515L is kept in our catalog code.
+    def _course_detail_page(
+        self, subject: str, number: str, term_code: str
+    ) -> dict[str, Any]:
         html_text = self._get_html(
             COURSE_DETAIL_PATH,
             {
@@ -177,7 +191,47 @@ class Banner8Client:
                 "crse_numb_in": number,
             },
         )
-        parsed = parse_course_detail_html(html_text)
+        return parse_course_detail_html(html_text)
+
+    @staticmethod
+    def _detail_is_empty(detail: dict[str, Any]) -> bool:
+        return (
+            detail.get("credits") is None
+            and not detail.get("name")
+            and not detail.get("faculty")
+        )
+
+    def fetch_course_detail(
+        self, code: str, term_code: str, fallback_term_code: str | None = None
+    ) -> dict[str, Any]:
+        subject, number, suffix = split_course_code(code)
+        # Spike 11 queried digits only (QUY515L-style lab suffixes share the
+        # theory page). Suffixed special courses (IDX010O, BIJ002OP) only
+        # exist under their full number, so when the digits query returns
+        # "No hay cursos" we retry with the full suffixed number, then at
+        # the fallback term (courses offered only in CICLO II, e.g. ND*).
+        parsed = self._course_detail_page(subject, number, term_code)
+        if self._detail_is_empty(parsed) and suffix:
+            retried = self._course_detail_page(
+                subject, f"{number}{suffix}", term_code
+            )
+            if not self._detail_is_empty(retried):
+                parsed = retried
+        if (
+            self._detail_is_empty(parsed)
+            and fallback_term_code
+            and fallback_term_code != term_code
+        ):
+            candidates = [number]
+            if suffix:
+                candidates.append(f"{number}{suffix}")
+            for candidate_number in candidates:
+                retried = self._course_detail_page(
+                    subject, candidate_number, fallback_term_code
+                )
+                if not self._detail_is_empty(retried):
+                    parsed = retried
+                    break
         parsed["code"] = normalize_course_code(code)
         parsed["subject"] = subject
         parsed["number"] = number
@@ -193,7 +247,12 @@ class Banner8Client:
         return parsed
 
     def fetch_many_course_details(
-        self, codes: list[str], term_code: str, *, workers: int = 4
+        self,
+        codes: list[str],
+        term_code: str,
+        *,
+        workers: int = 4,
+        fallback_term_code: str | None = None,
     ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
         """Fetch many course details; returns ``(details, errors)``."""
         details: dict[str, dict[str, Any]] = {}
@@ -201,7 +260,11 @@ class Banner8Client:
 
         def fetch(code: str) -> tuple[str, dict[str, Any] | None, str | None]:
             try:
-                return code, self.fetch_course_detail(code, term_code), None
+                return (
+                    code,
+                    self.fetch_course_detail(code, term_code, fallback_term_code),
+                    None,
+                )
             except Exception as exc:  # noqa: BLE001 - errors counted by caller
                 return code, None, f"{type(exc).__name__}: {exc}"
 

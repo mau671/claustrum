@@ -23,6 +23,7 @@ from src.domains.study_plan.processors import apply_course_enrichment
 from src.university import UNIVERSITY
 from src.workflows.download_workflow import DEFAULT_CONCURRENCY
 from src.workflows.download_workflow import download_course_enrichment
+from src.workflows.download_workflow import download_offering_course_details
 from src.workflows.download_workflow import download_offerings
 from src.workflows.download_workflow import download_registry
 from src.workflows.download_workflow import download_study_plans
@@ -197,12 +198,18 @@ def run(
                 f"[catalog] banner8 course details term={registry.enrichment_term_code}",
                 flush=True,
             )
+            fallback_term_code = (
+                f"{year}20"
+                if registry.enrichment_term_code != f"{year}20"
+                else f"{year}10"
+            )
             details, detail_errors, fetch_diagnostics = (
                 download_course_enrichment(
                     raw_dir,
                     [str(course["code"]) for course in courses],
                     registry.enrichment_term_code,
                     workers=DEFAULT_CONCURRENCY,
+                    fallback_term_code=fallback_term_code,
                 )
             )
             courses = add_stub_courses(courses, details)
@@ -255,6 +262,23 @@ def run(
                     f"sections={download_report.sections_for_term(term_code)}",
                     flush=True,
                 )
+            offering_details = download_offering_course_details(
+                raw_dir,
+                registry.enrichment_term_code,
+                workers=DEFAULT_CONCURRENCY,
+                known_codes=set(details),
+                fallback_term_code=fallback_term_code,
+            )
+            faculty_by_course: dict[str, str] = {}
+            for source_details in (details, offering_details):
+                for code, detail in source_details.items():
+                    faculty = str(detail.get("faculty") or "")
+                    if faculty:
+                        faculty_by_course[code] = faculty
+            print(
+                f"[offering] courses with banner8 faculty={len(faculty_by_course)}",
+                flush=True,
+            )
             offerings, coverage, diagnostics, extra_courses, derived_rels = (
                 process_offerings(
                     raw_dir,
@@ -263,6 +287,7 @@ def run(
                     courses,
                     plans,
                     crn_capacities=download_report.crn_capacities,
+                    course_faculties=faculty_by_course,
                 )
             )
             known_codes = {str(course["code"]) for course in courses}
@@ -282,7 +307,8 @@ def run(
                 f"crnCapacityErrors={download_report.crn_detail_errors} "
                 f"invalidGroups={diagnostics['skipped_invalid_group']} "
                 f"invalidMeetings={diagnostics['skipped_invalid_meeting']} "
-                f"unmappedCampus={diagnostics['skipped_unmapped_campus']}",
+                f"unmappedCampus={diagnostics['skipped_unmapped_campus']} "
+                f"unitSources={diagnostics.get('unit_resolution', {}).get('by_source', {})}",
                 flush=True,
             )
 

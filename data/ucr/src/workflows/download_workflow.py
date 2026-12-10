@@ -15,6 +15,7 @@ from typing import Any
 from src.domains.offering.models import GuideOutcome
 from src.domains.offering.models import OfferingDownloadReport
 from src.domains.registry import Registry
+from src.domains.study_plan.alt_sources import ALT_SOURCES
 from src.domains.registry import TermKey
 from src.domains.registry import parse_calendario_events
 from src.infra.pdf import extract_page_texts
@@ -132,9 +133,111 @@ def download_study_plans(
     with ThreadPoolExecutor(max_workers=max(concurrency, 1)) as executor:
         for url, record in executor.map(fetch, enumerate(sorted(urls))):
             manifest[url] = record
+
+    # URL variants: some CEA links point at ``<codigo>-<plan>_rotated.pdf``
+    # files that do not exist (404) while the unrotated twin does (measured:
+    # 600503-2_rotated.pdf -> 404, 600503-2.pdf -> 200 complete PDF). Retry
+    # failed downloads with each generated variant; a successful variant is
+    # recorded under the original CEA URL with ``variant_url`` set.
+    variant_recovered = 0
+    failed = [url for url, record in manifest.items() if not record.get("is_pdf")]
+    for position, url in enumerate(failed):
+        for variant in url_variants(url):
+            if variant == url:
+                continue
+            client = CeaClient()
+            try:
+                dest = dest_dir / f"plan_variant_{len(manifest) + position:03d}.pdf"
+                record = client.download_plan_pdf(variant, dest)
+            finally:
+                client.close()
+            if record.get("is_pdf"):
+                record = {**record, "variant_url": variant, "requested_url": url}
+                manifest[url] = record
+                variant_recovered += 1
+                print(f"[study_plan] variant recovered: {url} -> {variant}", flush=True)
+                break
+
     ok = sum(1 for record in manifest.values() if record.get("is_pdf"))
     _write_json(raw_dir / "cea" / "planes_manifest.json", manifest)
-    print(f"[study_plan] downloaded pdf={ok}/{len(manifest)}", flush=True)
+    print(
+        f"[study_plan] downloaded pdf={ok}/{len(manifest)} "
+        f"variant_recovered={variant_recovered}",
+        flush=True,
+    )
+
+
+def url_variants(url: str) -> list[str]:
+    """Deterministic CEA URL variants for a failed plan download.
+
+    Measured shapes: strip the ``_rotated`` suffix before ``.pdf`` (the
+    600503-2 case). Query strings are preserved.
+    """
+    variants: list[str] = []
+    if "_rotated.pdf" in url:
+        variants.append(url.replace("_rotated.pdf", ".pdf", 1))
+    return variants
+
+
+def download_plan_fallbacks(
+    raw_dir: Path,
+    external_plan_ids: list[str] | None = None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+) -> dict[str, Any]:
+    """Download external alternative PDFs from the alt-source registry.
+
+    Only plans listed in ``ALT_SOURCES`` (optionally restricted to
+    ``external_plan_ids``) are fetched, into ``raw_dir/alt/``. Returns (and
+    persists) ``{externalPlanId: [{label, url, path, is_pdf}]}``. The
+    catalog processor tries an alternative only when the CEA draw stayed
+    incomplete (CEA texto -> CEA OCR -> alternativa texto -> OCR alt).
+    """
+    requested = (
+        sorted(set(external_plan_ids))
+        if external_plan_ids is not None
+        else sorted(ALT_SOURCES)
+    )
+    tasks: list[tuple[str, dict[str, Any]]] = []
+    for external_id in requested:
+        for candidate in ALT_SOURCES.get(external_id) or []:
+            tasks.append((external_id, candidate))
+    manifest: dict[str, Any] = {external_id: [] for external_id in requested}
+
+    dest_dir = raw_dir / "alt"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    def fetch(task: tuple[int, str, dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+        idx, external_id, candidate = task
+        client = CeaClient()
+        try:
+            dest = dest_dir / f"alt_{idx:03d}.pdf"
+            record = client.download_plan_pdf(candidate["url"], dest)
+        finally:
+            client.close()
+        return external_id, {
+            "label": candidate.get("label", ""),
+            "url": candidate["url"],
+            "path": record.get("path"),
+            "is_pdf": bool(record.get("is_pdf")),
+            "status": record.get("status"),
+        }
+
+    indexed = [
+        (idx, external_id, candidate)
+        for idx, (external_id, candidate) in enumerate(tasks)
+    ]
+    with ThreadPoolExecutor(max_workers=max(concurrency, 1)) as executor:
+        for external_id, record in executor.map(fetch, indexed):
+            manifest.setdefault(external_id, []).append(record)
+    _write_json(raw_dir / "alt" / "alt_manifest.json", manifest)
+    ok = sum(
+        1
+        for records in manifest.values()
+        for record in records
+        if record.get("is_pdf")
+    )
+    print(f"[study_plan] alt downloads ok={ok}/{len(tasks)}", flush=True)
+    return manifest
 
 
 def _term_for_ciclo(year: int, ciclo: int) -> TermKey:

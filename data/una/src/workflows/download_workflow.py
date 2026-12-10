@@ -17,6 +17,7 @@ from src.domains.offering.models import OfferingDownloadReport
 from src.domains.offering.models import SubjectOutcome
 from src.domains.registry import Registry
 from src.infra.una_api.endpoints.banner8 import Banner8Client
+from src.infra.una_api.endpoints.banner8 import split_course_code
 from src.infra.una_api.endpoints.banner9 import SUBJECT_SLEEP_SECONDS
 from src.infra.una_api.endpoints.banner9 import Banner9Client
 from src.infra.una_api.endpoints.calendar import CalendarClient
@@ -70,6 +71,7 @@ def download_course_enrichment(
     term_code: str,
     *,
     workers: int = DEFAULT_CONCURRENCY,
+    fallback_term_code: str | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str], dict[str, Any]]:
     """Fetch Banner 8 course details for plan codes plus prereq targets.
 
@@ -79,7 +81,7 @@ def download_course_enrichment(
     client = Banner8Client()
     try:
         details, errors = client.fetch_many_course_details(
-            codes, term_code, workers=workers
+            codes, term_code, workers=workers, fallback_term_code=fallback_term_code
         )
         targets = sorted(
             {
@@ -91,7 +93,10 @@ def download_course_enrichment(
         )
         if targets:
             more_details, more_errors = client.fetch_many_course_details(
-                targets, term_code, workers=workers
+                targets,
+                term_code,
+                workers=workers,
+                fallback_term_code=fallback_term_code,
             )
             details.update(more_details)
             errors.update(more_errors)
@@ -235,3 +240,89 @@ def download_offerings(
             encoding="utf-8",
         )
     return report
+
+
+def download_offering_course_details(
+    raw_dir: Path,
+    term_code: str,
+    *,
+    workers: int = DEFAULT_CONCURRENCY,
+    known_codes: set[str] | None = None,
+    fallback_term_code: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Fetch Banner 8 details for every offered course code.
+
+    One request per distinct (subject, digits) pair — suffix variants such
+    as ``EIF100``/``EIF100O`` share the same Banner 8 page, whose faculty
+    line the unit resolver uses for offering-only courses. Returns details
+    keyed by every offered course code.
+    """
+    groups: dict[tuple[str, str], list[str]] = {}
+    sections_dir = raw_dir / "banner9" / "sections"
+    if sections_dir.exists():
+        for path in sorted(sections_dir.glob("*.json")):
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                continue
+            for section in payload.get("sections", []) or []:
+                if not isinstance(section, dict):
+                    continue
+                subject = str(section.get("subject") or "")
+                number = str(section.get("courseNumber") or "").strip()
+                if not subject or not number:
+                    continue
+                code = f"{subject}{number}"
+                try:
+                    subj, digits, _suffix = split_course_code(code)
+                except ValueError:
+                    continue
+                groups.setdefault((subj, digits), []).append(code)
+    known = known_codes or set()
+    if known:
+        groups = {
+            key: codes
+            for key, codes in groups.items()
+            if not any(
+                code in known or f"{key[0]}{key[1]}" in known for code in codes
+            )
+        }
+    representatives = [sorted(codes)[0] for codes in groups.values()]
+    client = Banner8Client()
+    try:
+        details, errors = client.fetch_many_course_details(
+            representatives,
+            term_code,
+            workers=workers,
+            fallback_term_code=fallback_term_code,
+        )
+    finally:
+        client.close()
+    broadcast: dict[str, dict[str, Any]] = {}
+    for codes in groups.values():
+        representative = sorted(codes)[0]
+        detail = details.get(representative)
+        if detail is None:
+            continue
+        for code in codes:
+            broadcast[code] = detail
+    banner8_dir = raw_dir / "banner8"
+    banner8_dir.mkdir(parents=True, exist_ok=True)
+    (banner8_dir / "offering_course_details.json").write_text(
+        json.dumps(
+            {
+                "term": term_code,
+                "requested_groups": len(groups),
+                "details": broadcast,
+                "errors": errors,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    print(
+        f"[offering] banner8 course details groups={len(groups)} "
+        f"codes={len(broadcast)} errors={len(errors)}",
+        flush=True,
+    )
+    return broadcast

@@ -24,6 +24,7 @@ from src.domains.registry import build_registry
 from src.university import UNIVERSITY
 from src.workflows.download_workflow import DEFAULT_CONCURRENCY
 from src.workflows.download_workflow import download_offerings
+from src.workflows.download_workflow import download_plan_fallbacks
 from src.workflows.download_workflow import download_registry
 from src.workflows.download_workflow import download_study_plans
 
@@ -245,9 +246,15 @@ def run(
                 registry,
                 concurrency=DEFAULT_CONCURRENCY,
             )
+            # External alternatives (VD resolutions) are fetched up front;
+            # the catalog processor only uses them when the CEA draw
+            # (text + OCR ladder) stayed incomplete for that plan.
+            alt_manifest = download_plan_fallbacks(
+                raw_dir, concurrency=DEFAULT_CONCURRENCY
+            )
 
             courses, plans, unit_campuses, draw_outcomes, catalog_diagnostics = (
-                process_catalog(registry, raw_dir)
+                process_catalog(registry, raw_dir, alt_manifest)
             )
             modalities, terms = process_academic_period(registry)
             print(

@@ -77,11 +77,41 @@ verificación de este pipeline:
   (Ciencias de la Educación). Carrera nacional: cada plan se asocia a las
   **41 sedes** (`study_plan_campus` completo) porque ninguna fuente restringe
   el plan por sede.
-- **Planes (dual)**: (a) HTML por escuela — ECEN sirve las pestañas por
-  cohorte tras Radware (Firefox pasa; `requests` rebota a captcha) y ECE vive
-  bajo `www.uned.ac.cr/ece/…`; (b) fichas PDF profesiográficas por carrera
-  (`/sites/…/*.pdf`, descarga directa por `requests`, pypdf limpio). Se usa
-  el HTML si parsea; la ficha solo como fallback por página. Estructura:
+- **Planes (multi-vía)**: por carrera se intentan en orden, registrando la
+  vía que rindió en el manifiesto y en `sourceRoute` de cada plan publicado:
+  1. `html-requests` — HTML directo por `requests` (ECEN sirve las pestañas
+     por cohorte; ECE vive bajo `www.uned.ac.cr/ece/…`).
+  2. `html-browser` — Firefox headless cuando el contenido es un desafío
+     Radware (detección por contenido `perfdrive`/`captcha`, no por status),
+     con warmup en la raíz del host y un reintento.
+  3. `seed-pdf` — registro semilla versionado
+     (`src/domains/study_plan/seed_sources.py`): URLs de fichas cosechadas
+     por búsqueda web (dic-2026) y verificadas en vivo (200 + código de
+     carrera en el texto). **Preceden a la adivinación de patrones**: una URL
+     semilla verificada siempre se intenta antes que una plantilla.
+  4. `pdf` — fichas profesiográficas directas por `requests` (rutas bajo
+     `/sites/<escuela>/files/content/documents/…` y `www.uned.ac.cr/sites/
+     default/files/…` sí pasan; medido ECEN 613 KB, ECA `FP_<Carrera>.pdf` y
+     ECE `<carrera>_profesiografica<AAAA>.pdf` 200 directos). Las URLs salen
+     de (a) URLs conocidas confirmadas por sondeo, (b) plantillas de nombre
+     por escuela probadas contra el servidor (primer `%PDF` gana y queda
+     registrado), y (c) enlaces PDF cosechados de cualquier página que sí
+     cargó (índices/menús/pies de carrera).
+  ECSH Bibliotecología NTIC (`00093`): la ficha semilla es la **ed. 2025**
+  (plan modificado vigente desde II-2025); reemplaza a la ed. 2021 anterior.
+  Las fichas de edición ≤2022 que rindan quedan marcadas en
+  `catalogCoverage.warnings` (`stale_ficha_edition`) sin bloquear.
+  Las carreras se enumeran desde el instructivo pp. 21–23 («Carreras y
+  programas»: 47 líneas de grado — ECA 8, ECE 7, ECEN 15, ECSH 17), así el
+  descubrimiento no depende de que un índice escolar pase Radware. Se usa
+  el HTML si parsea; la ficha solo como fallback por página/carrera.
+  **Reintento entre corridas**: si una escuela queda bloqueada, el pipeline
+  la marca incompleta en `catalogCoverage` (`complete=false`, huecos por
+  carrera/sitio), no borra nada (los PUT de campus por plan caen a unión
+  aditiva y el contenido de planes no se reemplaza sin draw), y la próxima
+  corrida reintenta todas las vías; la ventana de Radware es intermitente
+  por IP/hora, así que una carrera bloqueada hoy puede rendir mañana.
+  Estructura:
   bloques → niveles (`level_number` secuencial por bloque; los bloques sin
   ningún curso con código —p. ej. el Bloque II de solo comodines del plan
   viejo— se omiten y la secuencia se comprime), cursos con código
@@ -140,16 +170,53 @@ verificación de este pipeline:
   `catalogCoverage`, `offeringDiagnostics` por scope y el estado
   `last-published.json` (con skip solo tras corrida completa) espejan a ITCR.
 
+## Cobertura de planes por vía (medida)
+
+Declaradas en el instructivo: **47 líneas de carrera de grado** (ECA 8,
+ECE 7, ECEN 15, ECSH 17; 46 nombres distintos). La vía que rindió cada
+plan queda en `sourceRoute` del plan y en el manifiesto de descarga.
+Corrida viva 2026-12-11 con ruta `seed-pdf` (61 min de descarga; sin
+publicar; HTML bloqueado hoy en las 4 escuelas — captcha por contenido
+en los 12 seeds y en las candidatas HTML de las 47 carreras):
+
+| Escuela | Declaradas | Carreras con plan hoy | Planes (niveles) | Vías que rindieron |
+|---|---|---|---|---|
+| ECA | 8 | **8** | 15 | `pdf` (`FP_<Carrera>.pdf`; Banca ed. 2023) + `seed-pdf` (Adm. Empresas ed. 2022) |
+| ECE | 7 | **7** | 15 | `pdf` (fichas www 2023–2026) + `seed-pdf` (Docencia 2026, Estudios Sociales 2026) |
+| ECEN | 15 | **15** | 26 | `seed-pdf` (11 carreras cosechadas: fichas 2023–2026) + `pdf` (4 con patrón) |
+| ECSH | 17 | **17** | 23 | `seed-pdf` (fichas 2023–2026; Bibliotecología NTIC ed. 2025 vigente) + `flexible-plan` (00008) |
+
+Total hoy: **47/47 carreras → 79 planes** (`seed-pdf` 45, `pdf` 33,
+`flexible-plan` 1), 1 647 ítems de plan parseados desde fichas (sin
+duplicar fichas compartidas entre códigos: Policiales/Criminológicas/
+Francés cubren 3 códigos cada una), 1 290 cursos de planes.
+ECSH 00008 Estudios Universitarios se publica por fuente declarativa
+`flexible-plan` (`src/domains/study_plan/flexible_sources.py`): su plan
+oficial es flexible por diseño — 120 créditos de libre elección de la
+oferta regular (Diplomado/Bachillerato, sin cupo restringido; ~30 por
+escuela, máximo 60 convalidados) con 18 créditos de Humanidades dentro
+de los 30 de ECSH. Se modela con los niveles literales de la fuente:
+Ciclo I (12 cr, 9 cursos concretos por área), Ciclo II (6 cr, 7 cursos)
+y un nivel de libre elección vacío intencional (102 cr) diagnosticado
+como `flexible_elective_block` en coverage — no es un hueco: la ausencia
+de malla fija ES el plan. Advertencias de vigencia
+(`stale_ficha_edition`, ed. ≤2022): ECA 00004 y ECSH 00111.
+
+Regresión ECEN Ing. Informática: por HTML son **2 planes / 21 ítems**
+(`2016-2026` + `IIC-2026`, verificado contra la captura real del spike);
+hoy la vía viva que rindió es la ficha PDF 2024 (plan 2016, 8 ítems),
+porque el HTML está bloqueado en esta ventana.
+
 ## Limitaciones explícitas
 
 1. **Radware/perfdrive** en el HTML público `*.uned.ac.cr` (incl. `www` /
-   ECE): `requests` rebota a captcha; Firefox pasa ECEN pero el veredicto es
-   intermitente por IP/hora (medido 2026-12-10: una corrida completa obtuvo
-   captcha en las 4 semillas ECEN y en ECSH/ECA/ECE incluso vía Firefox,
-   aunque el spike había pasado ECEN días antes). Las fichas PDF bajo
-   `/sites/` y `rg.` no están
-   tras el bloqueo. Una escuela cuyo índice no se pueda descubrir degrada a
-   huecos de cobertura (`catalogCoverage`), nunca a borrados.
+   ECE): el veredicto es intermitente por IP/hora (medido: la misma página
+   ECEN pasó por `requests` y minutos después devolvió captcha en requests,
+   Firefox y Chromium). La mitigación es la cadena multi-vía: HTML requests
+   → HTML navegador → fichas PDF directas (que no pasan por el bloqueo). Si
+   ninguna vía rinde una carrera hoy, degrada a hueco de cobertura
+   (`catalogCoverage` incompleto) sin borrar nada y se reintenta en la
+   próxima corrida (ver «Reintento entre corridas» arriba).
 2. **Comodines** `**Asignatura de otra especialidad` (sin código): se omiten
    con diagnóstico; no se crea curso fantasma.
 3. **Requisitos no-curso** («Aprobar Solicitud de Tema TFG», «Aprobado todo

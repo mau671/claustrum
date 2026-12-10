@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from src.domains.registry import Registry
+from src.domains.registry import Registry, load_careers
 from src.infra.uned_api.endpoints.horarios import download_horarios
 from src.infra.uned_api.endpoints.instructivo import download_instructivo
 from src.infra.uned_api.endpoints.planes import download_study_plans
@@ -44,7 +44,11 @@ def download_sigoa_year(raw_dir: Path, year: int) -> None:
 
 
 def download_plans(raw_dir: Path, registry: Registry) -> None:
-    download_study_plans(raw_dir, schools=registry.unit_codes())
+    download_study_plans(
+        raw_dir,
+        schools=registry.unit_codes(),
+        careers=load_careers(raw_dir),
+    )
 
 
 def download_horarios_sweep(raw_dir: Path, registry: Registry, year: int) -> None:

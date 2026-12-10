@@ -193,6 +193,115 @@ def parse_sedes_from_lines(lines: list[str]) -> list[dict[str, str]]:
     return sorted(sedes, key=lambda row: row["code"])
 
 
+_CAREER_LINE_RE = re.compile(
+    r"^(?P<name>.+?)\s+(?P<code>\d{5})\s+"
+    r"(?P<grado>Diplomado|Bachillerato|Licenciatura|Profesorado|Maestría|Doctorado)\b"
+)
+_GRADO_WORDS_RE = re.compile(r"Diplomado|Bachillerato|Licenciatura|Profesorado")
+_SCHOOL_HEADING_RE = re.compile(r"^ESCUELA DE (.+?) CÓDIGO")
+_CAREER_SKIP_TOKENS = (
+    "Acreditada",
+    "Certificada",
+    "Iberoaméricana",
+    "Revisar plan",
+    "Para ingresar se requiere",
+)
+
+
+def _school_code_from_heading(heading: str) -> str:
+    folded = normalize_text(heading)
+    for code, name in SCHOOLS:
+        if normalize_text(name) in folded:
+            return code
+    return ""
+
+
+def parse_careers_from_lines(lines: list[str]) -> list[dict[str, Any]]:
+    """Parse the instructivo «Carreras y programas» grado listings (pp. 21-23).
+
+    Returns one row per declared degree career:
+    ``{school, name, code, grados}``. Posgrado sections are skipped;
+    wrapped career names are joined; accreditation continuations and
+    no-grado program lines (e.g. Programa de Humanidades) are ignored.
+    This enumeration drives plan discovery when a school index is blocked.
+    """
+    careers: list[dict[str, Any]] = []
+    school = ""
+    in_posgrado = False
+    pending: list[str] = []
+    started = False
+    for raw_line in lines:
+        line = re.sub(r"\s+", " ", raw_line.replace("\xa0", " ")).strip()
+        if not line:
+            continue
+        if line == "Carreras y programas":
+            started = True
+            continue
+        if not started:
+            continue
+        if "Avisos generales" in line and len(line) < 40:
+            break
+        if line.startswith("POSGRADOS ESCUELA"):
+            in_posgrado = True
+            pending = []
+            continue
+        heading = _SCHOOL_HEADING_RE.match(line)
+        if heading:
+            school = _school_code_from_heading(line)
+            in_posgrado = False
+            pending = []
+            continue
+        if not school or in_posgrado:
+            continue
+        if line.startswith(
+            ("Instructivo de matrícula", "(", "CÓDIGO GRADO", "PROGRAMA CÓDIGO")
+        ) or line.isdigit():
+            continue
+        # Career lines may carry accreditation suffixes on the same line;
+        # try the career pattern before applying continuation-line skips.
+        match = _CAREER_LINE_RE.match(line)
+        if match:
+            grado_zone = line[match.end("code") :]
+            grados = [
+                token.capitalize()
+                for token in re.findall(
+                    r"Diplomado|Bachillerato|Licenciatura|Profesorado",
+                    grado_zone,
+                    flags=re.IGNORECASE,
+                )
+            ]
+            name = re.sub(r"\s+", " ", " ".join([*pending, match.group("name")])).strip()
+            pending = []
+            if name:
+                careers.append(
+                    {
+                        "school": school,
+                        "name": name,
+                        "code": match.group("code"),
+                        "grados": grados,
+                    }
+                )
+            continue
+        if re.search(r"\d{5}\s*$", line):
+            # No-grado program line (e.g. Programa de Humanidades 00119):
+            # flush pending wrapped-name fragments without emitting.
+            pending = []
+            continue
+        if any(token in line for token in _CAREER_SKIP_TOKENS):
+            # Accreditation continuation of the previous career row.
+            continue
+        pending.append(line)
+    return careers
+
+
+def load_careers(raw_dir: Path) -> list[dict[str, Any]]:
+    """Parse declared degree careers from this run's instructivo PDF."""
+    pdf_path = raw_dir / "instructivo" / "instructivo.pdf"
+    if not pdf_path.exists():
+        return []
+    return parse_careers_from_lines(_extract_pdf_lines(pdf_path))
+
+
 def _extract_pdf_lines(pdf_path: Path) -> list[str]:
     from pypdf import PdfReader  # deferred: only registry build needs it
 

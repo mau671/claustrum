@@ -24,7 +24,7 @@ from src.domains.registry import Registry
 
 _ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
 _PREFIX_RE = re.compile(r"^([IVXLCDM]+|\d+)\s+([IVXLCDM]+|\d+)\s+(.*)$")
-_CODE_RE = re.compile(r"\b([A-Z]{2,4})\s*-?\s*(\d{3}[A-Z]?)\b")
+_CODE_RE = re.compile(r"\b([A-Z]{2,4})\s*-?\s*(\d{3,4}[A-Z]{0,2})\b")
 _TRAILING_TOKEN_RE = re.compile(r"^\d+(?:[.,]\d+)?[A-Z]?$")
 _DIGITS_PREFIX_RE = re.compile(r"^(\d+)")
 _WHITESPACE_RE = re.compile(r"\s+")

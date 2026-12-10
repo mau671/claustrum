@@ -24,6 +24,7 @@ from typing import Any
 from claustrum_publisher.text import normalize_text
 
 from src.domains.registry import Registry
+from src.domains.study_plan.flexible_sources import FLEXIBLE_PLAN_CODES, OFFICIAL_URL
 from src.domains.study_plan.processors import process_study_plans
 from src.infra.uned_api.endpoints.sigoa import load_sigoa_rows
 
@@ -135,7 +136,11 @@ def process_catalog(
     courses = [merged[code] for code in sorted(merged)]
 
     for plan in plans:
-        plan["modality"] = _infer_plan_modality(plan, course_modalities, diagnostics)
+        # Preset modalities (flexible-plan source) are authoritative.
+        if not plan.get("modality"):
+            plan["modality"] = _infer_plan_modality(
+                plan, course_modalities, diagnostics
+            )
         plan["campuses"] = sorted(registry.campus_codes())
 
     unit_campuses = [
@@ -161,8 +166,12 @@ def build_catalog_coverage(
     manifest_path = raw_dir / "planes" / "planes_manifest.json"
     failed_draws: list[dict[str, Any]] = []
     gaps: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    flexible_plans: list[dict[str, Any]] = []
     if plan_diagnostics:
         for entry in plan_diagnostics.get("failed_plan_draws", []) or []:
+            if str(entry.get("career_code", "")) in FLEXIBLE_PLAN_CODES:
+                continue
             failed_draws.append(
                 {
                     "unit": entry.get("unit", ""),
@@ -186,13 +195,56 @@ def build_catalog_coverage(
                         "error": status,
                     }
                 )
-            elif status in ("captcha", "error") and entry.get("url"):
+            elif (
+                status in ("captcha", "error")
+                and entry.get("url")
+                and str(entry.get("career_code", "")) not in FLEXIBLE_PLAN_CODES
+            ):
                 failed_draws.append(
                     {
                         "unit": entry.get("school", ""),
                         "externalPlanId": None,
+                        "career_code": entry.get("career_code", ""),
                         "error": f"{status}:{entry.get('url', '')}",
                         "complete": False,
+                    }
+                )
+            if str(entry.get("career_code", "")) in FLEXIBLE_PLAN_CODES:
+                flexible_plans.append(
+                    {
+                        "career_code": entry.get("career_code", ""),
+                        "externalPlanId": entry.get("career_code", ""),
+                        "sourceRoute": "flexible-plan",
+                        "sourceUrl": OFFICIAL_URL,
+                        "attempt_status": status,
+                    }
+                )
+                warnings.append(
+                    {
+                        "kind": "flexible_elective_block",
+                        "unit": entry.get("school", ""),
+                        "career_code": entry.get("career_code", ""),
+                        "detail": (
+                            "Official plan is free-choice: Humanidades "
+                            "levels carry the concrete module courses; the "
+                            "elective remainder is intentionally empty."
+                        ),
+                    }
+                )
+            edition_year = entry.get("edition_year")
+            if (
+                status == "ok"
+                and entry.get("kind") == "pdf"
+                and isinstance(edition_year, int)
+                and edition_year <= 2022
+            ):
+                warnings.append(
+                    {
+                        "kind": "stale_ficha_edition",
+                        "unit": entry.get("school", ""),
+                        "career_code": entry.get("career_code", ""),
+                        "url": entry.get("url", ""),
+                        "edition_year": edition_year,
                     }
                 )
     complete = not failed_draws and not gaps
@@ -203,4 +255,6 @@ def build_catalog_coverage(
         "plan_draws_complete": not failed_draws,
         "failed_plan_draws": failed_draws,
         "gaps": gaps,
+        "warnings": warnings,
+        "flexible_plans": flexible_plans,
     }

@@ -1,0 +1,11 @@
+Bloque Código Asignatura Créditos Requisitos
+02232 Introducción a la Educación Primaria 3
+00388 Fundamentos del Currículum 3
+Nivel de Diplomado
+Bloque Código Asignatura Créditos Requisitos
+A
+02232 Introducción a la Educación Primaria 3
+02223 Inglés Instrumental para Educadores I 3
+Nivel de Bachillerato (Poseer el título de Diplomado)
+G
+00154 Didáctica General II 3 02232

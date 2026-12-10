@@ -18,11 +18,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.infra.pdf import BLANK_INK_MAX_FRACTION
+from src.infra.pdf import OCR_CONFIGS
 from src.infra.pdf import extract_layout_texts
 from src.infra.pdf import extract_page_texts
 from src.infra.pdf import is_zero_text
 from src.infra.pdf import ocr_available
 from src.infra.pdf import ocr_pdf_page
+from src.infra.pdf import page_ink_fraction
 
 COURSE_RE = re.compile(r"^([A-Z]{1,4}(?:-\d{3,4}|-(?:I{1,3}|II|IV|V)?|-))\s+(.+)$")
 ANO_RE = re.compile(r"^(PRIMER|SEGUNDO|TERCER|CUARTO|QUINTO|SEXTO|SÉPTIMO|OCTAVO|NOVENO|DÉCIMO)\s+AÑO")
@@ -274,42 +277,40 @@ class PlanParseResult:
     ocr_pages: list[int] = field(default_factory=list)
     ocr_available: bool = False
     unresolved_zero_pages: list[int] = field(default_factory=list)
+    # Zero-text pages proven blank (white or table-rule remnants only) by
+    # the rendered-ink check. They never block completeness when the
+    # document shows its closing TOTAL, but a truncated PDF whose missing
+    # pages are blank (e.g. CEA 420201-2 pp. 6-10) stays incomplete so the
+    # caller can fall back to an alternative source.
+    blank_pages: list[int] = field(default_factory=list)
+    pages_with_text: int = 0
+    has_closing_total: bool = False
 
     @property
     def has_text(self) -> bool:
         """True when at least one page has text after any OCR recovery."""
-        return self.pages > 0 and len(self.unresolved_zero_pages) < self.pages
+        return self.pages_with_text > 0
 
     @property
     def complete(self) -> bool:
-        """True when no page is left without text (draw fully readable)."""
-        return self.pages > 0 and not self.unresolved_zero_pages
+        """True when the draw is fully readable.
+
+        Blank pages are tolerated only when the document closes with a
+        TOTAL line; otherwise blank trailing pages may mean a truncated
+        source and the draw stays incomplete.
+        """
+        if self.pages <= 0 or self.unresolved_zero_pages:
+            return False
+        if self.blank_pages and not self.has_closing_total:
+            return False
+        return True
 
 
-def process_plan_pdf(path: Path, *, use_ocr: bool = True) -> PlanParseResult:
-    """Parse one CEA plan PDF (plain + layout, OCR for image-only pages)."""
-    page_texts = extract_page_texts(path)
-    result = PlanParseResult(pages=len(page_texts), ocr_available=ocr_available())
-    zero_pages = [idx + 1 for idx, text in enumerate(page_texts) if is_zero_text(text)]
-    result.zero_text_pages = len(zero_pages)
-    result.unresolved_zero_pages = list(zero_pages)
+CLOSING_TOTAL_RE = re.compile(r"^TOTAL\b", re.M)
+SUBTOTAL_LINE_RE = re.compile(r"^SUBTOTAL\b", re.M)
 
-    guarded_pages = set(range(1, len(page_texts) + 1))
-    if zero_pages and use_ocr and result.ocr_available:
-        for page_number in zero_pages:
-            ocr_text = ocr_pdf_page(path, page_number)
-            if ocr_text and not is_zero_text(ocr_text):
-                page_texts[page_number - 1] = ocr_text
-                result.ocr_pages.append(page_number)
-                guarded_pages.discard(page_number)
-                result.unresolved_zero_pages.remove(page_number)
 
-    courses = parse_plan_plain_pages(
-        page_texts,
-        guarded_pages=guarded_pages,
-        ocr_pages=set(result.ocr_pages),
-    )
-
+def _attach_layout(courses: list[dict[str, Any]], path: Path) -> None:
     layout_texts = extract_layout_texts(path)
     layout_slices = parse_plan_layout_slices(layout_texts)
     queues: dict[str, deque[dict[str, Any]]] = {}
@@ -325,5 +326,119 @@ def process_plan_pdf(path: Path, *, use_ocr: bool = True) -> PlanParseResult:
             course["credits"] = _credits_int(layout["cred_slice"]) or _credits_int(
                 layout["cred_slice"].split()[-1] if layout["cred_slice"].split() else None
             )
+
+
+def process_plan_pdf(path: Path, *, use_ocr: bool = True) -> PlanParseResult:
+    """Parse one plan PDF (plain + layout, OCR ladder for image pages).
+
+    Zero-text pages are OCRed with the measured config ladder
+    (``OCR_CONFIGS``); a page whose OCR text yields no courses at all is
+    retried with the next config (e.g. CEA 120307: psm 3 returns garbage
+    sideways text, psm 6 at 300 dpi recovers the table). Pages still empty
+    after the ladder are ink-checked: blank/template-remnant pages are
+    recorded in ``blank_pages`` instead of blocking the draw (see
+    ``PlanParseResult.complete``).
+    """
+    page_texts = extract_page_texts(path)
+    result = PlanParseResult(pages=len(page_texts), ocr_available=ocr_available())
+    zero_pages = [idx + 1 for idx, text in enumerate(page_texts) if is_zero_text(text)]
+    result.zero_text_pages = len(zero_pages)
+    result.unresolved_zero_pages = list(zero_pages)
+    result.pages_with_text = len(page_texts) - len(zero_pages)
+
+    guarded_pages = set(range(1, len(page_texts) + 1))
+    config_index: dict[int, int] = {}
+
+    def _ocr_at(page_number: int, index: int) -> str:
+        dpi, psm = OCR_CONFIGS[index]
+        return ocr_pdf_page(path, page_number, dpi=dpi, psm=psm) or ""
+
+    if zero_pages and use_ocr and result.ocr_available:
+        for page_number in zero_pages:
+            for index in range(len(OCR_CONFIGS)):
+                ocr_text = _ocr_at(page_number, index)
+                if ocr_text and not is_zero_text(ocr_text):
+                    page_texts[page_number - 1] = ocr_text
+                    config_index[page_number] = index
+                    if page_number not in result.ocr_pages:
+                        result.ocr_pages.append(page_number)
+                    guarded_pages.discard(page_number)
+                    if page_number in result.unresolved_zero_pages:
+                        result.unresolved_zero_pages.remove(page_number)
+                    break
+
+    def _parse() -> list[dict[str, Any]]:
+        return parse_plan_plain_pages(
+            page_texts,
+            guarded_pages=guarded_pages,
+            ocr_pages=set(result.ocr_pages),
+        )
+
+    courses = _parse()
+
+    # Parse-aware retry: OCR text that parses to zero courses may be a bad
+    # config's garbage (wrong orientation/blocking), and OCR that collapses
+    # every course into one level while the document shows several
+    # SUBTOTAL blocks has probably mangled the ciclo context lines.
+    # Advance each OCR page one ladder step and re-parse (keeping the best
+    # result by distinct levels, then course count).
+    def _score(parsed: list[dict[str, Any]]) -> tuple[int, int]:
+        return (len({course["level_number"] for course in parsed}), len(parsed))
+
+    def _needs_retry(parsed: list[dict[str, Any]]) -> bool:
+        if not parsed:
+            return True
+        if len({course["level_number"] for course in parsed}) > 1:
+            return False
+        return len(SUBTOTAL_LINE_RE.findall("\n".join(page_texts))) >= 2
+
+    if use_ocr and result.ocr_available and _needs_retry(courses):
+        best_courses = courses
+        best_texts = list(page_texts)
+        best_config = dict(config_index)
+        for _round in range(len(OCR_CONFIGS) - 1):
+            advanced = False
+            for page_number in list(result.ocr_pages):
+                index = config_index.get(page_number, 0)
+                if index + 1 >= len(OCR_CONFIGS):
+                    continue
+                ocr_text = _ocr_at(page_number, index + 1)
+                if ocr_text and not is_zero_text(ocr_text):
+                    page_texts[page_number - 1] = ocr_text
+                    config_index[page_number] = index + 1
+                    advanced = True
+            if not advanced:
+                break
+            retried = _parse()
+            if _score(retried) > _score(best_courses):
+                best_courses = retried
+                best_texts = list(page_texts)
+                best_config = dict(config_index)
+            if retried and not _needs_retry(retried):
+                best_courses = retried
+                best_texts = list(page_texts)
+                best_config = dict(config_index)
+                break
+        page_texts = best_texts
+        config_index = best_config
+        courses = best_courses
+
+    result.pages_with_text = sum(1 for text in page_texts if not is_zero_text(text))
+    result.has_closing_total = bool(
+        CLOSING_TOTAL_RE.search("\n".join(page_texts))
+    )
+
+    # Blank-page check for pages OCR could not read at all.
+    if result.unresolved_zero_pages:
+        still_unresolved: list[int] = []
+        for page_number in result.unresolved_zero_pages:
+            ink = page_ink_fraction(path, page_number)
+            if ink is not None and ink < BLANK_INK_MAX_FRACTION:
+                result.blank_pages.append(page_number)
+            else:
+                still_unresolved.append(page_number)
+        result.unresolved_zero_pages = still_unresolved
+
+    _attach_layout(courses, path)
     result.courses = courses
     return result

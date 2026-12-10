@@ -187,13 +187,40 @@ cobertura (ver «Cobertura»).
   por texto a `SA`/`HS`; códigos ajenos al registro — p. ej. `XL` Limón,
   que solo existe en `get_campus` y sin secciones en CICLO — quedan sin
   campus y se cuentan en `skipped_unmapped_campus`).
-- **Unidad de la oferta**: Banner 9 no trae la escuela, así que se resuelve
-  por cadena: (1) unidad(es) del curso en los planes DSpace (si es única;
-  si hay varias, la que coincida con la descripción de la materia o la
-  más frecuente), (2) coincidencia de la descripción de la materia
-  (`"Informática -EIF"`) contra los nombres de unidad WP sin el prefijo
-  «Escuela de», (3) unidad derivada con código = materia (se agrega su
-  relación unidad–sede y se cuenta en diagnósticos).
+- **Unidad de la oferta** (Banner 9 no trae la escuela; precedencia
+  plan → facultad → descripción, con telemetría por grupo en
+  `offeringDiagnostics.unit_resolution`):
+  1. **Membresía en planes** (fuente más fuerte): si el curso es de nivel
+     en planes de exactamente una unidad WP, esa es la unidad. Para
+     cursos de servicio en planes de varias unidades: (a) **afinidad de
+     materia-madre** — gana la unidad cuyos planes contienen más cursos
+     con el prefijo de la materia del curso ofertado (p. ej. `MAT` →
+     la escuela cuyos planes incluyen más `MAT*`); si persiste el
+     empate, (b) **desempate por facultad Banner 8**: se conservan solo
+     las candidatas hijas de la facultad del curso.
+  2. **Facultad Banner 8**: `p_disp_course_detail` trae la línea
+     `<organización> División` (p. ej. `Facult. de Exactas y Naturales
+     División`, `Centro de Estudios Generales División`,
+     `Sede Región Chorotega División`). Se resuelve contra las unidades
+     raíz WP (facultades/centros/sedes de la taxonomía) por contención
+     de tokens normalizados (expande abreviaturas `Facult.`, `Inv. Doc.
+     Ex. Art. CIDEA`, `Región→Regional`); exige mejor puntaje único
+     ≥ 0,6. Este detalle se pide para cursos de plan **y** para los
+     cursos solo-oferta (un request por par materia+dígitos).
+  3. **Descripción de la materia** contra nombres de unidad WP
+     normalizados por tokens (sin acentos ni stopwords): solo como
+     desempate, nunca como única evidencia fuerte.
+  4. **Organización Banner 8 consistente** (`banner_org`): si el crudo
+     de facultad/organización de Banner 8 es un único valor en ≥ 2
+     cursos con detalle exitoso de la materia (p. ej. `PROM` →
+     «Órganos superiores», sin equivalente WP), se crea la unidad
+     administradora del pipeline con código = materia y nombre =
+     descripción Banner 9 en capitalización normal («Promoción
+     Estudiantil»), con `unitCampuses` de los campus ofertados; el
+     crudo queda en diagnósticos.
+  5. Solo si nada resuelve: unidad derivada por código de materia, con
+     la causa contada por materia en `unit_resolution.ambiguous`
+     (`multi_plan_tie`, `faculty_unmapped`, `no_sources`).
 - Cursos ofertados que no están en ningún plan (servicio, generales,
   optativos) **no se descartan**: se publican como cursos extra del
   catálogo con nombre del título Banner 9 y créditos de `creditHourLow`.
@@ -214,7 +241,8 @@ el spike (secuencial, n=25); con este pipeline (pool de 4 workers y
 ritmo 0,2 s por worker) el costo amortizado medido en una muestra de
 24 CRN reales fue **0,136 s/sección, 24/24 con capacidad y 0 errores**.
 La verificación real 2026 lo confirmó: **4.838/4.838 secciones con
-capacidad y 0 errores** dentro de los 30m06s totales de dos términos.
+capacidad y 0 errores** dentro de los 34m13s totales de dos términos
+(incluye el pase de facultad por curso de oferta).
 Para un año completo (≈9–11 mil secciones estimadas) el pase suma
 ≈20–25 min. Ese costo se considera aceptable para una corrida semanal y
 por eso el default es **activado**; con `--no-with-banner8-details` las
@@ -358,45 +386,52 @@ Resultados medidos contra el censo de los spikes (202620: 2.412
 secciones/154 materias; 202610: 2.426/150; profesor ≈99,7%;
 `seatsAvailable` 100%; room ≈58%; building ≈70%):
 
-- **Tiempo total (2 términos, con Banner 8 CRN activo): 30m06s** —
-  incluye WP, 142 ítems DSpace (164 PDFs), 3.927 detalles de curso
-  Banner 8, el censo Banner 9 completo y 4.838 detalles CRN.
-- **Secciones exactas al censo**: 202610 = **2.426** (150 materias) y
-  202620 = **2.412** (154 materias), **0 materias fallidas** en ambos
-  términos. En el snapshot quedan 2.418 y 2.411 grupos (9 secciones
-  descartadas por grupo/duplicado inválido, contadas en
-  `skipped_invalid_group`; 42 reuniones inválidas contadas aparte).
+- **Tiempo total (2 términos, con Banner 8 CRN activo): 34m13s** —
+  incluye WP, 142 ítems DSpace (164 PDFs), 3.995 detalles de curso
+  Banner 8 del catálogo más 625 grupos de cursos solo-oferta, el censo
+  Banner 9 completo y 4.837 detalles CRN.
+- **Secciones contra el censo**: 202620 = **2.412** (154 materias,
+  exacto) y 202610 = **2.425** en esta corrida (2.426 en las corridas
+  previas de la misma semana: una sección cambió en Banner entre
+  corridas), **0 materias fallidas**. En el snapshot quedan 2.418 y
+  2.411 grupos (8 secciones descartadas por grupo/duplicado inválido,
+  contadas en `skipped_invalid_group`; 42 reuniones inválidas contadas
+  aparte).
 - **Profesor por grupo**: CICLO I 99,9% y CICLO II 99,7% (idéntico al
   censo 99,9/99,7). **Aula**: con classroom 74,0%/69,7% y con sala
   (edificio–sala) 61,8%/57,9% — el censo midió edificio 73,9/69,7 y
   sala 61,7/57,8.
-- **Capacidad real Banner 8: 4.838/4.838 secciones con capacidad > 0 y
+- **Capacidad real Banner 8: 4.829/4.829 grupos con capacidad > 0 y
   0 errores** en el pase por CRN (con el default activado).
 - Catálogo: **140 posts WP → 8 campus, 43 unidades WP, 162 planes**
   (desde 164 PDFs; 66 maestrías, 60 bachilleratos, 28 licenciaturas,
-  2 doctorados, 1 diplomado, 5 sin grado inferible), **3.582 filas de
-  plan con código** (1.136 sin código omitidas y contadas, 145
-  duplicadas), **4.604 cursos** en el snapshot (3.927 tras el
-  enriquecimiento Banner 8: 3.050 pedidos + stubs, **0 errores**, 1.135
-  cursos con disyunción en prerrequisitos) y **6.612 relaciones**
+  2 doctorados, 1 diplomado, 5 sin grado inferible), **3.640 filas de
+  plan con código** (1.048 sin código omitidas y contadas, 176
+  duplicadas), **4.664 cursos** en el snapshot (3.995 tras el
+  enriquecimiento Banner 8: 3.108 pedidos + stubs, **0 errores**, 1.149
+  cursos con disyunción en prerrequisitos) y **6.684 relaciones**
   `PREREQUISITE`. 9 planes quedaron sin niveles (brochures y formatos
   de posgrado sin filas parseables), también contados.
-- Oferta: **3.539 ofertas**, **426 scopes de cobertura, todos
-  completos**, 677 cursos solo-oferta incorporados al catálogo,
+- Oferta: **3.539 ofertas**, **268 scopes de cobertura, todos
+  completos**, 669 cursos solo-oferta incorporados al catálogo,
   0 secciones sin campus mapeable.
-- **Limitación medida — unidades derivadas por materia**: Banner 9 no
-  trae la escuela y la descripción de la materia no siempre coincide
-  con el nombre de la unidad WP (siglas, «y/de» de más, áreas de
-  Estudios Generales). En esta corrida 100 de las 139 unidades de la
-  oferta son derivadas por materia (24% de los grupos; el resto usa
-  unidades WP vía planes o descripción). Son válidas para publicar
-  (relación unidad–sede derivada incluida), pero mejorar el match
-  descripción→unidad es trabajo futuro recomendado antes de activar
-  borrados masivos en producción.
-- Snapshot de verificación: `data/una/data/snapshot.json` (5,65 MB,
-  sha256 `d26c70ce…`, ignorado por git; términos CICLO I/II con sus
-  4 eventos de calendario cada uno). El publisher no se ejercitó contra
-  la API real (sin env a propósito); su contrato está cubierto por
+- **Resolución de unidad por grupo (telemetría `unit_resolution`)**:
+  `plan` **3.361 (69,6%)**, `facultad` **1.407 (29,1%)**,
+  `descripcion` **0**, `banner_org` **61 (1,3%)**, `materia` **0**.
+  Antes del resolver plan→facultad, 1.155 grupos (23,9%) caían en
+  unidad derivada por materia. El residual `PROM` se modela con la
+  cuarta fuente `banner_org`: Banner 8 lo clasifica consistentemente
+  bajo «Órganos superiores» (sin equivalente WP) en ≥ 2 cursos, así
+  que la unidad del pipeline es `PROM` / «Promoción Estudiantil» con
+  relaciones en los campus ofertados (HO, HB). Las 8
+  facultades/centros WP usados incluyen Estudios Generales, CIDE,
+  CIDEA y las 5 facultades.
+- Snapshot de verificación: `data/una/data/snapshot.json` (ignorado por
+  git, sha256 `51482e3b…`). En esta corrida el calendario de Registro
+  sirvió su variante sin año (warning en log, términos sin eventos);
+  la adjunción de eventos está verificada aparte (4 por término CICLO
+  cuando la página trae el año). El publisher no se ejercitó contra la
+  API real (sin env a propósito); su contrato está cubierto por
   `tests/test_publisher_una.py`.
 
 ## Pruebas

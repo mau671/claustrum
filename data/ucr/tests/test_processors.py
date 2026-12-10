@@ -177,7 +177,7 @@ class CatalogProcessorTests(unittest.TestCase):
                 "path": "/tmp/fake-510201.pdf",
             },
         }
-        readable = PlanParseResult(pages=2, zero_text_pages=0)
+        readable = PlanParseResult(pages=2, zero_text_pages=0, pages_with_text=2)
         readable.courses = [
             {
                 "code": "TM1100",
@@ -208,6 +208,7 @@ class CatalogProcessorTests(unittest.TestCase):
                 "src.domains.catalog.processors.process_plan_pdf",
                 side_effect=fake_process,
             ):
+
                 courses, plans, unit_campuses, draw_outcomes, diagnostics = (
                     process_catalog(_registry(), raw_dir)
                 )
@@ -243,6 +244,75 @@ class CatalogProcessorTests(unittest.TestCase):
         self.assertFalse(coverage["complete"])
         self.assertEqual(diagnostics["image_only_plans"], 1)
         self.assertEqual(diagnostics["plans_from_cea_sedes"], 1)
+
+
+class AltFallbackTests(unittest.TestCase):
+    def test_alt_recovery_evidencia_y_diagnosticos(self) -> None:
+        from src.workflows.download_workflow import url_variants
+
+        self.assertEqual(
+            url_variants("https://cea.ucr.ac.cr/images/planes/Sedes_Regionales/600503-2_rotated.pdf"),
+            ["https://cea.ucr.ac.cr/images/planes/Sedes_Regionales/600503-2.pdf"],
+        )
+        self.assertEqual(url_variants("https://cea.ucr.ac.cr/x/420201-2.pdf"), [])
+
+        manifest = {
+            "https://cea.ucr.ac.cr/images/planes/Artes/Artes_Dramaticas/110103-1.pdf": {
+                "is_pdf": True,
+                "path": "/tmp/fake-110103.pdf",
+            },
+            "https://cea.ucr.ac.cr/images/planes/Salud/Medicina/510201-1.pdf?rvn=1": {
+                "is_pdf": True,
+                "path": "/tmp/fake-510201.pdf",
+            },
+        }
+        # CEA arroja un dibujo parcial (incompleto); la alternativa VD, completo.
+        partial = PlanParseResult(
+            pages=10, zero_text_pages=5, pages_with_text=5,
+            unresolved_zero_pages=[6, 7, 8, 9, 10], ocr_available=True,
+        )
+        partial.courses = [{"code": "FA0001", "name": "X", "level_number": 1,
+                            "level_label": "I CICLO", "credits": 3, "weekly_hours": 3,
+                            "layout_req": None, "layout_corr": None}]
+        complete_alt = PlanParseResult(pages=4, zero_text_pages=0, pages_with_text=4)
+        complete_alt.courses = [
+            {"code": "FA0001", "name": "CURSO ALT", "level_number": 1,
+             "level_label": "I CICLO", "credits": 3, "weekly_hours": 3,
+             "layout_req": None, "layout_corr": None}
+        ]
+
+        def fake_process(path: Path, *, use_ocr: bool = True) -> PlanParseResult:
+            return complete_alt if "alt" in str(path) else partial
+
+        alt_manifest = {
+            "110103-1": [
+                {
+                    "label": "VD-13859-2026 estructura",
+                    "url": "https://vd.ucr.ac.cr/sites/default/files/x.pdf",
+                    "path": "/tmp/alt-110103.pdf",
+                    "is_pdf": True,
+                }
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            raw_dir = Path(temp_dir)
+            _write_catalog_fixture(raw_dir, manifest)
+            with mock.patch(
+                "src.domains.catalog.processors.process_plan_pdf",
+                side_effect=fake_process,
+            ):
+                _courses, plans, _uc, outcomes, diagnostics = process_catalog(
+                    _registry(), raw_dir, alt_manifest
+                )
+
+        by_id = {plan["externalPlanId"]: plan for plan in plans}
+        self.assertEqual(len(by_id["110103-1"]["levels"]), 1)
+        outcome = next(o for o in outcomes if o.get("externalPlanId") == "110103-1")
+        self.assertTrue(outcome["complete"])
+        self.assertTrue(str(outcome["source"]).startswith("alt:"))
+        self.assertIn("vd.ucr.ac.cr", outcome["source_url"])
+        self.assertEqual(diagnostics["alt_recovered_plans"], 1)
+        self.assertEqual(diagnostics["alt_attempted_plans"], 1)
 
 
 if __name__ == "__main__":

@@ -62,15 +62,25 @@ def goto_with_retries(page: Any, url: str, tries: int = 5) -> bool:
     return False
 
 
-def fetch_html(browser: Any, url: str, wait_ms: int = 15000) -> dict[str, Any]:
+def fetch_html(
+    browser: Any,
+    url: str,
+    wait_ms: int = 15000,
+    warmup_url: str | None = None,
+) -> dict[str, Any]:
     """Fetch one Radware-protected page through Firefox.
 
     Returns ``{status, title, html, error}``; ``status`` is ``"ok"``,
-    ``"captcha"`` (Radware challenge page) or ``"error"``.
+    ``"captcha"`` (Radware challenge page) or ``"error"``. With
+    ``warmup_url`` the same page first dwells on the host root (Radware
+    validation cookies from a passing page sometimes carry to the target).
     """
     page = new_page(browser)
     result: dict[str, Any] = {"status": "error", "title": "", "html": "", "error": ""}
     try:
+        if warmup_url:
+            goto_with_retries(page, warmup_url, tries=2)
+            page.wait_for_timeout(4000)
         if not goto_with_retries(page, url):
             result["error"] = "goto_failed_after_retries"
             return result

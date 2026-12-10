@@ -166,15 +166,44 @@ diagnóstico en `catalogCoverage.diagnostics`):
 - **Aula**: texto crudo tras la hora de fin (p. ej.
   `0201 EG - ESTUDIOS GENERALES`) como `classroom`; `-` o vacío → `null`.
 - **Planes solo-imagen** (~18 % de los PDF del CEA): si hay `tesseract` +
-  `pdftoppm`, las páginas sin texto se OCR-ean (`eng`) y el plan se parsea
-  con ese texto (sin relaciones por layout en las páginas OCR; el contexto
-  año/ciclo acepta las lecturas típicas del OCR, p. ej. `ANO` sin tilde o
-  `1 CICLO`). Si el OCR no está disponible, deja páginas ilegibles o el
-  parseo no encuentra cursos, el plan se publica como cáscara
-  (plan + asociaciones de sedes, sin niveles/cursos/relaciones) y queda en
-  `failed_plan_draws` de `catalogCoverage`: el publisher no reemplaza su
-  contenido destructivamente. Lo mismo aplica a PDF parcialmente legibles
-  cuyas páginas sin texto no se pudieron OCR-ear.
+  `pdftoppm`, las páginas sin texto se OCR-ean (`eng`; no hay datos `spa`
+  en el entorno y no se instalan paquetes del sistema) con una escalera
+  medida de configuraciones — `(300 dpi, psm 6)` → `(200 dpi, psm 3)` →
+  `(300 dpi, psm 4)` — y reintento parse-aware (si el OCR no produce
+  cursos, o colapsa todo a un nivel pese a haber varios `SUBTOTAL`, la
+  página avanza un escalón). El plan se parsea con ese texto (sin
+  relaciones por layout en las páginas OCR; el contexto año/ciclo acepta
+  las lecturas típicas del OCR, p. ej. `ANO` sin tilde o `1 CICLO`).
+  Páginas que quedan vacías tras la escalera se verifican por tinta
+  renderizada (`pdftoppm -gray`): si la página está en blanco o solo trae
+  restos de líneas de tabla, cuenta como página en blanco y no bloquea el
+  dibujo cuando el documento cierra con su línea `TOTAL`; si trae tinta
+  real ilegible, o el documento no cierra, el dibujo queda incompleto.
+- **Cadena de fallbacks por plan** (en orden): CEA texto → CEA OCR →
+  fuente alternativa externa (texto) → OCR de la alternativa → cáscara
+  segura. Las alternativas viven en `src/domains/study_plan/alt_sources.py`
+  (URLs verificadas de Vicerrectoría de Docencia, `vd.ucr.ac.cr`, con el
+  código/plan exactos) y la fuente ganadora queda registrada por plan en
+  `catalogCoverage` (`source`, `source_url`, `attempts[]` con el error de
+  cada intento). Además, las descargas CEA que fallan reintentan variantes
+  de URL (quitar el sufijo `_rotated`: medido en `600503-2`, 404 → 200 con
+  el PDF completo). Si ninguna fuente produce un dibujo completo con
+  cursos, el plan se publica como cáscara (plan + asociaciones, sin
+  niveles) en `failed_plan_draws`: el publisher nunca reemplaza su
+  contenido destructivamente.
+- **Rescate de las 6 cáscaras originales** (verificado por plan): 
+  `600503-2` por variante de URL sin `_rotated` (57 cursos, con capa de
+  texto); `420201-2` completo en la propia CEA (las 84 líneas están en
+  pp. 1-5; pp. 6-10 en blanco real; la estructura VD-13859-2026/CEA-29-2026
+  de `vd.ucr.ac.cr` es el mismo documento y queda registrada como
+  alternativa); `340703-3` completo en CEA (74 cursos, niveles 1-10;
+  pp. 5-7 en blanco tras el `TOTAL`; respaldo VD-13534-2025 idéntico);
+  `320103-1` y `320256-1` completos vía OCR CEA (12 y 17 cursos, `TOTAL 36`
+  en ambos; las páginas restantes son solo reglas de tabla vacías);
+  `120307-1` vía OCR CEA psm 6 @300 dpi (13 cursos, niveles IX-X). Los
+  fascículos SAE 2020 (`www.ucr.ac.cr/medios/documentos/2020/...`) se
+  sondearon sin encontrar el patrón vigente (404) y no hicieron falta:
+  ninguna versión vieja se usó como fuente de un plan actual.
 - **Relaciones**: requisitos/correquisitos salen del slicing por columnas
   de layout (posiciones del encabezado por página). Cuando el layout no es
   separable (p. ej. Farmacia, texto rotado), los cursos y niveles se

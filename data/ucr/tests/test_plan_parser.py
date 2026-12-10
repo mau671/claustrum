@@ -1,6 +1,7 @@
 """Study-plan PDF parser tests with real excerpts from CEA plan PDFs."""
 
 import unittest
+from pathlib import Path
 
 from src.domains.catalog.processors import derive_external_plan_id
 from src.domains.study_plan.processors import extract_relation_codes
@@ -107,7 +108,11 @@ class PlanOcrContextTests(unittest.TestCase):
         from src.domains.study_plan.processors import PlanParseResult
 
         recovered = PlanParseResult(
-            pages=2, zero_text_pages=2, ocr_pages=[1, 2], unresolved_zero_pages=[]
+            pages=2,
+            zero_text_pages=2,
+            ocr_pages=[1, 2],
+            unresolved_zero_pages=[],
+            pages_with_text=2,
         )
         self.assertTrue(recovered.has_text)
         self.assertTrue(recovered.complete)
@@ -115,6 +120,128 @@ class PlanOcrContextTests(unittest.TestCase):
             pages=2, zero_text_pages=2, unresolved_zero_pages=[1, 2]
         )
         self.assertFalse(unreadable.has_text)
+        blank_without_total = PlanParseResult(
+            pages=2, unresolved_zero_pages=[], blank_pages=[2], pages_with_text=1
+        )
+        self.assertFalse(blank_without_total.complete)
+        blank_with_total = PlanParseResult(
+            pages=2,
+            unresolved_zero_pages=[],
+            blank_pages=[2],
+            pages_with_text=1,
+            has_closing_total=True,
+        )
+        self.assertTrue(blank_with_total.complete)
+
+
+# Real OCR output (tesseract eng --psm 6 @300dpi) of CEA 120307 p.1.
+OCR_120307_PSM6 = """\
+QUINTO ANO
+IX CICLO
+LM-1613 METODOS DE INVESTIGACION 4 - - - 4
+LM-1590 ADQUISICION DE UNA SEGUNDA LENGUA 3 - - - - - 3
+LM-1034 METODOS I 4 - - - - LM-1590, LM-1613 4
+OPT- OPTATIVO 3 - - - - --- 3
+SUBTOTAL 14
+X CICLO
+LM-1035 METODOS II 4 - - - LM-1034 4
+TOTAL 30
+"""
+
+
+class OcrLadderAndBlankTests(unittest.TestCase):
+    def _patch_pdf(self, page_texts, ocr_side_effect, ink=0.0):
+        from unittest import mock
+
+        return [
+            mock.patch(
+                "src.domains.study_plan.processors.extract_page_texts",
+                return_value=list(page_texts),
+            ),
+            mock.patch(
+                "src.domains.study_plan.processors.extract_layout_texts",
+                return_value=[""] * len(page_texts),
+            ),
+            mock.patch(
+                "src.domains.study_plan.processors.ocr_pdf_page",
+                side_effect=ocr_side_effect,
+            ),
+            mock.patch(
+                "src.domains.study_plan.processors.page_ink_fraction",
+                return_value=ink,
+            ),
+            mock.patch(
+                "src.domains.study_plan.processors.ocr_available",
+                return_value=True,
+            ),
+        ]
+
+    def test_ladder_recupera_cursos_con_psm6(self) -> None:
+        from src.domains.study_plan.processors import process_plan_pdf
+
+        def fake_ocr(path, page, dpi=200, psm=3):
+            if (dpi, psm) == (300, 6):
+                return OCR_120307_PSM6
+            return "basura lateral sin cursos\n" * 5
+
+        patches = self._patch_pdf([""], fake_ocr)
+        for patcher in patches:
+            patcher.start()
+        try:
+            result = process_plan_pdf(Path("fake.pdf"))
+        finally:
+            for patcher in patches:
+                patcher.stop()
+        codes = {course["code"] for course in result.courses}
+        self.assertIn("LM1613", codes)
+        self.assertIn("LM1035", codes)
+        self.assertTrue(result.has_text)
+
+    def test_pagina_en_blanco_con_total_cierra_completa(self) -> None:
+        from src.domains.study_plan.processors import process_plan_pdf
+
+        text_page = (
+            "I CICLO\n"
+            "MA-1001 CALCULO I 5 - - - --- --- 3\n"
+            "TOTAL 36\n"
+        )
+        patches = self._patch_pdf([text_page, ""], lambda *a, **k: "", ink=0.0)
+        for patcher in patches:
+            patcher.start()
+        try:
+            result = process_plan_pdf(Path("fake.pdf"))
+        finally:
+            for patcher in patches:
+                patcher.stop()
+        self.assertEqual(result.blank_pages, [2])
+        self.assertTrue(result.has_closing_total)
+        self.assertTrue(result.complete)
+
+    def test_pagina_en_blanco_sin_total_queda_incompleta(self) -> None:
+        from src.domains.study_plan.processors import process_plan_pdf
+
+        text_page = "I CICLO\nMA-1001 CALCULO I 5 - - - --- --- 3\nSUBTOTAL 18\n"
+        patches = self._patch_pdf([text_page, ""], lambda *a, **k: "", ink=0.0)
+        for patcher in patches:
+            patcher.start()
+        try:
+            result = process_plan_pdf(Path("fake.pdf"))
+        finally:
+            for patcher in patches:
+                patcher.stop()
+        self.assertEqual(result.blank_pages, [2])
+        self.assertFalse(result.has_closing_total)
+        self.assertFalse(result.complete)
+        self.assertTrue(result.has_text)
+
+    def test_pgm_dark_fraction(self) -> None:
+        from src.infra.pdf import pgm_dark_fraction
+
+        # 2x2, maxval 255: two dark (0), two white (255)
+        data = b"P5\n# comentario\n2 2\n255\n" + bytes([0, 255, 0, 255])
+        self.assertEqual(pgm_dark_fraction(data), 0.5)
+        data_all_white = b"P5 2 2 255\n" + bytes([255, 255, 255, 255])
+        self.assertEqual(pgm_dark_fraction(data_all_white), 0.0)
 
 
 class PlanLayoutParserTests(unittest.TestCase):

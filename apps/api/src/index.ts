@@ -1,7 +1,7 @@
-import { Effect, FileSystem, Layer } from "effect";
-import { Etag, HttpEffect, HttpPlatform, HttpRouter } from "effect/http";
-import { HttpApiBuilder, HttpApiSwagger } from "effect/http-api";
-import { Client } from "pg";
+import { Context, FileSystem, Layer } from "effect";
+import { Etag, HttpPlatform, HttpRouter } from "effect/http";
+import { HttpApiBuilder } from "effect/http-api";
+import { Client, type Pool, type QueryResultRow } from "pg";
 
 import type { Env } from "./types";
 
@@ -28,8 +28,7 @@ import { termsHandlers } from "./handlers/terms";
 import { universitiesHandlers } from "./handlers/universities";
 import { UsersHandlers } from "./handlers/users";
 import { getCorsHeaders } from "./lib/cors";
-import { getAuth, getDbPool } from "./lib/db";
-import { createDatabaseLayer } from "./services/Database";
+import { createDatabaseProxy, Database, makeSqlClient, RequestSql } from "./services/Database";
 import { makeStorageService, Storage } from "./services/Storage";
 
 const platformLayer = HttpPlatform.layer.pipe(
@@ -121,7 +120,7 @@ const hydrateCachedUser = (user: AuthUser): AuthUser => ({
   banExpires: user.banExpires ? new Date(user.banExpires) : null,
 });
 
-const handlersLayer = Layer.mergeAll(
+const mergedHandlers = Layer.mergeAll(
   universitiesHandlers,
   campusesHandlers,
   academicUnitsHandlers,
@@ -143,6 +142,84 @@ const handlersLayer = Layer.mergeAll(
   apiKeysHandlers,
 );
 
+type HandlerServices = Layer.Success<typeof mergedHandlers>;
+type HandlerRequirements = Database | ApiEnv | Storage | CurrentUser | CurrentApiKey | RequestSql;
+
+const handlersLayer: Layer.Layer<HandlerServices, never, HandlerRequirements> =
+  mergedHandlers as Layer.Layer<HandlerServices, never, HandlerRequirements>;
+
+const databaseLayer = Layer.succeed(Database, createDatabaseProxy());
+
+type RequestServices = RequestSql | CurrentUser | CurrentApiKey;
+
+interface WebApp {
+  handler: (request: Request, context: Context.Context<RequestServices>) => Promise<Response>;
+}
+
+let apiApp: WebApp | null = null;
+let docsApp: WebApp | null = null;
+
+// `HttpRouter.toWebHandler` builds the router (and the whole API layer) once
+// and merges a request-scoped context into every invocation. The cast only
+// relaxes the generic requirement inference of the unstable upstream types;
+// the runtime handler still requires `RequestServices` per request.
+const buildApp = (env: Env): WebApp => {
+  const layer = HttpApiBuilder.layer(ClaustrumApi, {
+    openapiPath: "/api/v1/openapi.json",
+  }).pipe(
+    Layer.provide(handlersLayer),
+    Layer.provide(databaseLayer),
+    Layer.provide(Layer.succeed(Storage, makeStorageService(env.EVALUATIONS_BUCKET))),
+    Layer.provide(Layer.succeed(ApiEnv, env)),
+    Layer.provide(platformLayer),
+    Layer.provide(Etag.layer),
+  );
+  return HttpRouter.toWebHandler(
+    layer as unknown as Layer.Layer<never, never, never>,
+  ) as unknown as WebApp;
+};
+
+const getApiApp = (env: Env): WebApp => {
+  apiApp ??= buildApp(env);
+  return apiApp;
+};
+
+const getDocsApp = async (env: Env): Promise<WebApp> => {
+  if (docsApp) return docsApp;
+  const { HttpApiSwagger } = await import("effect/http-api");
+  const layer = HttpApiBuilder.layer(ClaustrumApi, {
+    openapiPath: "/api/v1/openapi.json",
+  }).pipe(
+    Layer.provide(handlersLayer),
+    Layer.provide(databaseLayer),
+    Layer.provide(Layer.succeed(Storage, makeStorageService(env.EVALUATIONS_BUCKET))),
+    Layer.provide(Layer.succeed(ApiEnv, env)),
+    Layer.provide(platformLayer),
+    Layer.provide(Etag.layer),
+    Layer.provide(HttpApiSwagger.layer(ClaustrumApi, { path: "/api/v1/docs" })),
+  );
+  docsApp = HttpRouter.toWebHandler(
+    layer as unknown as Layer.Layer<never, never, never>,
+  ) as unknown as WebApp;
+  return docsApp;
+};
+
+const isPublicApiPath = (pathname: string): boolean =>
+  pathname === "/api/v1/universities" ||
+  pathname.startsWith("/api/v1/universities/") ||
+  pathname === "/api/v1/campuses" ||
+  pathname.startsWith("/api/v1/campuses/") ||
+  pathname === "/api/v1/academicunits" ||
+  pathname.startsWith("/api/v1/academicunits/") ||
+  pathname === "/api/v1/studyplans" ||
+  pathname.startsWith("/api/v1/studyplans/") ||
+  pathname === "/api/v1/terms" ||
+  pathname.startsWith("/api/v1/terms/") ||
+  pathname === "/api/v1/courses" ||
+  pathname.startsWith("/api/v1/courses/") ||
+  pathname === "/api/v1/professors" ||
+  pathname.startsWith("/api/v1/professors/");
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const corsHeaders = getCorsHeaders(request, env);
@@ -158,6 +235,7 @@ export default {
 
     // Better Auth endpoints
     if (url.pathname.startsWith("/api/auth")) {
+      const { getAuth, getDbPool } = await import("./lib/db");
       const pool = getDbPool(env);
       const auth = getAuth(env, pool);
 
@@ -216,7 +294,7 @@ export default {
 
     // Server-Sent Events stream for real-time notifications
     if (url.pathname === "/api/v1/notifications/stream") {
-      let pool: ReturnType<typeof getDbPool> | null = null;
+      let pool: Pool | null = null;
       let sessionUser: AuthUser | null = null;
 
       try {
@@ -224,6 +302,7 @@ export default {
         const hasAuth =
           cookieHeader.includes("session_token") || request.headers.has("authorization");
         if (hasAuth) {
+          const { getAuth, getDbPool } = await import("./lib/db");
           pool = getDbPool(env);
           const auth = getAuth(env, pool);
           const session = await auth.api.getSession({
@@ -327,6 +406,7 @@ export default {
           sessionUser = hydratedUser;
           apiKeyPrincipal = cached.key;
         } else {
+          const { getAuth, getDbPool } = await import("./lib/db");
           const authPool = getDbPool(env);
           try {
             const auth = getAuth(env, authPool);
@@ -425,7 +505,10 @@ export default {
         const hasAuth =
           cookieHeader.includes("session_token") || request.headers.has("authorization");
 
-        if (hasAuth) {
+        // Public catalog reads never look at the session, so skip the
+        // better-auth round trip (and its pool) for them entirely.
+        if (hasAuth && !isPublicApiPath(url.pathname)) {
+          const { getAuth, getDbPool } = await import("./lib/db");
           const authPool = getDbPool(env);
           try {
             const auth = getAuth(env, authPool);
@@ -488,51 +571,30 @@ export default {
       const client = new Client({
         connectionString: env.HYPERDRIVE ? env.HYPERDRIVE.connectionString : env.DATABASE_URL,
       });
-      await client.connect();
+      let connecting: Promise<unknown> | null = null;
+      const executor = {
+        query: async <T extends QueryResultRow>(text: string, params?: unknown[]) => {
+          connecting ??= client.connect();
+          await connecting;
+          return client.query<T>(text, params as unknown[] | undefined);
+        },
+      };
 
-      const databaseLayer = createDatabaseLayer(client, {
+      const actor = {
         id: apiKeyPrincipal?.id ?? sessionUser?.id ?? null,
         source: apiKeyPrincipal ? "api_key" : sessionUser ? "session" : "system",
-      });
-      const storageLayer = Layer.succeed(Storage, makeStorageService(env.EVALUATIONS_BUCKET));
-      const envLayer = Layer.succeed(ApiEnv, env);
+      } as const;
 
-      const userLayer = Layer.succeed(CurrentUser, sessionUser);
-      const apiKeyLayer = Layer.succeed(CurrentApiKey, apiKeyPrincipal);
-
-      const isDocs = url.pathname.startsWith("/api/v1/docs");
-      const isOpenApi = url.pathname === "/api/v1/openapi.json";
-
-      const baseApiLayer = HttpApiBuilder.layer(ClaustrumApi, {
-        openapiPath: isOpenApi || isDocs ? "/api/v1/openapi.json" : undefined,
-      }).pipe(
-        Layer.provide(handlersLayer),
-        Layer.provide(databaseLayer),
-        Layer.provide(storageLayer),
-        Layer.provide(envLayer),
-        Layer.provide(userLayer),
-        Layer.provide(apiKeyLayer),
-        Layer.provide(platformLayer),
-        Layer.provide(Etag.layer),
+      const requestContext = Context.make(RequestSql, makeSqlClient(executor, actor)).pipe(
+        Context.add(CurrentUser, sessionUser),
+        Context.add(CurrentApiKey, apiKeyPrincipal),
       );
 
-      const apiLayer = isDocs
-        ? baseApiLayer.pipe(
-            Layer.provide(HttpApiSwagger.layer(ClaustrumApi, { path: "/api/v1/docs" })),
-          )
-        : baseApiLayer;
-
-      const program = Effect.gen(function* () {
-        const httpEffect = yield* HttpRouter.toHttpEffect(apiLayer);
-        const webHandler = HttpEffect.toWebHandler(httpEffect);
-        return yield* Effect.tryPromise({
-          try: () => webHandler(request),
-          catch: (err) => (err instanceof Error ? err : new Error(String(err))),
-        });
-      }).pipe(Effect.scoped);
+      const isDocs = url.pathname.startsWith("/api/v1/docs");
+      const app = isDocs ? await getDocsApp(env) : getApiApp(env);
 
       try {
-        const response = await Effect.runPromise(program as Effect.Effect<Response, Error>);
+        const response = await app.handler(request, requestContext);
         const responseHeaders = new Headers(response.headers);
         for (const [key, value] of Object.entries(corsHeaders)) {
           responseHeaders.set(key, value);
@@ -595,8 +657,6 @@ export default {
           { error: "Internal server error" },
           { status: 500, headers: corsHeaders },
         );
-      } finally {
-        ctx.waitUntil(client.end());
       }
     }
 

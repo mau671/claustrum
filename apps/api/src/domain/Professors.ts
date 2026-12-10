@@ -29,6 +29,9 @@ export class SearchProfessorsQuery extends Schema.Class<SearchProfessorsQuery>(
   sortDesc: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literals(["true", "false"])])),
   limit: Schema.optional(Schema.NumberFromString),
   offset: Schema.optional(Schema.NumberFromString),
+  ids: Schema.optional(
+    Schema.Union([Schema.Array(Schema.String).check(Schema.isMaxLength(500)), Schema.String]),
+  ),
 }) {}
 
 export const ProfessorSearchResult = Schema.Struct({
@@ -63,6 +66,7 @@ export const ProfessorDetail = Schema.Struct({
   university_slug: Schema.String,
   full_name: Schema.String,
   academic_unit: Schema.optional(Schema.NullOr(Schema.String)),
+  has_teaching_history: Schema.optional(Schema.Boolean),
 });
 export type ProfessorDetail = typeof ProfessorDetail.Type;
 

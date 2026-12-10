@@ -30,7 +30,7 @@ const markdownByImportPath = import.meta.glob("../../../content/docs/**/*.{md,md
 const DocPathContext = createContext<string | null>(null);
 
 interface DocsFrontmatter {
-  title: string;
+  title?: string;
   description?: string;
   full?: boolean;
 }

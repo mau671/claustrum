@@ -1,9 +1,9 @@
--- 0184_user_university_identity_notifications.sql
+-- 0186_user_university_identity_notifications.sql
 -- Multi-university EXPAND phase (part 2): per-user university affiliations
 -- (user_university, with per-university carnet and a single main affiliation),
 -- migration of public."user".carnet into user_university and clean DROP of the
 -- carnet column, university.slug, notifications.university_id, and the two
--- identity catalog tables (empty here; seeds/grants/RLS in 0188).
+-- identity catalog tables (empty here; seeds/grants/RLS in 0190).
 --
 -- DESIGN (approved): public."user" carries NO carnet and NO primary university.
 -- Identity per university lives in user_university:
@@ -15,7 +15,7 @@
 -- (multi-career same university, multi-university).
 --
 -- PRECONDITIONS:
---   P1. 0183 applied.
+--   P1. 0185 applied.
 --   P2. Every carnet-bearing public."user" can be assigned a university
 --       (derived from its study plans' campuses, else single-university ITCR
 --       fallback). Checked in-file; aborts BEFORE the column drop if violated
@@ -32,7 +32,7 @@
 --   Partial unique indexes ..... SHARE during build on user_university (new, tiny).
 --
 -- REVERSIBILITY: user_university can be dropped and carnet re-added before any
--- API writes new affiliations; after 0187 ships (profile reads carnet from
+-- API writes new affiliations; after 0189 ships (profile reads carnet from
 -- user_university) treat as forward-only.
 --
 -- POST-APPLICATION VERIFICATION QUERIES: see footer.
@@ -137,7 +137,7 @@ BEGIN
   WHERE u.carnet IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM public.user_university uu WHERE uu.user_id = u.id);
   IF v_unresolved > 0 THEN
-    RAISE EXCEPTION '0184 PRECONDITION P2 FAILED: % user(s) carry a carnet but no resolvable university affiliation (ids: %). Assign university manually (multiple universities exist) before re-running; refusing to drop carnet.', v_unresolved, left(v_examples, 500);
+    RAISE EXCEPTION '0186 PRECONDITION P2 FAILED: % user(s) carry a carnet but no resolvable university affiliation (ids: %). Assign university manually (multiple universities exist) before re-running; refusing to drop carnet.', v_unresolved, left(v_examples, 500);
   END IF;
 
   -- Duplicate carnets within a university would break the partial unique index
@@ -148,15 +148,15 @@ BEGIN
     WHERE carnet IS NOT NULL
     GROUP BY university_id, carnet HAVING count(*) > 1
   ) THEN
-    RAISE EXCEPTION '0184 VERIFY FAILED: duplicate backfilled carnet within a university.';
+    RAISE EXCEPTION '0186 VERIFY FAILED: duplicate backfilled carnet within a university.';
   END IF;
 END $$;
 
 -- ============================================================================
 -- 3. CLEAN CUT: drop public."user".carnet (migrated in step 2).
 --    This also drops user_carnet_key and user_carnet_format_check.
---    get_user_profile_with_context keeps its RETURNS shape until 0187; recreate
---    it now reading carnet from user_university(main) so the window 0184->0187
+--    get_user_profile_with_context keeps its RETURNS shape until 0189; recreate
+--    it now reading carnet from user_university(main) so the window 0186->0189
 --    does not break profile reads.
 -- ============================================================================
 ALTER TABLE public."user" DROP COLUMN IF EXISTS carnet;
@@ -200,7 +200,7 @@ BEGIN
   FROM public."user" u
   LEFT JOIN public.user_university uu_main
     ON uu_main.user_id = u.id AND uu_main.main = true
-  -- Several active study plans per user are allowed since 0184; prefer a plan
+  -- Several active study plans per user are allowed since 0186; prefer a plan
   -- at a campus of the main affiliation university, then most recent.
   LEFT JOIN LATERAL (
     SELECT usp2.*
@@ -223,8 +223,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON COLUMN public."user".id IS 'App user profile primary key; FK to better_auth."user"(id). Carnet and university affiliation moved to public.user_university in 0184.';
-COMMENT ON TABLE public."user" IS 'App user profile linking to better_auth."user". Student identity per university (carnet, main affiliation) lives in public.user_university since 0184.';
+COMMENT ON COLUMN public."user".id IS 'App user profile primary key; FK to better_auth."user"(id). Carnet and university affiliation moved to public.user_university in 0186.';
+COMMENT ON TABLE public."user" IS 'App user profile linking to better_auth."user". Student identity per university (carnet, main affiliation) lives in public.user_university since 0186.';
 
 -- ============================================================================
 -- 4. notifications.university_id (nullable permanent) + backfill from main
@@ -232,7 +232,7 @@ COMMENT ON TABLE public."user" IS 'App user profile linking to better_auth."user
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS university_id BIGINT;
 
-COMMENT ON COLUMN public.notifications.university_id IS 'University context of the notification (added 0184). NULL for system-wide notices. Recipient scope is enforced by user_id; backfilled from the recipient''s main affiliation when present.';
+COMMENT ON COLUMN public.notifications.university_id IS 'University context of the notification (added 0186). NULL for system-wide notices. Recipient scope is enforced by user_id; backfilled from the recipient''s main affiliation when present.';
 
 UPDATE public.notifications n
 SET university_id = uu.university_id
@@ -250,7 +250,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_university_id
   ON public.notifications (university_id);
 
 -- ============================================================================
--- 5. university.slug (URL/code identifier; UNIQUE + NOT NULL land in 0186)
+-- 5. university.slug (URL/code identifier; UNIQUE + NOT NULL land in 0188)
 -- ============================================================================
 ALTER TABLE public.university
   ADD COLUMN IF NOT EXISTS slug TEXT;
@@ -273,10 +273,10 @@ BEGIN
     GROUP BY slug HAVING count(*) > 1
   ) dupes;
   IF v_dupes IS NOT NULL THEN
-    RAISE EXCEPTION '0184 PRECONDITION P3 FAILED: duplicate university slug(s) after normalization: %. Fix short_name/slug manually before re-running.', v_dupes;
+    RAISE EXCEPTION '0186 PRECONDITION P3 FAILED: duplicate university slug(s) after normalization: %. Fix short_name/slug manually before re-running.', v_dupes;
   END IF;
   IF EXISTS (SELECT 1 FROM public.university WHERE slug IS NULL OR slug = '') THEN
-    RAISE EXCEPTION '0184: university row(s) without derivable slug (empty short_name?). Resolve manually before re-running.';
+    RAISE EXCEPTION '0186: university row(s) without derivable slug (empty short_name?). Resolve manually before re-running.';
   END IF;
 END $$;
 
@@ -285,7 +285,7 @@ ALTER TABLE public.university
   CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$') NOT VALID;
 ALTER TABLE public.university VALIDATE CONSTRAINT university_slug_format_check;
 
-COMMENT ON COLUMN public.university.slug IS 'Stable URL/code identifier (e.g. ''itcr''). Derived from short_name in 0184; UNIQUE + NOT NULL in 0186.';
+COMMENT ON COLUMN public.university.slug IS 'Stable URL/code identifier (e.g. ''itcr''). Derived from short_name in 0186; UNIQUE + NOT NULL in 0188.';
 
 -- ============================================================================
 -- 6. university_email_domain: institutional domains per university.
@@ -308,7 +308,7 @@ CREATE TABLE IF NOT EXISTS public.university_email_domain (
     UNIQUE (university_id, domain)
 );
 
-COMMENT ON TABLE public.university_email_domain IS 'Institutional email domains owned by a university. At most one ACTIVE row per domain across universities (university_email_domain_active_domain_uidx). Seeded in 0188 (ITCR/UNA/UCR active; UNED inactive; UTN none yet).';
+COMMENT ON TABLE public.university_email_domain IS 'Institutional email domains owned by a university. At most one ACTIVE row per domain across universities (university_email_domain_active_domain_uidx). Seeded in 0190 (ITCR/UNA/UCR active; UNED inactive; UTN none yet).';
 
 CREATE UNIQUE INDEX IF NOT EXISTS university_email_domain_active_domain_uidx
   ON public.university_email_domain (domain) WHERE is_active;
@@ -342,7 +342,7 @@ CREATE TABLE IF NOT EXISTS public.university_identity_config (
     CHECK (entry_year_mode IN ('explicit_only', 'prefix4'))
 );
 
-COMMENT ON TABLE public.university_identity_config IS 'Per-university identity policy: student-id label/pattern/example, whether the pattern is confirmed, how entry_year is derived (explicit_only = user declares it; prefix4 = first 4 digits of the student id), and whether signup requires an institutional email domain. Seeded in 0188.';
+COMMENT ON TABLE public.university_identity_config IS 'Per-university identity policy: student-id label/pattern/example, whether the pattern is confirmed, how entry_year is derived (explicit_only = user declares it; prefix4 = first 4 digits of the student id), and whether signup requires an institutional email domain. Seeded in 0190.';
 COMMENT ON COLUMN public.university_identity_config.student_id_pattern IS 'POSIX regex for the student id (e.g. ITCR carnet ^20[0-9]{2}[0-9]{6}$). NULL = not yet confirmed; API accepts a generic non-empty id.';
 COMMENT ON COLUMN public.university_identity_config.entry_year_mode IS '''explicit_only'': entry_year comes from user_study_plan.entry_year as declared. ''prefix4'': entry_year is the first 4 digits of the student id (ITCR carnet).';
 
@@ -357,7 +357,7 @@ END $$;
 
 -- ============================================================================
 -- 8. GRANTS for new tables (guarded hyperdrive pattern).
---    RLS enable + policies land in 0188 with the seeds.
+--    RLS enable + policies land in 0190 with the seeds.
 -- ============================================================================
 DO $$
 BEGIN
@@ -384,15 +384,15 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='user' AND column_name='carnet') THEN
-    RAISE EXCEPTION '0184 VERIFY FAILED: public."user".carnet still exists after clean cut.';
+    RAISE EXCEPTION '0186 VERIFY FAILED: public."user".carnet still exists after clean cut.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.university WHERE slug IS NULL) THEN
-    RAISE EXCEPTION '0184 VERIFY FAILED: university.slug still NULL for some row.';
+    RAISE EXCEPTION '0186 VERIFY FAILED: university.slug still NULL for some row.';
   END IF;
   IF EXISTS (SELECT 1 FROM public."user" u
              WHERE EXISTS (SELECT 1 FROM public.user_study_plan usp WHERE usp.user_id = u.id)
                AND NOT EXISTS (SELECT 1 FROM public.user_university uu WHERE uu.user_id = u.id)) THEN
-    RAISE EXCEPTION '0184 VERIFY FAILED: user(s) with study plans but no user_university affiliation.';
+    RAISE EXCEPTION '0186 VERIFY FAILED: user(s) with study plans but no user_university affiliation.';
   END IF;
 END $$;
 

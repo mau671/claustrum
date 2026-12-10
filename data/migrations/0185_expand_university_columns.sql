@@ -1,4 +1,9 @@
--- 0183_expand_university_columns.sql
+-- 0185_expand_university_columns.sql
+-- Sequencing note (post-merge renumbering): this refactor originally lived at
+-- 0183-0188; the remote development branch landed its own
+-- 0183_professor_reviews_pagination.sql and
+-- 0184_professor_review_summary_single_pass.sql first, so the refactor now runs
+-- 0185-0190 on top of them. 0189 reconciles its RPC bodies against those two.
 -- Multi-university EXPAND phase (part 1): nullable university_id ownership
 -- columns on academic_modality, course, professor and
 -- schedule_equivalence_placeholder_course; safe backfills; validated FKs;
@@ -25,7 +30,7 @@
 --                                        inside this file; catalog tables are small.
 --   SET LOCAL lock_timeout='5s' fails fast instead of queueing behind long txs.
 --
--- REVERSIBILITY: before 0186 this is fully reversible (drop FKs/indexes/columns).
+-- REVERSIBILITY: before 0188 this is fully reversible (drop FKs/indexes/columns).
 -- Backfills are idempotent (WHERE university_id IS NULL) and resolve ITCR by
 -- short_name, never by hardcoded id.
 --
@@ -35,7 +40,7 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 -- ============================================================================
--- 1. EXPAND COLUMNS (nullable; NOT NULL lands in 0186 after backfill proofs)
+-- 1. EXPAND COLUMNS (nullable; NOT NULL lands in 0188 after backfill proofs)
 -- ============================================================================
 ALTER TABLE public.academic_modality
   ADD COLUMN IF NOT EXISTS university_id BIGINT;
@@ -52,10 +57,10 @@ ALTER TABLE public.schedule_equivalence_placeholder_course
 ALTER TABLE public.campus
   ADD COLUMN IF NOT EXISTS main BOOLEAN NOT NULL DEFAULT false;
 
-COMMENT ON COLUMN public.academic_modality.university_id IS 'Owning university (added 0183; NOT NULL in 0186). Modalities are per-university catalog rows.';
-COMMENT ON COLUMN public.course.university_id IS 'Owning university (added 0183; NOT NULL in 0186). Course codes are unique only within a university.';
-COMMENT ON COLUMN public.professor.university_id IS 'Owning university (added 0183; NOT NULL in 0186). Full names are unique only within a university.';
-COMMENT ON COLUMN public.schedule_equivalence_placeholder_course.university_id IS 'Owning university (added 0183; NOT NULL in 0186). Placeholder rules are per-university even when study_plan_id IS NULL (global rule).';
+COMMENT ON COLUMN public.academic_modality.university_id IS 'Owning university (added 0185; NOT NULL in 0188). Modalities are per-university catalog rows.';
+COMMENT ON COLUMN public.course.university_id IS 'Owning university (added 0185; NOT NULL in 0188). Course codes are unique only within a university.';
+COMMENT ON COLUMN public.professor.university_id IS 'Owning university (added 0185; NOT NULL in 0188). Full names are unique only within a university.';
+COMMENT ON COLUMN public.schedule_equivalence_placeholder_course.university_id IS 'Owning university (added 0185; NOT NULL in 0188). Placeholder rules are per-university even when study_plan_id IS NULL (global rule).';
 COMMENT ON COLUMN public.campus.main IS 'True for the university''s main campuses (consumed by the web as the replacement for hardcoded MAIN_CAMPUS_CODES={AL,CA,LM,SC,SJ}). Several campuses per university may be main; intentionally NO one-main unique constraint.';
 
 -- ============================================================================
@@ -78,12 +83,12 @@ DECLARE
 BEGIN
   SELECT id INTO v_itcr_id FROM public.university WHERE short_name = 'ITCR';
   IF v_itcr_id IS NULL THEN
-    RAISE EXCEPTION '0183 PRECONDITION P1 FAILED: no university with short_name=ITCR; cannot resolve backfill target.';
+    RAISE EXCEPTION '0185 PRECONDITION P1 FAILED: no university with short_name=ITCR; cannot resolve backfill target.';
   END IF;
 
   SELECT count(*) INTO v_uni_count FROM public.university;
   v_fallback_id := CASE WHEN v_uni_count = 1 THEN v_itcr_id ELSE NULL END;
-  RAISE NOTICE '0183: ITCR university_id=%, total universities=%, orphan fallback=%',
+  RAISE NOTICE '0185: ITCR university_id=%, total universities=%, orphan fallback=%',
     v_itcr_id, v_uni_count, COALESCE(v_fallback_id::TEXT, '(none - orphans will abort)');
 
   -- P2a: courses linked to >1 university
@@ -100,7 +105,7 @@ BEGIN
     HAVING count(DISTINCT au.university_id) > 1
   ) ambiguous;
   IF v_bad > 0 THEN
-    RAISE EXCEPTION '0183 PRECONDITION P2 FAILED: % course(s) linked to multiple universities (ids: %). Resolve manually before re-running.', v_bad, left(v_examples, 500);
+    RAISE EXCEPTION '0185 PRECONDITION P2 FAILED: % course(s) linked to multiple universities (ids: %). Resolve manually before re-running.', v_bad, left(v_examples, 500);
   END IF;
 
   -- P2b: professors linked to >1 university (via offering campuses)
@@ -117,7 +122,7 @@ BEGIN
     HAVING count(DISTINCT cp.university_id) > 1
   ) ambiguous;
   IF v_bad > 0 THEN
-    RAISE EXCEPTION '0183 PRECONDITION P2 FAILED: % professor(s) linked to multiple universities (ids: %).', v_bad, left(v_examples, 500);
+    RAISE EXCEPTION '0185 PRECONDITION P2 FAILED: % professor(s) linked to multiple universities (ids: %).', v_bad, left(v_examples, 500);
   END IF;
 
   -- P2c: modalities linked to >1 university (via terms -> offerings -> campus)
@@ -133,7 +138,7 @@ BEGIN
     HAVING count(DISTINCT cp.university_id) > 1
   ) ambiguous;
   IF v_bad > 0 THEN
-    RAISE EXCEPTION '0183 PRECONDITION P2 FAILED: % modality(ies) linked to multiple universities (ids: %).', v_bad, left(v_examples, 500);
+    RAISE EXCEPTION '0185 PRECONDITION P2 FAILED: % modality(ies) linked to multiple universities (ids: %).', v_bad, left(v_examples, 500);
   END IF;
 
   -- --- course backfill ---
@@ -156,7 +161,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.course WHERE university_id IS NULL) THEN
     SELECT count(*), string_agg(id::TEXT, ',' ORDER BY id) INTO v_bad, v_examples
     FROM public.course WHERE university_id IS NULL;
-    RAISE EXCEPTION '0183: % course(s) have no resolvable university (ids: %). Fallback requires exactly one university row; assign manually then re-run.', v_bad, left(v_examples, 500);
+    RAISE EXCEPTION '0185: % course(s) have no resolvable university (ids: %). Fallback requires exactly one university row; assign manually then re-run.', v_bad, left(v_examples, 500);
   END IF;
 
   -- --- professor backfill ---
@@ -179,7 +184,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.professor WHERE university_id IS NULL) THEN
     SELECT count(*), string_agg(id::TEXT, ',' ORDER BY id) INTO v_bad, v_examples
     FROM public.professor WHERE university_id IS NULL;
-    RAISE EXCEPTION '0183: % professor(s) have no resolvable university (ids: %).', v_bad, left(v_examples, 500);
+    RAISE EXCEPTION '0185: % professor(s) have no resolvable university (ids: %).', v_bad, left(v_examples, 500);
   END IF;
 
   -- --- academic_modality backfill ---
@@ -199,7 +204,7 @@ BEGIN
     UPDATE public.academic_modality SET university_id = v_fallback_id WHERE university_id IS NULL;
   END IF;
   IF EXISTS (SELECT 1 FROM public.academic_modality WHERE university_id IS NULL) THEN
-    RAISE EXCEPTION '0183: academic_modality rows remain without university_id; fallback unavailable (multiple universities). Assign manually then re-run.';
+    RAISE EXCEPTION '0185: academic_modality rows remain without university_id; fallback unavailable (multiple universities). Assign manually then re-run.';
   END IF;
 
   -- --- placeholder backfill (course.university_id already filled above) ---
@@ -222,7 +227,7 @@ BEGIN
     SET university_id = v_fallback_id WHERE university_id IS NULL;
   END IF;
   IF EXISTS (SELECT 1 FROM public.schedule_equivalence_placeholder_course WHERE university_id IS NULL) THEN
-    RAISE EXCEPTION '0183: placeholder rule(s) remain without university_id (ambiguous course_code or no ITCR fallback). Resolve manually then re-run.';
+    RAISE EXCEPTION '0185: placeholder rule(s) remain without university_id (ambiguous course_code or no ITCR fallback). Resolve manually then re-run.';
   END IF;
 
   -- --- campus.main backfill (ITCR main campuses, resolved by short_name join) ---
@@ -276,7 +281,7 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.professor WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.academic_modality WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.schedule_equivalence_placeholder_course WHERE university_id IS NULL) THEN
-    RAISE EXCEPTION '0183 VERIFY FAILED: NULL university_id remains after backfill.';
+    RAISE EXCEPTION '0185 VERIFY FAILED: NULL university_id remains after backfill.';
   END IF;
 END $$;
 

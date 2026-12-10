@@ -21,6 +21,8 @@ interface RawProfessorSearchRow {
   search_rank: number | string | null;
   academic_unit: string | null;
   total_count: number | string;
+  university_id?: number | string;
+  university_slug?: string | null;
 }
 
 interface RawProfessorDetailRow {
@@ -29,6 +31,7 @@ interface RawProfessorDetailRow {
   university_slug: string;
   full_name: string;
   academic_unit?: string | null;
+  has_teaching_history?: boolean;
 }
 
 const professorUniversityId = (
@@ -88,6 +91,37 @@ interface RawProfessorHistoryRow {
   university_id?: number | string | null;
 }
 
+function parseProfessorIds(raw: unknown): number[] {
+  const values = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  const ids = values
+    .flatMap((value) => String(value).split(","))
+    .map((value) => value.trim())
+    .filter((value) => /^\d+$/.test(value))
+    .map(Number)
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  return [...new Set(ids)].slice(0, 500);
+}
+
+function mapProfessorSearchRow(row: RawProfessorSearchRow) {
+  return {
+    professor_id: String(row.professor_id),
+    professor_name: row.professor_name,
+    approved_review_count: Number(row.approved_review_count),
+    average_overall_score:
+      row.average_overall_score !== null ? Number(row.average_overall_score) : null,
+    average_ease_score: row.average_ease_score !== null ? Number(row.average_ease_score) : null,
+    average_quality_score:
+      row.average_quality_score !== null ? Number(row.average_quality_score) : null,
+    average_clarity_score:
+      row.average_clarity_score !== null ? Number(row.average_clarity_score) : null,
+    courses_reviewed_count: Number(row.courses_reviewed_count),
+    last_approved_review_at: toIsoString(row.last_approved_review_at),
+    search_rank: row.search_rank !== null ? Number(row.search_rank) : null,
+    academic_unit: row.academic_unit ?? null,
+    total_count: Number(row.total_count),
+  };
+}
+
 export const ProfessorsApiHandlers = HttpApiBuilder.group(
   ClaustrumApi,
   "professors",
@@ -98,6 +132,48 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       search: ({ query }) =>
         Effect.gen(function* () {
+          if (query.ids !== undefined) {
+            const professorIds = parseProfessorIds(query.ids);
+            if (professorIds.length === 0) return [];
+
+            const rows = yield* sql
+              .unsafe<RawProfessorSearchRow>(
+                `SELECT p.id::text AS professor_id,
+                        p.university_id,
+                        u.slug AS university_slug,
+                        p.full_name AS professor_name,
+                        COALESCE(ps.approved_review_count, 0) AS approved_review_count,
+                        ps.average_overall_score,
+                        ps.average_ease_score,
+                        ps.average_quality_score,
+                        ps.average_clarity_score,
+                        COALESCE(ps.courses_reviewed_count, 0) AS courses_reviewed_count,
+                        ps.last_approved_review_at,
+                        ps.academic_unit
+                 FROM public.professor p
+                 JOIN public.university u ON u.id = p.university_id
+                 LEFT JOIN public.professor_stats ps ON ps.professor_id = p.id
+                 WHERE p.is_active = TRUE
+                   AND p.university_id = $2
+                   AND p.id = ANY($1::bigint[])
+                 ORDER BY array_position($1::bigint[], p.id)`,
+                [professorIds, query.universityId],
+              )
+              .pipe(Effect.orDie);
+
+            return rows.map((row) => ({
+              ...mapProfessorSearchRow({
+                ...row,
+                search_rank: null,
+                total_count: rows.length,
+              }),
+              universityId: Number(row.university_id),
+              universitySlug: row.university_slug ?? "",
+              university_id: Number(row.university_id),
+              university_slug: row.university_slug ?? "",
+            }));
+          }
+
           const searchQuery = (query.query ?? query.search)?.trim() || null;
           const slugRows = yield* sql
             .unsafe<{ slug: string }>("SELECT slug FROM public.university WHERE id = $1", [
@@ -128,25 +204,11 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             .pipe(Effect.orDie);
 
           return rows.map((r) => ({
-            professor_id: String(r.professor_id),
+            ...mapProfessorSearchRow(r),
             universityId: query.universityId,
             universitySlug,
             university_id: query.universityId,
             university_slug: universitySlug,
-            professor_name: r.professor_name,
-            approved_review_count: Number(r.approved_review_count),
-            average_overall_score:
-              r.average_overall_score !== null ? Number(r.average_overall_score) : null,
-            average_ease_score: r.average_ease_score !== null ? Number(r.average_ease_score) : null,
-            average_quality_score:
-              r.average_quality_score !== null ? Number(r.average_quality_score) : null,
-            average_clarity_score:
-              r.average_clarity_score !== null ? Number(r.average_clarity_score) : null,
-            courses_reviewed_count: Number(r.courses_reviewed_count),
-            last_approved_review_at: toIsoString(r.last_approved_review_at),
-            search_rank: r.search_rank !== null ? Number(r.search_rank) : null,
-            academic_unit: r.academic_unit ?? null,
-            total_count: Number(r.total_count),
           }));
         }),
 
@@ -159,7 +221,12 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
           const rows = yield* sql
             .unsafe<RawProfessorDetailRow>(
-              `SELECT p.id, p.university_id, u.slug AS university_slug, p.full_name, ps.academic_unit
+              `SELECT p.id, p.university_id, u.slug AS university_slug, p.full_name, ps.academic_unit,
+                      EXISTS (
+                        SELECT 1
+                        FROM public.course_offering_group_professor cogp
+                        WHERE cogp.professor_id = p.id
+                      ) AS has_teaching_history
                FROM public.professor p
                JOIN public.university u ON u.id = p.university_id
                LEFT JOIN public.professor_stats ps ON ps.professor_id = p.id
@@ -182,31 +249,36 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             university_slug: row.university_slug,
             full_name: row.full_name,
             academic_unit: row.academic_unit ?? null,
+            has_teaching_history: row.has_teaching_history === true,
           };
         }),
 
       getSummary: ({ params }) =>
         Effect.gen(function* () {
           const universityId = yield* professorUniversityId(sql, params.id).pipe(Effect.orDie);
-          const rows = yield* sql
-            .unsafe<RawProfessorSummaryRow>(
-              "SELECT * FROM public.get_professor_review_summary($1, $2)",
-              [params.id, universityId],
-            )
-            .pipe(Effect.orDie);
-
-          const communitySummaryRows = yield* sql
-            .unsafe<{
-              summary: string;
-              reviews_analyzed_count: number | string;
-              updated_at: string;
-            }>(
-              `SELECT summary, reviews_analyzed_count, updated_at
-               FROM public.professor_review_summary
-               WHERE professor_id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::BIGINT ELSE NULL END`,
-              [params.id],
-            )
-            .pipe(Effect.orDie);
+          const [rows, communitySummaryRows] = yield* Effect.all(
+            [
+              sql
+                .unsafe<RawProfessorSummaryRow>(
+                  "SELECT * FROM public.get_professor_review_summary($1, $2)",
+                  [params.id, universityId],
+                )
+                .pipe(Effect.orDie),
+              sql
+                .unsafe<{
+                  summary: string;
+                  reviews_analyzed_count: number | string;
+                  updated_at: string;
+                }>(
+                  `SELECT summary, reviews_analyzed_count, updated_at
+                   FROM public.professor_review_summary
+                   WHERE professor_id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::BIGINT ELSE NULL END`,
+                  [params.id],
+                )
+                .pipe(Effect.orDie),
+            ],
+            { concurrency: 2 },
+          );
 
           const communitySummary =
             communitySummaryRows.length > 0

@@ -1,4 +1,4 @@
--- 0187_rpc_university_scoping.sql
+-- 0189_rpc_university_scoping.sql
 -- Multi-university RPC scoping (clean cut, no dual overloads): every live
 -- catalog/search RPC gains a trailing p_university_id BIGINT DEFAULT NULL.
 -- Why DEFAULT NULL + fail-closed instead of a bare required parameter?
@@ -13,7 +13,7 @@
 -- get_active_academic_terms is the exception: its only parameter is required
 -- (old 0-arg signature DROPped).
 --
--- Group payloads now carry group_number INTEGER (0185): JSON ordering uses the
+-- Group payloads now carry group_number INTEGER (0187): JSON ordering uses the
 -- JSON number itself (no ::int casts of text), and save_user_schedule resolves
 -- by (university, course_code, group_number, term).
 --
@@ -27,12 +27,21 @@
 --
 -- DEPLOY ORDER: apply together with the API release that passes p_university_id
 -- and the groupNumber payload (schedules.ts, professors.ts, terms.ts). The
--- 0185->0187 window only degrades group ordering in the schedule trio.
+-- 0187->0189 window only degrades group ordering in the schedule trio.
 --
 -- LOCK RISK: DROP/CREATE FUNCTION + CREATE OR REPLACE VIEW take brief
 -- ACCESS EXCLUSIVE on the objects only. No table locks.
 --
 -- REVERSIBILITY: signatures are contract; forward-fix only.
+--
+-- POST-MERGE RECONCILIATION: the remote branch landed
+-- 0183_professor_reviews_pagination.sql (get_professor_reviews_public rewritten
+-- pagination-first) and 0184_professor_review_summary_single_pass.sql
+-- (get_professor_review_summary single-pass scores) BEFORE this refactor was
+-- renumbered to 0185-0190. Sections 5 below therefore adopt those POST-0184
+-- bodies verbatim and add ONLY the university anchor + p_university_id, so the
+-- remote optimizations (page-before-aggregation, param-side cast, single-pass)
+-- are preserved. No other live RPC was changed by the remote migrations.
 --
 -- POST-APPLICATION VERIFICATION QUERIES: see footer.
 
@@ -121,7 +130,7 @@ JOIN public.academic_unit au ON co.academic_unit_id = au.id
 JOIN public.academic_term at ON at.id = co.academic_term_id
 WHERE co.is_active = true;
 
-COMMENT ON VIEW public.v_schedule_courses IS 'Flat course offerings for the schedule builder. Groups carry group_number INTEGER (0185). university_id (0187, last column) comes from course.university_id; scoped schedule RPCs MUST filter on it BEFORE grouping by course_code, because codes collide across universities.';
+COMMENT ON VIEW public.v_schedule_courses IS 'Flat course offerings for the schedule builder. Groups carry group_number INTEGER (0187). university_id (0189, last column) comes from course.university_id; scoped schedule RPCs MUST filter on it BEFORE grouping by course_code, because codes collide across universities.';
 
 -- ============================================================================
 -- 2. get_active_academic_terms(p_university_id) -- sole required parameter.
@@ -368,7 +377,13 @@ AS $$
 $$;
 
 -- ============================================================================
--- 5. get_professor_reviews_public / get_professor_review_summary (0177 + anchor)
+-- 5. get_professor_reviews_public / get_professor_review_summary
+--    RECONCILED post-merge: bodies are the REMOTE 0183 (pagination-first) and
+--    0184 (single-pass overall score) versions verbatim, plus ONLY the
+--    university anchor (professor must belong to p_university_id) and the
+--    trailing p_university_id parameter. Remote optimizations are preserved:
+--    page-before-aggregation, param-side cast for the index, no correlated
+--    VALUES subquery in the summary.
 -- ============================================================================
 CREATE FUNCTION public.get_professor_reviews_public(
   p_professor_id TEXT,
@@ -403,11 +418,10 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  WITH rows AS (
+  WITH filtered AS (
     SELECT
       pr.id AS review_id,
       pr.professor_id::text AS professor_id,
-      COALESCE(course_list.courses, '[]'::jsonb) AS courses,
       pr.comment,
       pr.ease_score,
       pr.quality_score,
@@ -420,16 +434,10 @@ AS $$
       pr.status,
       pr.created_at
     FROM public.professor_review pr
-    LEFT JOIN LATERAL (
-      SELECT jsonb_agg(
-        jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name)
-        ORDER BY c.code, c.name, c.id
-      ) AS courses
-      FROM public.professor_review_course prc
-      JOIN public.course c ON c.id = prc.course_id
-      WHERE prc.review_id = pr.id
-    ) course_list ON true
-    WHERE pr.professor_id::text = p_professor_id
+    WHERE pr.professor_id = CASE
+        WHEN p_professor_id ~ '^[0-9]+$' THEN p_professor_id::BIGINT
+        ELSE NULL
+      END
       AND pr.status = 'approved'
       AND pr.is_active = TRUE
       AND EXISTS (
@@ -446,47 +454,69 @@ AS $$
         )
       )
   ),
-  reaction_counts AS (
+  page AS (
+    SELECT *
+    FROM filtered
+    ORDER BY created_at DESC, review_id DESC
+    LIMIT LEAST(GREATEST(p_limit, 1), 100)
+    OFFSET GREATEST(p_offset, 0)
+  ),
+  total AS (
+    SELECT COUNT(*)::BIGINT AS total_count
+    FROM filtered
+  ),
+  page_courses AS (
+    SELECT
+      p.review_id,
+      COALESCE(
+        jsonb_agg(
+          jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name)
+          ORDER BY c.code, c.name, c.id
+        ) FILTER (WHERE c.id IS NOT NULL),
+        '[]'::jsonb
+      ) AS courses
+    FROM page p
+    LEFT JOIN public.professor_review_course prc ON prc.review_id = p.review_id
+    LEFT JOIN public.course c ON c.id = prc.course_id
+    GROUP BY p.review_id
+  ),
+  page_reactions AS (
     SELECT
       prr.review_id,
       COUNT(*) FILTER (WHERE prr.reaction = 'like')::BIGINT AS like_count,
       COUNT(*) FILTER (WHERE prr.reaction = 'dislike')::BIGINT AS dislike_count
     FROM public.professor_review_reaction prr
-    JOIN rows r ON r.review_id = prr.review_id
+    JOIN page p ON p.review_id = prr.review_id
     GROUP BY prr.review_id
-  ),
-  counted AS (
-    SELECT COUNT(*)::BIGINT AS total_count FROM rows
   )
   SELECT
-    r.review_id,
-    r.professor_id,
-    r.courses,
-    r.comment,
-    r.ease_score,
-    r.quality_score,
-    r.clarity_score,
-    r.fairness_score,
-    r.attendance_required,
-    r.grade_received,
-    r.engagement_level,
-    r.tags,
-    r.status,
-    r.created_at,
-    COALESCE(rc.like_count, 0)::BIGINT AS like_count,
-    COALESCE(rc.dislike_count, 0)::BIGINT AS dislike_count,
+    p.review_id,
+    p.professor_id,
+    COALESCE(pc.courses, '[]'::jsonb) AS courses,
+    p.comment,
+    p.ease_score,
+    p.quality_score,
+    p.clarity_score,
+    p.fairness_score,
+    p.attendance_required,
+    p.grade_received,
+    p.engagement_level,
+    p.tags,
+    p.status,
+    p.created_at,
+    COALESCE(pr.like_count, 0)::BIGINT AS like_count,
+    COALESCE(pr.dislike_count, 0)::BIGINT AS dislike_count,
     mr.reaction AS my_reaction,
-    c.total_count
-  FROM rows r
-  CROSS JOIN counted c
-  LEFT JOIN reaction_counts rc ON rc.review_id = r.review_id
+    t.total_count
+  FROM page p
+  CROSS JOIN total t
+  LEFT JOIN page_courses pc ON pc.review_id = p.review_id
+  LEFT JOIN page_reactions pr ON pr.review_id = p.review_id
   LEFT JOIN public.professor_review_reaction mr
-    ON mr.review_id = r.review_id
+    ON mr.review_id = p.review_id
    AND p_user_id IS NOT NULL
    AND mr.user_id = p_user_id
-  ORDER BY r.created_at DESC, r.review_id DESC
-  LIMIT LEAST(GREATEST(p_limit, 1), 100)
-  OFFSET GREATEST(p_offset, 0);
+  ORDER BY p.created_at DESC, p.review_id DESC;
 $$;
 
 CREATE FUNCTION public.get_professor_review_summary(p_professor_id text, p_university_id bigint DEFAULT NULL)
@@ -510,15 +540,16 @@ AS $$
     SELECT
       a.*,
       (
-        SELECT AVG(score_value)
-        FROM (
-          VALUES
-            (a.ease_score),
-            (a.quality_score),
-            (a.clarity_score),
-            (a.fairness_score)
-        ) AS scores(score_value)
-        WHERE score_value IS NOT NULL
+        COALESCE(a.ease_score, 0)
+        + COALESCE(a.quality_score, 0)
+        + COALESCE(a.clarity_score, 0)
+        + COALESCE(a.fairness_score, 0)
+      ) / NULLIF(
+        (CASE WHEN a.ease_score IS NOT NULL THEN 1 ELSE 0 END)
+        + (CASE WHEN a.quality_score IS NOT NULL THEN 1 ELSE 0 END)
+        + (CASE WHEN a.clarity_score IS NOT NULL THEN 1 ELSE 0 END)
+        + (CASE WHEN a.fairness_score IS NOT NULL THEN 1 ELSE 0 END),
+        0
       ) AS overall_score
     FROM approved a
   ),
@@ -780,7 +811,7 @@ ORDER BY at.year DESC, at.period_number DESC, at.id DESC;
 $$;
 
 -- ============================================================================
--- 7. get_course_latest_term_groups (0185 body + university anchors;
+-- 7. get_course_latest_term_groups (0187 body + university anchors;
 --    RETURNS group_number INTEGER, natural numeric order, no text casts)
 -- ============================================================================
 CREATE FUNCTION public.get_course_latest_term_groups(
@@ -926,7 +957,7 @@ $function$;
 -- 8. get_schedule_courses_by_study_plan (0132 body + guards + uni scoping).
 --    DISTINCT ON (course_code) is safe ONLY because v.university_id =
 --    p_university_id restricts the call to one university BEFORE grouping;
---    codes collide across universities by design after 0186. Group ordering
+--    codes collide across universities by design after 0188. Group ordering
 --    uses the JSON number itself (no text casts).
 -- ============================================================================
 CREATE FUNCTION public.get_schedule_courses_by_study_plan(
@@ -1678,7 +1709,7 @@ BEGIN
   FROM public."user" u
   LEFT JOIN public.user_university uu_main
     ON uu_main.user_id = u.id AND uu_main.main = true
-  -- Several active study plans per user are allowed since 0184; the profile
+  -- Several active study plans per user are allowed since 0186; the profile
   -- context deterministically prefers a plan at a campus of the main
   -- affiliation university, then the most recent plan.
   LEFT JOIN LATERAL (
@@ -1760,15 +1791,15 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'get_active_academic_terms'
              AND pg_get_function_identity_arguments(oid) = '') THEN
-    RAISE EXCEPTION '0187 VERIFY FAILED: old get_active_academic_terms() still exists.';
+    RAISE EXCEPTION '0189 VERIFY FAILED: old get_active_academic_terms() still exists.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'get_active_academic_terms'
                  AND pg_get_function_identity_arguments(oid) LIKE '%bigint%') THEN
-    RAISE EXCEPTION '0187 VERIFY FAILED: scoped get_active_academic_terms(bigint) missing.';
+    RAISE EXCEPTION '0189 VERIFY FAILED: scoped get_active_academic_terms(bigint) missing.';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'save_user_schedule'
              AND pronargs <> 5) THEN
-    RAISE EXCEPTION '0187 VERIFY FAILED: unscoped/legacy save_user_schedule overload still exists.';
+    RAISE EXCEPTION '0189 VERIFY FAILED: unscoped/legacy save_user_schedule overload still exists.';
   END IF;
 END $$;
 

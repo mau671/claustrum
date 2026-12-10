@@ -45,6 +45,7 @@ import { apiClient } from "@/lib/api/client";
 import { getGroupId, sessionToEvent } from "@/lib/calendar-utils";
 import { buildScheduleIcs } from "@/lib/calendar/ics";
 import { useActiveStudyPlan } from "@/lib/hooks/use-active-study-plan";
+import { useProfessorRatings } from "@/lib/hooks/use-professor-reviews";
 import {
   useAuthUser,
   useProfileContext,
@@ -292,7 +293,7 @@ export function SchedulePage() {
     includeOtherCampuses: showOtherCampuses,
     showAllCourses: effectiveShowAllCourses,
     userId: authUser?.id ?? null,
-    isAuthReady: !isAuthLoading,
+    isAuthReady: !isAuthLoading && isHydrated,
   });
   const { activePlan: userStudyPlan, isLoading: isUserStudyPlanLoading } = useActiveStudyPlan(
     search.university ?? null,
@@ -335,6 +336,20 @@ export function SchedulePage() {
       return a.course_code.localeCompare(b.course_code);
     });
   }, [courses]);
+
+  const professorIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const course of orderedCourses) {
+      for (const group of course.groups ?? []) {
+        for (const professor of group.professors ?? []) {
+          if (professor.id) ids.add(String(professor.id));
+        }
+      }
+    }
+    return [...ids];
+  }, [orderedCourses]);
+
+  const { ratingsById: professorRatings } = useProfessorRatings(professorIds);
 
   const weekStart = useMemo(() => startOfWeek(date, { weekStartsOn: 1 }), [date]);
 
@@ -706,6 +721,12 @@ export function SchedulePage() {
         ...search,
         c: id ?? undefined,
         campus: id ?? undefined,
+        r: undefined,
+        career: undefined,
+        p: undefined,
+        plan: undefined,
+        t: undefined,
+        term: undefined,
         filters: isMobile ? filtersOpen : undefined,
       };
       void navigate({
@@ -1207,6 +1228,7 @@ export function SchedulePage() {
     !selectedTermId &&
     (termsQuery.isFetching || suggestedTermQuery.isPending || terms.length > 0);
   const isPendingFilters =
+    (hasRequiredScheduleFilters && (!isHydrated || isAuthLoading)) ||
     isWaitingForProfile ||
     isWaitingForProfileNavigation ||
     isAutoSelectingPlan ||
@@ -1424,6 +1446,7 @@ export function SchedulePage() {
                                     campusById={campusById}
                                     showCampus={showOtherCampuses}
                                     viewMode={viewMode}
+                                    professorRatings={professorRatings}
                                     searchQuery={search.q}
                                   />
                                 </ClientOnly>
@@ -1508,6 +1531,7 @@ export function SchedulePage() {
                                     campusById={campusById}
                                     showCampus={showOtherCampuses}
                                     viewMode={viewMode}
+                                    professorRatings={professorRatings}
                                     searchQuery={search.q}
                                   />
                                 </ClientOnly>

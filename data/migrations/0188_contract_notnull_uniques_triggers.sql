@@ -1,4 +1,4 @@
--- 0186_contract_notnull_uniques_triggers.sql
+-- 0188_contract_notnull_uniques_triggers.sql
 -- Multi-university CONTRACT phase (clean cut):
 --   * university_id NOT NULL (safe validated-check pattern) on academic_modality,
 --     course, professor, schedule_equivalence_placeholder_course; slug NOT NULL.
@@ -53,10 +53,10 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.professor WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.schedule_equivalence_placeholder_course WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.university WHERE slug IS NULL) THEN
-    RAISE EXCEPTION '0186 PRECONDITION P1 FAILED: NULLs remain in NOT NULL targets. Re-run 0183/0184 backfills first.';
+    RAISE EXCEPTION '0188 PRECONDITION P1 FAILED: NULLs remain in NOT NULL targets. Re-run 0185/0186 backfills first.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.university GROUP BY slug HAVING count(*) > 1) THEN
-    RAISE EXCEPTION '0186 PRECONDITION P2 FAILED: duplicate university.slug values exist.';
+    RAISE EXCEPTION '0188 PRECONDITION P2 FAILED: duplicate university.slug values exist.';
   END IF;
 END $$;
 
@@ -453,19 +453,19 @@ BEGIN
   JOIN public.academic_unit au ON au.id = x.academic_unit_id
   JOIN public.campus cp ON cp.id = x.campus_id
   WHERE au.university_id <> cp.university_id;
-  IF v_bad > 0 THEN RAISE EXCEPTION '0186 VERIFY FAILED: % academic_unit_campus rows cross universities.', v_bad; END IF;
+  IF v_bad > 0 THEN RAISE EXCEPTION '0188 VERIFY FAILED: % academic_unit_campus rows cross universities.', v_bad; END IF;
 
   SELECT count(*) INTO v_bad FROM public.course_offering co
   JOIN public.course c ON c.id = co.course_id
   JOIN public.campus cp ON cp.id = co.campus_id
   WHERE c.university_id <> cp.university_id;
-  IF v_bad > 0 THEN RAISE EXCEPTION '0186 VERIFY FAILED: % course_offering rows cross universities (course vs campus).', v_bad; END IF;
+  IF v_bad > 0 THEN RAISE EXCEPTION '0188 VERIFY FAILED: % course_offering rows cross universities (course vs campus).', v_bad; END IF;
 
   SELECT count(*) INTO v_bad FROM public.study_plan sp
   JOIN public.academic_unit au ON au.id = sp.academic_unit_id
   JOIN public.academic_modality am ON am.id = sp.academic_modality_id
   WHERE au.university_id <> am.university_id;
-  IF v_bad > 0 THEN RAISE EXCEPTION '0186 VERIFY FAILED: % study_plan rows cross universities (unit vs modality).', v_bad; END IF;
+  IF v_bad > 0 THEN RAISE EXCEPTION '0188 VERIFY FAILED: % study_plan rows cross universities (unit vs modality).', v_bad; END IF;
 END $$;
 
 COMMIT;

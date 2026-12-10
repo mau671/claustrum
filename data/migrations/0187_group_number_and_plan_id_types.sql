@@ -1,4 +1,4 @@
--- 0185_group_number_and_plan_id_types.sql
+-- 0187_group_number_and_plan_id_types.sql
 -- Multi-university TYPES phase (clean cut, no legacy compatibility):
 --   * course_offering_group.group_code (SMALLINT since 0146) is RENAMED and
 --     widened to group_number INTEGER NOT NULL. UNIQUE (course_offering_id,
@@ -11,11 +11,14 @@
 --     v_schedule_courses (JSON key group_number, natural numeric order),
 --     get_course_latest_term_groups (RETURNS group_number INTEGER),
 --     save_user_schedule (resolves by course code + groupNumber JSON integer;
---     university scoping lands in 0187), get_study_plans_for_* x2 (TEXT).
+--     university scoping lands in 0189), get_study_plans_for_* x2 (TEXT).
 --   NOTE: get_user_saved_schedule_group_lookups does NOT exist (dropped in
 --   0157) and is intentionally not resurrected.
+--   * room: drop 0148's room_building_format_check (^[A-Z0-9]{1,5}$) and
+--     room_number_range_check; building becomes length-only (1..20 trimmed),
+--     number becomes >= 0. UNIQUE (campus_id, building, number) unchanged.
 --
--- PRECONDITIONS: 0183/0184 applied.
+-- PRECONDITIONS: 0185/0186 applied.
 --
 -- LOCK RISK:
 --   DROP VIEW/FUNCTIONS ... ACCESS EXCLUSIVE on those objects, instant.
@@ -28,8 +31,8 @@
 --   The SMALLINT range CHECK is dropped BEFORE the type change: otherwise
 --   Postgres re-evaluates (group_code >= 0) against the new type and fails.
 --
--- WINDOW WARNING (0185 -> 0187 must deploy together): get_schedule_courses*
--- still order JSON groups by the removed 'group_code' key until 0187 recreates
+-- WINDOW WARNING (0187 -> 0189 must deploy together): get_schedule_courses*
+-- still order JSON groups by the removed 'group_code' key until 0189 recreates
 -- them on 'group_number'. Existing ITCR schedules keep working (missing key
 -- sorts as NULL); do not leave the window open.
 --
@@ -68,7 +71,7 @@ ALTER TABLE public.course_offering_group
   ADD CONSTRAINT course_offering_group_number_nonnegative
   CHECK (group_number >= 0);
 
-COMMENT ON COLUMN public.course_offering_group.group_number IS 'Group number within the offering (INTEGER >= 0 since 0185; was group_code SMALLINT since 0146). Unique per offering via course_offering_group_unique.';
+COMMENT ON COLUMN public.course_offering_group.group_number IS 'Group number within the offering (INTEGER >= 0 since 0187; was group_code SMALLINT since 0146). Unique per offering via course_offering_group_unique.';
 
 -- ============================================================================
 -- 3. external_plan_id INTEGER -> TEXT
@@ -77,7 +80,7 @@ ALTER TABLE public.study_plan
   ALTER COLUMN external_plan_id TYPE TEXT
   USING (external_plan_id::TEXT);
 
-COMMENT ON COLUMN public.study_plan.external_plan_id IS 'External plan identifier from the upstream system. TEXT since 0185: other universities use non-numeric plan ids (e.g. ''B06-2025''); numeric ids migrate losslessly (''412'').';
+COMMENT ON COLUMN public.study_plan.external_plan_id IS 'External plan identifier from the upstream system. TEXT since 0187: other universities use non-numeric plan ids (e.g. ''B06-2025''); numeric ids migrate losslessly (''412'').';
 
 -- ============================================================================
 -- 4. RECREATE v_schedule_courses (group_number INTEGER in JSON, natural order)
@@ -141,7 +144,7 @@ JOIN public.academic_unit au ON co.academic_unit_id = au.id
 JOIN public.academic_term at ON at.id = co.academic_term_id
 WHERE co.is_active = true;
 
-COMMENT ON VIEW public.v_schedule_courses IS 'Flat course offerings for the schedule builder. Groups carry group_number INTEGER (since 0185). university_id column added in 0187.';
+COMMENT ON VIEW public.v_schedule_courses IS 'Flat course offerings for the schedule builder. Groups carry group_number INTEGER (since 0187). university_id column added in 0189.';
 
 -- ============================================================================
 -- 5. RECREATE get_course_latest_term_groups (RETURNS group_number INTEGER;
@@ -281,11 +284,11 @@ ORDER BY
   g.id;
 $function$;
 
-COMMENT ON FUNCTION public.get_course_latest_term_groups IS 'Returns groups (group_number INTEGER since 0185) for a course in the selected term. Placeholder expansion is university-scoped. p_university_id scoping lands in 0187.';
+COMMENT ON FUNCTION public.get_course_latest_term_groups IS 'Returns groups (group_number INTEGER since 0187) for a course in the selected term. Placeholder expansion is university-scoped. p_university_id scoping lands in 0189.';
 
 -- ============================================================================
 -- 6. RECREATE save_user_schedule (old signature; groupNumber JSON integer;
---    university scoping lands in 0187 — same release train)
+--    university scoping lands in 0189 — same release train)
 -- ============================================================================
 CREATE FUNCTION public.save_user_schedule(
   p_user_id uuid,
@@ -385,7 +388,7 @@ BEGIN
 END;
 $function$;
 
-COMMENT ON FUNCTION public.save_user_schedule(uuid, text, bigint, jsonb) IS 'Creates a saved schedule; groups resolve by (courseCode, groupNumber INTEGER, term). University scoping via p_university_id lands in 0187. Fails and rolls back when no group matches.';
+COMMENT ON FUNCTION public.save_user_schedule(uuid, text, bigint, jsonb) IS 'Creates a saved schedule; groups resolve by (courseCode, groupNumber INTEGER, term). University scoping via p_university_id lands in 0189. Fails and rolls back when no group matches.';
 
 -- ============================================================================
 -- 7. RECREATE study-plan listing functions (external_plan_id TEXT; newest-first
@@ -453,7 +456,36 @@ END;
 $function$;
 
 -- ============================================================================
--- 8. GRANTS (guarded hyperdrive pattern + anon/authenticated where prior code granted)
+-- 8. ROOM: retire the ITCR-only building shape from 0148.
+--    Drops room_building_format_check (^[A-Z0-9]{1,5}$) and
+--    room_number_range_check (BETWEEN 0 AND 999). Replaced by:
+--      * building length 1..20 after btrim (the API accepts a relaxed shape
+--        ^[A-Z0-9 _./-]{1,20}$; the DB enforces only the length bound, the same
+--        posture as other free-text identifiers);
+--      * number >= 0 (SMALLINT storage still bounds the top at 32767).
+--    The UNIQUE (campus_id, building, number) constraint is untouched, so
+--    relaxing the number CHECK cannot create duplicate rooms.
+-- ============================================================================
+ALTER TABLE public.room
+  DROP CONSTRAINT IF EXISTS room_building_format_check;
+ALTER TABLE public.room
+  DROP CONSTRAINT IF EXISTS room_number_range_check;
+
+ALTER TABLE public.room
+  ADD CONSTRAINT room_building_length_check
+  CHECK (char_length(btrim(building)) BETWEEN 1 AND 20) NOT VALID;
+ALTER TABLE public.room VALIDATE CONSTRAINT room_building_length_check;
+
+ALTER TABLE public.room
+  ADD CONSTRAINT room_number_nonnegative
+  CHECK (number >= 0) NOT VALID;
+ALTER TABLE public.room VALIDATE CONSTRAINT room_number_nonnegative;
+
+COMMENT ON COLUMN public.room.building IS 'Building identifier as published by the owning university (length 1..20 after trim since 0187; no longer restricted to the ITCR ^[A-Z0-9]{1,5}$ shape from 0148).';
+COMMENT ON COLUMN public.room.number IS 'Room number within the building (>= 0 since 0187; was BETWEEN 0 AND 999 in 0148). Uniqueness stays (campus_id, building, number).';
+
+-- ============================================================================
+-- 9. GRANTS (guarded hyperdrive pattern + anon/authenticated where prior code granted)
 -- ============================================================================
 GRANT SELECT ON public.v_schedule_courses TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_course_latest_term_groups(BIGINT, BIGINT, BIGINT, BIGINT, BIGINT) TO anon, authenticated;
@@ -477,26 +509,32 @@ BEGIN
 END $$;
 
 -- ============================================================================
--- 9. VERIFY
+-- 10. VERIFY
 -- ============================================================================
 DO $$
 BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('room_building_format_check','room_number_range_check')) THEN
+    RAISE EXCEPTION '0187 VERIFY FAILED: legacy room CHECK constraints still exist.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'room_building_length_check' AND convalidated) THEN
+    RAISE EXCEPTION '0187 VERIFY FAILED: room_building_length_check missing or not validated.';
+  END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='course_offering_group' AND column_name='group_code') THEN
-    RAISE EXCEPTION '0185 VERIFY FAILED: group_code column still exists after rename.';
+    RAISE EXCEPTION '0187 VERIFY FAILED: group_code column still exists after rename.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                  WHERE table_schema='public' AND table_name='course_offering_group'
                    AND column_name='group_number' AND data_type='integer' AND is_nullable='NO') THEN
-    RAISE EXCEPTION '0185 VERIFY FAILED: group_number is not INTEGER NOT NULL.';
+    RAISE EXCEPTION '0187 VERIFY FAILED: group_number is not INTEGER NOT NULL.';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='study_plan'
                AND column_name='external_plan_id' AND data_type <> 'text') THEN
-    RAISE EXCEPTION '0185 VERIFY FAILED: study_plan.external_plan_id is not TEXT.';
+    RAISE EXCEPTION '0187 VERIFY FAILED: study_plan.external_plan_id is not TEXT.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.course_offering_group WHERE group_number < 0) THEN
-    RAISE EXCEPTION '0185 VERIFY FAILED: negative group_number present.';
+    RAISE EXCEPTION '0187 VERIFY FAILED: negative group_number present.';
   END IF;
 END $$;
 

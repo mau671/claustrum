@@ -4,7 +4,6 @@ import {
   getProfessorById,
   getProfessorReviewsPublic,
   getProfessorReviewSummary,
-  getProfessorTeachingHistory,
 } from "@/lib/professor-reviews/api";
 import { buildSeoMeta, INDEXABLE_ROBOTS, NOINDEX_ROBOTS } from "@/lib/seo";
 
@@ -43,7 +42,7 @@ export const Route = createFileRoute("/professors/$professorId")({
     const pageIndex = deps.page ? Math.max(0, deps.page - 1) : 0;
     const courseIds = deps.courseIds && deps.courseIds.length > 0 ? deps.courseIds : null;
 
-    const [professor, summary, reviews, history] = await Promise.all([
+    const [professor, summary, reviews] = await Promise.all([
       queryClient
         .ensureQueryData({
           queryKey: ["professorById", professorId],
@@ -62,19 +61,12 @@ export const Route = createFileRoute("/professors/$professorId")({
           queryFn: () => getProfessorReviewsPublic(professorId, 10, pageIndex * 10, courseIds),
         })
         .catch(() => null),
-      queryClient
-        .ensureQueryData({
-          queryKey: ["professorTeachingHistory", professorId],
-          queryFn: () => getProfessorTeachingHistory(professorId),
-        })
-        .catch(() => null),
     ]);
 
     return {
       professor,
       summary,
       reviews,
-      history,
     };
   },
   head: (ctx) => {
@@ -82,7 +74,6 @@ export const Route = createFileRoute("/professors/$professorId")({
     const professor = data?.professor;
     const summary = data?.summary;
     const reviews = data?.reviews;
-    const history = data?.history;
 
     const rawName = professor?.full_name ?? "Profesor";
     const name = rawName.replace(
@@ -112,7 +103,7 @@ export const Route = createFileRoute("/professors/$professorId")({
     }
 
     const hasReviews = reviewCount > 0;
-    const hasHistory = Array.isArray(history) && history.length > 0;
+    const hasHistory = professor?.has_teaching_history === true;
     const isIndexable = !!professor && (hasReviews || hasHistory);
     const robots = isIndexable ? INDEXABLE_ROBOTS : NOINDEX_ROBOTS;
 

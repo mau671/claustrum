@@ -1,6 +1,5 @@
 import { Cancel01Icon, ChevronDownIcon, ChevronUpIcon } from "@hugeicons/core-free-icons";
 import { useDebouncedCallback, useDebouncedValue } from "@tanstack/react-pacer";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import {
   columnVisibilityFeature,
@@ -46,11 +45,6 @@ import {
   useProfileContext,
   useUniversities,
 } from "@/lib/hooks/use-queries";
-import {
-  getProfessorById,
-  getProfessorReviewSummary,
-  getProfessorReviewsPublic,
-} from "@/lib/professor-reviews/api";
 import { resolveDefaultUniversityId } from "@/lib/university-context";
 import { cn } from "@/lib/utils";
 import { getProfessorNameTransitionName } from "@/lib/utils/view-transition";
@@ -150,7 +144,6 @@ const professorColumnHelper = createColumnHelper<
 >();
 
 export function ProfessorsReviewsPage() {
-  const queryClient = useQueryClient();
   const search = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
 
@@ -298,7 +291,7 @@ export function ProfessorsReviewsPage() {
     : null;
 
   const query = useProfessorReviewStats({
-    query: debouncedSearch,
+    query: debouncedSearch.trim(),
     minAverageScore,
     minReviewCount,
     academicUnitId: academicUnitIdInput,
@@ -325,25 +318,6 @@ export function ProfessorsReviewsPage() {
           cell: ({ row }) => {
             const professorId = row.original.professor_id;
 
-            const prefetchProfessorDetail = () => {
-              queryClient.setQueryData(["professorById", professorId], {
-                id: professorId,
-                full_name: row.original.professor_name,
-              });
-              void queryClient.prefetchQuery({
-                queryKey: ["professorById", professorId],
-                queryFn: () => getProfessorById(professorId),
-              });
-              void queryClient.prefetchQuery({
-                queryKey: ["professorReviewsPublic", professorId, 0, 10],
-                queryFn: () => getProfessorReviewsPublic(professorId, 10, 0),
-              });
-              void queryClient.prefetchQuery({
-                queryKey: ["professorReviewSummary", professorId],
-                queryFn: () => getProfessorReviewSummary(professorId),
-              });
-            };
-
             return (
               <div className="flex min-w-0 flex-col">
                 <Link
@@ -354,10 +328,6 @@ export function ProfessorsReviewsPage() {
                   viewTransition={{ types: ["professor-open"] }}
                   className="text-foreground inline-block max-w-full truncate py-0.5 leading-normal font-medium underline-offset-2 hover:underline"
                   style={{ viewTransitionName: getProfessorNameTransitionName(professorId) }}
-                  onMouseEnter={prefetchProfessorDetail}
-                  onPointerDown={prefetchProfessorDetail}
-                  onTouchStart={prefetchProfessorDetail}
-                  onFocus={prefetchProfessorDetail}
                 >
                   {row.original.professor_name}
                 </Link>
@@ -413,7 +383,7 @@ export function ProfessorsReviewsPage() {
           ),
         }),
       ]),
-    [queryClient, renderSortHeader, isMobile, effectiveUniversityId],
+    [renderSortHeader, isMobile, effectiveUniversityId],
   );
 
   const table = useTable({

@@ -155,6 +155,12 @@ export type ProfessorCommunitySummary = {
   updated_at: string;
 };
 
+export type ProfessorRatingRow = {
+  professor_id: string;
+  approved_review_count: number;
+  average_overall_score: number | null;
+};
+
 export type ProfessorReviewSummary = {
   professor_id: string;
   approved_review_count: number;

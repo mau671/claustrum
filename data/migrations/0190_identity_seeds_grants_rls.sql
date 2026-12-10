@@ -1,4 +1,4 @@
--- 0188_identity_seeds_grants_rls.sql
+-- 0190_identity_seeds_grants_rls.sql
 -- Multi-university final phase: seed the known Costa Rican public universities
 -- catalog rows (ITCR already exists; UNA/UCR/UNED/UTN created only if absent,
 -- resolved by short_name, never by hardcoded id), their email domains and
@@ -44,7 +44,7 @@ DECLARE
 BEGIN
   SELECT id INTO v_cr_id FROM public.country WHERE iso2_code = 'CR';
   IF v_cr_id IS NULL THEN
-    RAISE NOTICE '0188: country CR not found; skipping catalog university seeds.';
+    RAISE NOTICE '0190: country CR not found; skipping catalog university seeds.';
     RETURN;
   END IF;
 
@@ -58,7 +58,7 @@ BEGIN
 END $$;
 
 -- ============================================================================
--- 2. SEED email domains (one ACTIVE owner per domain enforced in 0184)
+-- 2. SEED email domains (one ACTIVE owner per domain enforced in 0186)
 -- ============================================================================
 DO $$
 DECLARE
@@ -75,7 +75,7 @@ BEGIN
   ) AS t(short_name, domain, is_active) LOOP
     SELECT id INTO v_id FROM public.university WHERE short_name = r.short_name;
     IF v_id IS NULL THEN
-      RAISE NOTICE '0188: university % not found; skipping domain %', r.short_name, r.domain;
+      RAISE NOTICE '0190: university % not found; skipping domain %', r.short_name, r.domain;
       CONTINUE;
     END IF;
     INSERT INTO public.university_email_domain (university_id, domain, is_active, deactivated_at)
@@ -101,7 +101,7 @@ BEGIN
   ) AS t(short_name, label, pattern, example, confirmed, entry_mode, require_inst) LOOP
     SELECT id INTO v_id FROM public.university WHERE short_name = r.short_name;
     IF v_id IS NULL THEN
-      RAISE NOTICE '0188: university % not found; skipping identity config.', r.short_name;
+      RAISE NOTICE '0190: university % not found; skipping identity config.', r.short_name;
       CONTINUE;
     END IF;
     INSERT INTO public.university_identity_config
@@ -136,7 +136,7 @@ CREATE POLICY "Users can read own university affiliations"
   USING (user_id = auth.uid());
 -- NOTE: auth.uid() follows the Supabase-era convention already used in 0133.
 -- The app itself connects as hyperdrive_* (full-access policies below) and
--- enforces user scoping in its queries; 0187's profile RPC is SECURITY DEFINER.
+-- enforces user scoping in its queries; 0189's profile RPC is SECURITY DEFINER.
 
 DO $$
 DECLARE
@@ -206,23 +206,23 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.academic_modality WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.schedule_equivalence_placeholder_course WHERE university_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.university WHERE slug IS NULL) THEN
-    RAISE EXCEPTION '0188 VERIFY FAILED: NULLs remain in contract columns.';
+    RAISE EXCEPTION '0190 VERIFY FAILED: NULLs remain in contract columns.';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('campus_code_key','academic_unit_code_key','course_code_key','professor_full_name_key','academic_modality_code_key','user_carnet_key','user_carnet_format_check','course_offering_group_code_range_check')) THEN
-    RAISE EXCEPTION '0188 VERIFY FAILED: a retired legacy constraint still exists.';
+    RAISE EXCEPTION '0190 VERIFY FAILED: a retired legacy constraint still exists.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'course_university_code_key')
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'professor_university_full_name_key')
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'campus_university_code_key') THEN
-    RAISE EXCEPTION '0188 VERIFY FAILED: expected composite uniques missing.';
+    RAISE EXCEPTION '0190 VERIFY FAILED: expected composite uniques missing.';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='user' AND column_name='carnet') THEN
-    RAISE EXCEPTION '0188 VERIFY FAILED: public."user".carnet still exists.';
+    RAISE EXCEPTION '0190 VERIFY FAILED: public."user".carnet still exists.';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='course_offering_group' AND column_name='group_code') THEN
-    RAISE EXCEPTION '0188 VERIFY FAILED: legacy group_code column still exists.';
+    RAISE EXCEPTION '0190 VERIFY FAILED: legacy group_code column still exists.';
   END IF;
 END $$;
 

@@ -17,6 +17,13 @@ export interface SqlClient {
 
 export class Database extends Context.Service<Database, SqlClient>()("claustrum/Database") {}
 
+/**
+ * Per-request SQL client. The `Database` service is a proxy that resolves this
+ * service from the fiber context, so the HTTP router can be built once and
+ * still use the connection of the request being served.
+ */
+export class RequestSql extends Context.Service<RequestSql, SqlClient>()("claustrum/RequestSql") {}
+
 function parseTemplate(
   strings: TemplateStringsArray,
   values: readonly unknown[],
@@ -47,6 +54,12 @@ export function getDatabaseConnectionString(env: Env): string {
 
 export type DbExecutor = Client | PoolClient | Pool;
 
+export interface QueryExecutor {
+  query<T extends QueryResultRow = any>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+export type DbRunner = QueryExecutor;
+
 export type AuditActorSource = "session" | "api_key" | "system";
 
 export interface AuditActor {
@@ -59,7 +72,7 @@ export interface AuditActor {
  * inside the transaction, before the first statement, so every row written by
  * the request is attributed to the same actor.
  */
-function setAuditActor(executor: DbExecutor, actor: AuditActor | undefined): Promise<unknown> {
+function setAuditActor(executor: DbRunner, actor: AuditActor | undefined): Promise<unknown> {
   if (!actor?.id) {
     return executor.query("SELECT set_config('app.actor_source', 'system', true)");
   }
@@ -70,7 +83,7 @@ function setAuditActor(executor: DbExecutor, actor: AuditActor | undefined): Pro
   );
 }
 
-export function makeSqlClient(executor: DbExecutor, actor?: AuditActor): SqlClient {
+export function makeSqlClient(executor: DbRunner, actor?: AuditActor): SqlClient {
   const sqlFn = (<T extends QueryResultRow = any>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -135,6 +148,39 @@ export function makeSqlClient(executor: DbExecutor, actor?: AuditActor): SqlClie
 }
 
 export const createDatabaseLayer = (
-  executor: DbExecutor,
+  executor: DbRunner,
   actor?: AuditActor,
 ): Layer.Layer<Database> => Layer.succeed(Database, makeSqlClient(executor, actor));
+
+/**
+ * Static `Database` implementation that delegates every query to the
+ * request-scoped `RequestSql` service. It carries no per-request state, so a
+ * single router layer can be shared by all invocations of an isolate.
+ */
+export function createDatabaseProxy(): SqlClient {
+  const sqlFn = (<T extends QueryResultRow = any>(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Effect.Effect<T[], Error> =>
+    Effect.flatMap(RequestSql, (sql) => sql<T>(strings, ...values)) as Effect.Effect<
+      T[],
+      Error
+    >) as SqlClient;
+
+  sqlFn.unsafe = <T extends QueryResultRow = any>(
+    query: string,
+    params?: ReadonlyArray<unknown>,
+  ): Effect.Effect<T[], Error> =>
+    Effect.flatMap(RequestSql, (sql) => sql.unsafe<T>(query, params)) as Effect.Effect<T[], Error>;
+
+  sqlFn.withTransaction = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | Error, R> =>
+    Effect.flatMap(RequestSql, (sql) => sql.withTransaction(effect)) as Effect.Effect<
+      A,
+      E | Error,
+      R
+    >;
+
+  return sqlFn;
+}

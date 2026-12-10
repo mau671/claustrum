@@ -32,11 +32,15 @@ const performFetch = createIsomorphicFn()
     try {
       req = getRequest();
       if (req) {
-        const cookie = req.headers.get("cookie");
-        const authorization = req.headers.get("authorization");
-        if (cookie && !headers.has("cookie")) headers.set("cookie", cookie);
-        if (authorization && !headers.has("authorization")) {
-          headers.set("authorization", authorization);
+        // Public reads opt out of the session so the API can skip auth and the
+        // response becomes eligible for edge caching.
+        if (init.credentials !== "omit") {
+          const cookie = req.headers.get("cookie");
+          const authorization = req.headers.get("authorization");
+          if (cookie && !headers.has("cookie")) headers.set("cookie", cookie);
+          if (authorization && !headers.has("authorization")) {
+            headers.set("authorization", authorization);
+          }
         }
       }
     } catch {

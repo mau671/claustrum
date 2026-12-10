@@ -11,6 +11,7 @@ import type {
   ProfessorReviewTagCount,
   ProfessorReviewStatsRow,
   ProfessorReviewStatusFilter,
+  ProfessorRatingRow,
   ProfessorTeachingHistoryTerm,
   SearchProfessorReviewStatsParams,
   SubmitProfessorReviewPayload,
@@ -74,8 +75,49 @@ export async function searchProfessorReviewStats(
     q.set("offset", String(params.offset));
   }
 
-  const data = await apiClient<ProfessorReviewStatsRow[]>(`/professors?${q.toString()}`);
+  const data = await apiClient<ProfessorReviewStatsRow[]>(`/professors?${q.toString()}`, {
+    credentials: "omit",
+  });
   return data ?? [];
+}
+
+export async function getProfessorRatings(
+  professorIds: readonly string[],
+): Promise<ProfessorRatingRow[]> {
+  const uniqueIds = [
+    ...new Set(professorIds.filter((id) => /^\d+$/.test(id.trim())).map((id) => id.trim())),
+  ];
+  if (uniqueIds.length === 0) return [];
+
+  const chunks: string[][] = [];
+  for (let index = 0; index < uniqueIds.length; index += 500) {
+    chunks.push(uniqueIds.slice(index, index + 500));
+  }
+
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const q = new URLSearchParams();
+      for (const id of chunk) q.append("ids", id);
+      const data = await apiClient<
+        Array<{
+          professor_id: string;
+          approved_review_count?: number | string | null;
+          average_overall_score?: number | string | null;
+        }>
+      >(`/professors?${q.toString()}`, { credentials: "omit" });
+
+      return (data ?? []).map((row) => ({
+        professor_id: String(row.professor_id),
+        approved_review_count: Number(row.approved_review_count ?? 0),
+        average_overall_score:
+          row.average_overall_score === null || row.average_overall_score === undefined
+            ? null
+            : Number(row.average_overall_score),
+      }));
+    }),
+  );
+
+  return results.flat();
 }
 
 export async function getProfessorReviewsPublic(
@@ -106,6 +148,7 @@ export async function getProfessorReviewSummary(
 ): Promise<ProfessorReviewSummary> {
   const data = await apiClient<ProfessorReviewSummary>(
     `/professors/${encodeURIComponent(professorId)}/summary`,
+    { credentials: "omit" },
   );
   const tagCounts = Array.isArray(data?.tag_counts)
     ? (data.tag_counts as ProfessorReviewTagCount[])
@@ -125,10 +168,13 @@ export async function getProfessorReviewSummary(
   };
 }
 
-export async function getProfessorById(professorId: string): Promise<ProfessorById | null> {
+export async function getProfessorById(
+  professorId: string,
+): Promise<(ProfessorById & { has_teaching_history?: boolean }) | null> {
   try {
     const data = await apiClient<
       ProfessorById & {
+        has_teaching_history?: boolean;
         university_id?: number | null;
         university_slug?: string | null;
         university_name?: string | null;
@@ -136,7 +182,7 @@ export async function getProfessorById(professorId: string): Promise<ProfessorBy
         university_url?: string | null;
         website?: string | null;
       }
-    >(`/professors/${encodeURIComponent(professorId)}`);
+    >(`/professors/${encodeURIComponent(professorId)}`, { credentials: "omit" });
     if (!data) return null;
     return {
       ...data,
@@ -178,6 +224,7 @@ export async function getProfessorReviewCourses(
 ): Promise<ProfessorReviewCourseOption[]> {
   const data = await apiClient<ProfessorReviewCourseOption[]>(
     `/professors/${encodeURIComponent(professorId)}/courses`,
+    { credentials: "omit" },
   );
   return data ?? [];
 }
@@ -185,7 +232,9 @@ export async function getProfessorReviewCourses(
 export async function getProfessorOfferingTerms(
   professorId: string,
 ): Promise<ProfessorReviewTermOption[]> {
-  const data = await apiClient<unknown[]>(`/professors/${encodeURIComponent(professorId)}/terms`);
+  const data = await apiClient<unknown[]>(`/professors/${encodeURIComponent(professorId)}/terms`, {
+    credentials: "omit",
+  });
   return (data ?? []).flatMap((row) => {
     const term = mapAcademicTerm(row);
     return term ? [term] : [];
@@ -201,6 +250,7 @@ export async function getProfessorTeachingHistory(
   } & Record<string, unknown>;
   const data = await apiClient<RawHistoryTerm[]>(
     `/professors/${encodeURIComponent(professorId)}/history`,
+    { credentials: "omit" },
   );
   return (data ?? []).flatMap((row) => {
     const term = mapTermSummary(row.term) ?? mapTermSummary(row);

@@ -1,10 +1,8 @@
 import { apiKey } from "@better-auth/api-key";
-import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { magicLink, twoFactor, openAPI, lastLoginMethod, admin } from "better-auth/plugins";
 import { Pool } from "pg";
-import { Resend } from "resend";
 
 import { renderAuthEmailTemplate } from "./email-templates";
 import { ac, roles } from "./lib/auth/permissions";
@@ -34,6 +32,7 @@ async function sendAuthEmail(
     throw new Error("RESEND_API_KEY is required to send auth emails");
   }
 
+  const { Resend } = await import("resend");
   const resend = new Resend(env.RESEND_API_KEY);
   const html = renderAuthEmailTemplate({ type: payload.type, email: payload.to, url: payload.url });
   const { error } = await resend.emails.send({
@@ -109,7 +108,7 @@ export function createAuth(env: AuthEnv, pool: Pool) {
         if (ctx.path === "/sign-up/email") {
           const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
           await refreshInstitutionalDomains(pool);
-          if (isDisposableEmail(email)) {
+          if (await isDisposableEmail(email)) {
             throw new APIError("BAD_REQUEST", {
               message: "No se permiten correos electrónicos temporales o desechables.",
             });
@@ -137,8 +136,14 @@ export function createAuth(env: AuthEnv, pool: Pool) {
         id,
       }),
       password: {
-        hash: async (password) => await bcrypt.hash(password, 10),
-        verify: async ({ hash, password }) => await bcrypt.compare(password, hash),
+        hash: async (password) => {
+          const bcrypt = (await import("bcryptjs")).default;
+          return bcrypt.hash(password, 10);
+        },
+        verify: async ({ hash, password }) => {
+          const bcrypt = (await import("bcryptjs")).default;
+          return bcrypt.compare(password, hash);
+        },
       },
       sendResetPassword: async ({ user, url }) => {
         await sendAuthEmail(env, {

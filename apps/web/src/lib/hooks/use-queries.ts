@@ -631,7 +631,9 @@ export function academicTermsQueryOptions(campusId: number | null, studyPlanId?:
       const q = new URLSearchParams();
       q.set("campusId", String(campusId));
       if (studyPlanId) q.set("studyPlanId", String(studyPlanId));
-      const data = await apiClient<unknown[]>(`/terms?${q.toString()}`);
+      const data = await apiClient<unknown[]>(`/terms?${q.toString()}`, {
+        credentials: "omit",
+      });
       return (data ?? []).flatMap((row) => {
         const term = mapAcademicTerm(row);
         return term ? [term] : [];
@@ -742,6 +744,7 @@ export function useSuggestedAcademicTerm(studyPlanId: number | null, enabled = t
       if (!studyPlanId) return null;
       const data = await apiClient<{ termId?: number } | number | null>(
         `/terms/suggested?studyPlanId=${studyPlanId}`,
+        { credentials: "omit" },
       );
       if (typeof data === "number") return data;
       if (data && typeof data === "object" && "termId" in data && typeof data.termId === "number") {

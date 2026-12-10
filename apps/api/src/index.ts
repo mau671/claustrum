@@ -620,9 +620,13 @@ export default {
               "public, max-age=300, stale-while-revalidate=86400",
             );
           } else if (path.includes("/schedules/courses")) {
+            // The schedule differs per user (in-progress courses), so only
+            // anonymous responses may be cached publicly.
             responseHeaders.set(
               "Cache-Control",
-              "public, max-age=120, stale-while-revalidate=3600",
+              sessionUser
+                ? "private, no-store"
+                : "public, max-age=120, stale-while-revalidate=3600",
             );
           } else if (path.includes("/professors")) {
             responseHeaders.set(

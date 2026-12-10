@@ -51,8 +51,8 @@ export function OpenSourceSection() {
         </div>
 
         <p className="text-muted-foreground/80 mx-auto mt-12 max-w-[700px] text-center font-mono text-[12px] leading-[1.5]">
-          Este proyecto no está afiliado, respaldado ni representa oficialmente al Instituto
-          Tecnológico de <span className="whitespace-nowrap">Costa Rica.</span>
+          Este proyecto no está afiliado, respaldado ni representa oficialmente a ninguna
+          universidad.
         </p>
       </div>
     </section>

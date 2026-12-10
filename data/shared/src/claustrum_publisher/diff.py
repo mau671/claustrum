@@ -1,8 +1,9 @@
-"""Pure diff helpers for the ITCR publisher.
+"""Pure diff helpers for the shared multi-university publisher.
 
 Keeping the comparison logic free of HTTP makes the publishing rules testable
 with small fixtures: natural keys are normalised here, never in the transport
-layer.
+layer. Every natural key can be scoped by university slug so the same code
+in two universities never collides; the publisher always passes its slug.
 """
 
 from __future__ import annotations
@@ -10,8 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from src.shared.text import canonical_group_code
-from src.shared.text import normalize_text
+from claustrum_publisher.text import canonical_group_code
+from claustrum_publisher.text import normalize_text
 
 MISSING = object()
 
@@ -51,7 +52,22 @@ def normalized_value(value: Any) -> Any:
     return as_text(value)
 
 
-def term_key(row: dict[str, Any]) -> tuple[int, str, int]:
+def university_slug(row: Any, university: str | None = None) -> str:
+    """Resolve the university slug for a row: explicit argument wins."""
+    if university:
+        return str(university).strip().lower()
+    if isinstance(row, dict):
+        raw = pick(row, "university", "universitySlug", "university_slug")
+        if raw:
+            return str(raw).strip().lower()
+    return ""
+
+
+def _scoped(slug: str, base: Any) -> Any:
+    return (slug, base) if slug else base
+
+
+def _term_base(row: dict[str, Any]) -> tuple[int, str, int]:
     term = row.get("term")
     if isinstance(term, dict):
         year = pick(term, "year")
@@ -64,24 +80,42 @@ def term_key(row: dict[str, Any]) -> tuple[int, str, int]:
     return int(year), normalize_text(modality), int(period)
 
 
-def term_dict(key: tuple[int, str, int]) -> dict[str, Any]:
+def term_key(row: dict[str, Any], university: str | None = None) -> tuple[Any, ...]:
+    base = _term_base(row)
+    slug = university_slug(row, university)
+    return (slug, *base) if slug else base
+
+
+def term_dict(key: tuple[Any, ...]) -> dict[str, Any]:
+    if len(key) == 4:
+        return {"year": key[1], "modality": key[2], "period": key[3]}
     return {"year": key[0], "modality": key[1], "period": key[2]}
 
 
-def campus_key(row: dict[str, Any]) -> str:
-    return normalize_text(pick(row, "code", "campus", "campusCode", "campus_code"))
+def campus_key(row: dict[str, Any], university: str | None = None) -> Any:
+    base = normalize_text(pick(row, "code", "campus", "campusCode", "campus_code"))
+    return _scoped(university_slug(row, university), base)
 
 
-def unit_key(row: dict[str, Any]) -> str:
-    return normalize_text(pick(row, "code", "unit", "unitCode", "unit_code", "academicUnitCode"))
+def unit_key(row: dict[str, Any], university: str | None = None) -> Any:
+    base = normalize_text(
+        pick(row, "code", "unit", "unitCode", "unit_code", "academicUnitCode")
+    )
+    return _scoped(university_slug(row, university), base)
 
 
-def course_key(row: dict[str, Any]) -> str:
-    return normalize_text(pick(row, "code", "course", "courseCode", "course_code"))
+def course_key(row: dict[str, Any], university: str | None = None) -> Any:
+    base = normalize_text(pick(row, "code", "course", "courseCode", "course_code"))
+    return _scoped(university_slug(row, university), base)
 
 
-def professor_key(row: dict[str, Any]) -> str:
-    return normalize_text(
+def modality_key(row: dict[str, Any], university: str | None = None) -> Any:
+    base = normalize_text(pick(row, "code", "modality", "modalityCode", "modality_code"))
+    return _scoped(university_slug(row, university), base)
+
+
+def professor_key(row: dict[str, Any], university: str | None = None) -> Any:
+    base = normalize_text(
         pick(
             row,
             "fullName",
@@ -91,28 +125,52 @@ def professor_key(row: dict[str, Any]) -> str:
             "name",
         )
     )
+    return _scoped(university_slug(row, university), base)
 
 
-def offering_key(row: dict[str, Any]) -> tuple[str, str, str, int, str, int]:
+def external_plan_id(row: dict[str, Any]) -> str:
+    """Return ``externalPlanId`` as a string (never numerically cast)."""
+    raw = pick(
+        row,
+        "externalPlanId",
+        "external_plan_id",
+        "externalPlanID",
+        "external_plan_Id",
+    )
+    if raw is None or str(raw).strip() == "":
+        msg = f"Missing externalPlanId in row: {row!r}"
+        raise ValueError(msg)
+    return str(raw).strip()
+
+
+def offering_key(
+    row: dict[str, Any], university: str | None = None
+) -> tuple[Any, ...]:
     course = normalize_text(pick(row, "course", "courseCode", "course_code"))
     campus = normalize_text(pick(row, "campus", "campusCode", "campus_code"))
     unit = normalize_text(
         pick(row, "unit", "unitCode", "unit_code", "academicUnitCode")
     )
-    return (course, campus, unit, *term_key(row))
+    slug = university_slug(row, university)
+    base = (course, campus, unit, *_term_base(row))
+    return (slug, *base) if slug else base
 
 
 def offering_term_key(
-    row: dict[str, Any],
-) -> tuple[str, str, int, str, int]:
-    return (
+    row: dict[str, Any], university: str | None = None
+) -> tuple[Any, ...]:
+    slug = university_slug(row, university)
+    base = (
         normalize_text(pick(row, "campus", "campusCode", "campus_code")),
         normalize_text(pick(row, "unit", "unitCode", "unit_code", "academicUnitCode")),
-        *term_key(row),
+        *_term_base(row),
     )
+    return (slug, *base) if slug else base
 
 
-def coverage_key(entry: dict[str, Any]) -> tuple[str, str, int, str, int]:
+def coverage_key(
+    entry: dict[str, Any], university: str | None = None
+) -> tuple[Any, ...]:
     term = entry.get("term")
     if isinstance(term, dict):
         year = int(pick(term, "year"))
@@ -126,7 +184,9 @@ def coverage_key(entry: dict[str, Any]) -> tuple[str, str, int, str, int]:
     unit = normalize_text(
         pick(entry, "unit", "unitCode", "unit_code", "academicUnitCode")
     )
-    return (campus, unit, year, modality, period)
+    slug = university_slug(entry, university)
+    base = (campus, unit, year, modality, period)
+    return (slug, *base) if slug else base
 
 
 def coverage_is_complete(entry: dict[str, Any]) -> bool:
@@ -134,12 +194,22 @@ def coverage_is_complete(entry: dict[str, Any]) -> bool:
 
 
 def group_code(value: Any) -> int | str:
-    canonical = canonical_group_code(value)
-    return int(canonical) if canonical.isdigit() else canonical
+    """Canonical group number: ``int`` when numeric, else the raw string."""
+    return canonical_group_code(value)
 
 
 def group_key(row: dict[str, Any]) -> int | str:
-    return group_code(pick(row, "code", "groupCode", "group_code"))
+    """Group natural key inside an offering (the integer group number)."""
+    return group_code(
+        pick(
+            row,
+            "groupNumber",
+            "group_number",
+            "code",
+            "groupCode",
+            "group_code",
+        )
+    )
 
 
 def professor_name(value: Any) -> str:
@@ -311,7 +381,7 @@ def nested_diff(
 
     for key, group in desired_groups.items():
         payload = {
-            "code": key,
+            "groupNumber": key,
             "type": pick(group, "type", "groupType", "group_type"),
             "capacity": int(pick(group, "capacity", default=0)),
         }
@@ -336,7 +406,10 @@ def nested_diff(
             or int(pick(current, "capacity", default=0)) != payload["capacity"]
         ):
             group_updates.append(
-                {"code": key, "payload": {"type": payload["type"], "capacity": payload["capacity"]}}
+                {
+                    "groupNumber": key,
+                    "payload": {"type": payload["type"], "capacity": payload["capacity"]},
+                }
             )
 
         desired_professors = {
@@ -397,7 +470,7 @@ def nested_diff(
 
     for key, group in existing_by_key.items():
         if key not in desired_groups and is_active(group):
-            group_deletes.append({"code": key})
+            group_deletes.append({"groupNumber": key})
 
     return NestedDiff(
         group_inserts=group_inserts,

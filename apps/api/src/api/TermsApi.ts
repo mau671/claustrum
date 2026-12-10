@@ -1,12 +1,13 @@
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
-import { AcademicTerm, SuggestedTermQuery, TermsQuery } from "../domain/Terms";
+import { AcademicTerm, ActiveTermsQuery, SuggestedTermQuery, TermsQuery } from "../domain/Terms";
 import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 
 export class TermsApiGroup extends HttpApiGroup.make("terms")
   .add(
     HttpApiEndpoint.get("active", "/active", {
+      query: ActiveTermsQuery,
       success: Schema.Array(AcademicTerm),
     }),
   )

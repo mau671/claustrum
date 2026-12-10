@@ -24,6 +24,7 @@ import { normalizeAuthError } from "@/lib/auth/auth-error-messages";
 import { authClient, getSession, signIn, signUp } from "@/lib/auth/client";
 import { isDisposableEmail, normalizeEmail, suggestEmailCorrection } from "@/lib/email-validation";
 import { useAuthCallbackError } from "@/lib/hooks/use-auth-callback-error";
+import { useUniversityEmailDomains } from "@/lib/hooks/use-queries";
 
 /* ------------------------------------------------------------------ */
 /*  Layout común                                                       */
@@ -737,6 +738,7 @@ function SignInForm({ email, setEmail }: { email: string; setEmail: (value: stri
 function SignUpForm() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const universityEmailDomains = useUniversityEmailDomains();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -767,12 +769,12 @@ function SignUpForm() {
   const onEmailBlur = () => {
     const trimmed = email.trim();
     if (trimmed && /^\S+@\S+\.\S+$/.test(trimmed)) {
-      if (isDisposableEmail(trimmed)) {
+      if (isDisposableEmail(trimmed, universityEmailDomains)) {
         setEmailError("No se permiten correos electrónicos temporales o desechables.");
         setSuggestedEmail(null);
         return;
       }
-      const suggestion = suggestEmailCorrection(trimmed);
+      const suggestion = suggestEmailCorrection(trimmed, universityEmailDomains);
       setSuggestedEmail(suggestion);
     } else {
       setSuggestedEmail(null);
@@ -797,7 +799,7 @@ function SignUpForm() {
     } else if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       setEmailError("Ingresa un correo electrónico válido.");
       hasError = true;
-    } else if (isDisposableEmail(normalizedEmail)) {
+    } else if (isDisposableEmail(normalizedEmail, universityEmailDomains)) {
       setEmailError("No se permiten correos electrónicos temporales o desechables.");
       hasError = true;
     } else {

@@ -32,12 +32,12 @@ export class UsersApiGroup extends HttpApiGroup.make("users").add(
   HttpApiEndpoint.patch("updateStudyPlan", "/users/me/studyplan", {
     payload: UpdateStudyPlanPayload,
     success: SuccessResponse,
-    error: [UnauthorizedError, ForbiddenError, InternalServerError],
+    error: [BadRequestError, UnauthorizedError, ForbiddenError, InternalServerError],
   }),
   HttpApiEndpoint.post("submitOnboarding", "/onboarding/submit", {
     payload: SubmitOnboardingPayload,
     success: SuccessResponse,
-    error: [UnauthorizedError, ForbiddenError, InternalServerError],
+    error: [BadRequestError, UnauthorizedError, ForbiddenError, InternalServerError],
   }),
   HttpApiEndpoint.post("dismissOnboarding", "/onboarding/dismiss", {
     success: SuccessResponse,

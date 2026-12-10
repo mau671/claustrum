@@ -13,7 +13,7 @@ from typing import Any
 
 from src.domains.registry import Registry
 from src.domains.study_plan.processors import process_study_plan_complete
-from src.shared.text import normalize_text
+from claustrum_publisher.text import normalize_text
 
 
 def process_campus(registry: Registry) -> list[dict[str, Any]]:
@@ -173,11 +173,16 @@ def build_catalog_coverage(raw_dir: Path, registry: Registry) -> dict[str, Any]:
                 continue
             if raw_plan.get("complete_data"):
                 continue
+            raw_external_id = raw_plan.get("external_plan_id")
             failed_plan_draws.append(
                 {
                     "campus": campus,
                     "unit": unit,
-                    "externalPlanId": raw_plan.get("external_plan_id"),
+                    "externalPlanId": (
+                        str(raw_external_id).strip()
+                        if raw_external_id is not None
+                        else None
+                    ),
                     "error": raw_plan.get("error") or "plan_draw_not_fetched",
                     "complete": False,
                 }

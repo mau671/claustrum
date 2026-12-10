@@ -31,11 +31,13 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
                 id: string | number;
                 code: string;
                 name: string;
+                university_id: string | number;
                 is_active: boolean;
               }>(
-                `SELECT au.id, au.code, au.name, au.is_active
+                `SELECT au.id, au.code, au.name, au.university_id, au.is_active
                  FROM public.academic_unit au
                  WHERE ($1::boolean IS TRUE OR au.is_active = TRUE)
+                   AND ($2::bigint IS NULL OR au.university_id = $2)
                    AND EXISTS (
                    SELECT 1
                    FROM public.course_offering co
@@ -44,13 +46,14 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
                    WHERE co.academic_unit_id = au.id
                  )
                  ORDER BY au.name ASC`,
-                [includeInactive],
+                [includeInactive, query.universityId ?? null],
               );
 
               units = res.map((row): AcademicUnit => ({
                 id: Number(row.id),
                 code: row.code,
                 name: row.name,
+                university_id: Number(row.university_id),
                 active: Boolean(row.is_active),
               }));
             } else if (query.campusId) {
@@ -78,6 +81,7 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
                 `SELECT au.id, au.university_id, au.code, au.name, au.is_active
                  FROM public.academic_unit au
                  WHERE ($1::boolean IS TRUE OR au.is_active = TRUE)
+                   AND ($2::bigint IS NULL OR au.university_id = $2)
                    AND (
                      $1::boolean IS TRUE
                      OR EXISTS (
@@ -88,7 +92,7 @@ export const academicUnitsHandlers = HttpApiBuilder.group(
                      )
                    )
                  ORDER BY au.name ASC`,
-                [includeInactive],
+                [includeInactive, query.universityId ?? null],
               );
 
               units = res.map((row): AcademicUnit => ({

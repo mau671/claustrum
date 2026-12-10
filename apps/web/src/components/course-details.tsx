@@ -414,7 +414,7 @@ function ScheduleGroupCard({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Badge variant="secondary" className="text-xs font-semibold whitespace-nowrap">
-            GR {group.groupCode}
+            GR {group.groupNumber}
           </Badge>
           <span className="text-foreground text-xs whitespace-nowrap">{group.groupType}</span>
         </div>

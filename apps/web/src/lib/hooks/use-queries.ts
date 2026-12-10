@@ -34,6 +34,13 @@ import {
   getAcademicUnitsServerFn,
   getStudyPlansServerFn,
 } from "@/lib/catalog-server-fns";
+import {
+  getUniversityDomains,
+  normalizeIdentityConfig,
+  normalizeProfileContext,
+  pickAffiliation,
+  sortStudyPlansByExternalIdDesc,
+} from "@/lib/university-context";
 import { getLocalCourseStatusChanges } from "@/lib/utils/local-storage-utils";
 
 function fallbackTermSummary(id: number | null | undefined): TermSummary {
@@ -66,6 +73,42 @@ export function universitiesQueryOptions() {
 
 export function useUniversities() {
   return useQuery(universitiesQueryOptions());
+}
+
+export function useUniversityEmailDomains(): string[] {
+  const { data: universities } = useUniversities();
+  return (universities ?? []).flatMap((university) => getUniversityDomains(university));
+}
+
+export function useUniversityIdentityConfig(shortName: string | null | undefined) {
+  return useQuery({
+    queryKey: ["universityIdentityConfig", shortName ?? null],
+    queryFn: async () => {
+      if (!shortName) return normalizeIdentityConfig(null, null);
+      const data = await apiClient<unknown>(
+        `/universities/${encodeURIComponent(shortName)}/identity-config`,
+      );
+      return normalizeIdentityConfig(data, shortName);
+    },
+    enabled: !!shortName,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useSetDefaultUniversity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (universityId: number) => {
+      await apiClient("/users/me/studyplan", {
+        method: "PATCH",
+        body: JSON.stringify({ universityId }),
+      });
+      return universityId;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["appState"] });
+    },
+  });
 }
 
 export function useAcademicUnitsWithProfessors() {
@@ -119,11 +162,7 @@ export function studyPlansQueryOptions(academicUnitId: number | null) {
     queryFn: async () => {
       if (!academicUnitId) return [];
       const data = await getStudyPlansServerFn({ data: academicUnitId });
-      return ((data ?? []) as CatalogStudyPlan[]).sort(
-        (a, b) =>
-          Number(b.external_plan_id ?? b.id) - Number(a.external_plan_id ?? a.id) ||
-          Number(b.id) - Number(a.id),
-      );
+      return sortStudyPlansByExternalIdDesc((data ?? []) as CatalogStudyPlan[]);
     },
     enabled: !!academicUnitId,
     staleTime: 5 * 60 * 1000,
@@ -179,10 +218,44 @@ export function appStateQueryOptions() {
         },
       };
 
+      const rawProfile = (data.profileContext ?? {}) as Record<string, unknown>;
+      const mergedProfile: Record<string, unknown> = {
+        ...rawProfile,
+        affiliations: (data as Record<string, unknown>).affiliations ?? rawProfile.affiliations,
+        defaultUniversityId:
+          (data as Record<string, unknown>).defaultUniversityId ??
+          rawProfile.defaultUniversityId ??
+          rawProfile.default_university_id,
+        default_university_id:
+          (data as Record<string, unknown>).default_university_id ??
+          rawProfile.default_university_id ??
+          rawProfile.defaultUniversityId,
+        carnet: rawProfile.carnet ?? (data as Record<string, unknown>).carnet,
+      };
+      if (!Array.isArray(mergedProfile.affiliations)) {
+        try {
+          const me = (await apiClient<Record<string, unknown>>("/users/me")) ?? null;
+          if (me) {
+            if (Array.isArray(me.affiliations)) mergedProfile.affiliations = me.affiliations;
+            mergedProfile.defaultUniversityId =
+              mergedProfile.defaultUniversityId ??
+              me.defaultUniversityId ??
+              me.default_university_id;
+            mergedProfile.default_university_id =
+              mergedProfile.default_university_id ??
+              me.default_university_id ??
+              me.defaultUniversityId;
+            mergedProfile.carnet = mergedProfile.carnet ?? me.carnet;
+          }
+        } catch {
+          // profileContext row alone still describes the main affiliation
+        }
+      }
+
       return {
         user,
         session: data.session,
-        profileContext: data.profileContext as UserProfileContextRow | null,
+        profileContext: normalizeProfileContext(mergedProfile) as UserProfileContextRow | null,
         onboardingStatus: data.onboardingStatus as {
           onboarding_dismissed_at: string | null;
           onboarding_completed_at: string | null;
@@ -271,6 +344,10 @@ export type UniversityRow = {
   id: number;
   name: string;
   short_name: string;
+  slug?: string;
+  domains?: string[];
+  email_domains?: string[];
+  emailDomains?: string[];
 };
 
 export type CampusRow = {
@@ -278,6 +355,7 @@ export type CampusRow = {
   university_id: number;
   code: string;
   name: string;
+  main: boolean;
 };
 
 export type AcademicUnitRow = {
@@ -391,8 +469,8 @@ export function studyPlanDetailQueryOptions(planId: number | null) {
         id: number;
         academic_unit_id?: number;
         academicUnitId?: number;
-        external_plan_id?: number | string;
-        externalPlanId?: number | string;
+        external_plan_id?: string;
+        externalPlanId?: string;
         name: string;
         academic_degree?: string | null;
         academicDegree?: string | null;
@@ -433,16 +511,19 @@ export function studyPlanDetailQueryOptions(planId: number | null) {
 
       const rawPlan =
         (planResult as { plan?: RawPlanDetail })?.plan ?? (planResult as RawPlanDetail);
-      const rawExternalId = rawPlan?.externalPlanId ?? rawPlan?.external_plan_id ?? 0;
-      const externalIdStr = String(rawExternalId);
+      const externalIdStr = String(rawPlan?.externalPlanId ?? rawPlan?.external_plan_id ?? "");
       const rawName = rawPlan?.name ?? "Plan de Estudios";
-      const planName = rawName.includes(externalIdStr) ? rawName : `${externalIdStr} - ${rawName}`;
+      const planName =
+        externalIdStr && rawName.includes(externalIdStr)
+          ? rawName
+          : externalIdStr
+            ? `${externalIdStr} - ${rawName}`
+            : rawName;
 
       const formattedPlan: CatalogStudyPlan = {
         id: rawPlan?.id ?? planId,
         academic_unit_id: rawPlan?.academicUnitId ?? rawPlan?.academic_unit_id ?? 0,
-        external_plan_id:
-          typeof rawExternalId === "number" ? rawExternalId : parseInt(rawExternalId, 10) || 0,
+        external_plan_id: externalIdStr,
         name: planName,
         academic_degree: rawPlan?.academicDegree ?? rawPlan?.academic_degree ?? null,
         modality_name: rawPlan?.modality_name ?? rawPlan?.academic_modality?.name,
@@ -475,25 +556,70 @@ export function useStudyPlanDetail(
   });
 }
 
-export function useUserStudyPlan(userId: string | null) {
+export function useUserStudyPlan(userId: string | null, universityId?: number | null) {
   const query = useProfileContext(userId);
   const profile = query.data;
 
-  const userStudyPlan = profile?.study_plan_id
-    ? {
-        userId,
-        universityId: Number(profile.university_id),
-        campusId: Number(profile.campus_id),
-        academicUnitId: Number(profile.academic_unit_id),
-        studyPlanId: Number(profile.study_plan_id),
-        studyPlanName: profile.study_plan_name,
-        termId: profile.term_id ? Number(profile.term_id) : null,
-      }
-    : null;
+  const affiliation = pickAffiliation(profile, universityId);
+  let userStudyPlan: {
+    userId: string | null;
+    universityId: number | null;
+    campusId: number | null;
+    academicUnitId: number | null;
+    studyPlanId: number | null;
+    studyPlanName: string | null;
+    termId: number | null;
+    carnet: string | null;
+    entryYear: number | null;
+    isDefault: boolean;
+  } | null = null;
+
+  if (affiliation?.study_plan_id) {
+    userStudyPlan = {
+      userId,
+      universityId: affiliation.university_id,
+      campusId: affiliation.campus_id,
+      academicUnitId: affiliation.academic_unit_id,
+      studyPlanId: affiliation.study_plan_id,
+      studyPlanName: affiliation.study_plan_name,
+      termId: affiliation.term_id,
+      carnet: affiliation.carnet,
+      entryYear: affiliation.entry_year,
+      isDefault: affiliation.is_default || affiliation.is_main,
+    };
+  } else if (universityId !== null && universityId !== undefined) {
+    userStudyPlan = {
+      userId,
+      universityId,
+      campusId: affiliation?.campus_id ?? null,
+      academicUnitId: affiliation?.academic_unit_id ?? null,
+      studyPlanId: null,
+      studyPlanName: affiliation?.study_plan_name ?? null,
+      termId: affiliation?.term_id ?? null,
+      carnet: affiliation?.carnet ?? null,
+      entryYear: affiliation?.entry_year ?? null,
+      isDefault: false,
+    };
+  } else if (profile?.study_plan_id) {
+    userStudyPlan = {
+      userId,
+      universityId: profile.university_id,
+      campusId: profile.campus_id,
+      academicUnitId: profile.academic_unit_id,
+      studyPlanId: profile.study_plan_id,
+      studyPlanName: profile.study_plan_name,
+      termId: profile.term_id,
+      carnet: profile.carnet,
+      entryYear: profile.entry_year,
+      isDefault: true,
+    };
+  }
 
   return {
     ...query,
     data: userStudyPlan,
+    profileContext: profile,
+    affiliations: profile?.affiliations ?? [],
   };
 }
 
@@ -1065,8 +1191,8 @@ export function useCourseLatestTermGroups(
         sourceCourseName?: string;
         group_id?: number;
         groupId?: number;
-        group_code?: string;
-        groupCode?: string;
+        group_number?: number;
+        groupNumber?: number;
         group_type?: string;
         groupType?: string;
         capacity?: number;
@@ -1094,7 +1220,7 @@ export function useCourseLatestTermGroups(
             sourceCourseCode: (row.sourceCourseCode ?? row.source_course_code)!,
             sourceCourseName: (row.sourceCourseName ?? row.source_course_name)!,
             groupId: (row.groupId ?? row.group_id)!,
-            groupCode: (row.groupCode ?? row.group_code)!,
+            groupNumber: (row.groupNumber ?? row.group_number)!,
             groupType: (row.groupType ?? row.group_type)!,
             capacity: row.capacity ?? 0,
             campusId: row.campusId ?? row.campus_id ?? null,

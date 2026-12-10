@@ -2,6 +2,10 @@ export interface CatalogUniversity {
   id: number;
   name: string;
   short_name: string;
+  slug?: string;
+  domains?: string[];
+  email_domains?: string[];
+  emailDomains?: string[];
 }
 
 export interface CatalogCampus {
@@ -9,6 +13,7 @@ export interface CatalogCampus {
   university_id: number;
   code: string;
   name: string;
+  main: boolean;
 }
 
 export interface CatalogCareerProgram {
@@ -20,10 +25,18 @@ export interface CatalogCareerProgram {
 export interface CatalogStudyPlan {
   id: number;
   academic_unit_id: number;
-  external_plan_id: number;
+  external_plan_id: string;
   name: string;
   academic_degree: string | null;
   modality_name?: string;
+}
+
+export interface UniversityIdentityConfig {
+  shortName: string | null;
+  label: string;
+  example: string | null;
+  pattern: string | null;
+  entryYearLabel: string;
 }
 
 export interface StudyPlanCourse {
@@ -131,11 +144,32 @@ export interface UserStudyPlanContext {
   termId: number | null;
 }
 
+export interface UserAffiliation {
+  university_id: number;
+  university_name: string | null;
+  university_short_name: string | null;
+  campus_id: number | null;
+  campus_name: string | null;
+  academic_unit_id: number | null;
+  academic_unit_name: string | null;
+  study_plan_id: number | null;
+  study_plan_name: string | null;
+  user_study_plan_id: number | null;
+  carnet: string | null;
+  entry_year: number | null;
+  term_id: number | null;
+  is_default: boolean;
+  is_main: boolean;
+}
+
+// The top-level fields describe the default (main) affiliation. The carnet is
+// read from that affiliation, not from a global user field.
 export interface UserProfileContextRow {
   user_id: string;
   carnet: string | null;
   university_id: number | null;
   university_name: string | null;
+  university_short_name: string | null;
   campus_id: number | null;
   campus_name: string | null;
   academic_unit_id: number | null;
@@ -144,6 +178,10 @@ export interface UserProfileContextRow {
   study_plan_name: string | null;
   entry_year: number | null;
   term_id: number | null;
+  default_university_id: number | null;
+  defaultUniversityId: number | null;
+  inferred_university_id: number | null;
+  affiliations: UserAffiliation[];
 }
 
 export interface DashboardStats {
@@ -203,7 +241,7 @@ export interface CourseLatestTermGroup {
   sourceCourseCode: string;
   sourceCourseName: string;
   groupId: number;
-  groupCode: string;
+  groupNumber: number;
   groupType: string;
   capacity: number;
   campusId: number | null;
@@ -255,7 +293,7 @@ export interface ScheduleSession {
 
 export interface ScheduleGroup {
   group_id: number;
-  group_code: string;
+  group_number: number;
   group_type: string;
   capacity: number;
   enrolled_count: number;
@@ -288,7 +326,7 @@ export interface CalendarEvent {
   title: string;
   courseName: string;
   courseCode: string;
-  groupCode: string;
+  groupNumber: number;
   groupId: string;
   groupType: string | null;
   professors: Array<{ id: number; name: string }> | null;
@@ -298,6 +336,5 @@ export interface CalendarEvent {
   start: Date;
   end: Date;
   courseId: string;
-  group: number;
   credits: number;
 }

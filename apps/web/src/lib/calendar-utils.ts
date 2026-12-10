@@ -38,7 +38,7 @@ export function sessionToEvent({
   courseId,
   courseCode,
   courseName,
-  groupCode,
+  groupNumber,
   groupId,
   groupType,
   professors,
@@ -52,7 +52,7 @@ export function sessionToEvent({
   courseId: string;
   courseCode: string;
   courseName: string;
-  groupCode: string;
+  groupNumber: number;
   groupId: string;
   groupType: string | null;
   professors: Array<{ id: number; name: string }> | null;
@@ -71,14 +71,12 @@ export function sessionToEvent({
   const start = parseTimeToDate(session.starts_at, dayOfWeek, weekStart);
   const end = parseTimeToDate(session.ends_at, dayOfWeek, weekStart);
 
-  const groupNumber = parseInt(groupCode, 10);
-
   return {
     id: `${groupId}-${session.weekday}-${session.starts_at}-${weekStart.getTime()}`,
     title: courseName,
     courseName,
     courseCode,
-    groupCode,
+    groupNumber,
     groupId,
     groupType,
     professors,
@@ -88,13 +86,12 @@ export function sessionToEvent({
     start,
     end,
     courseId,
-    group: groupNumber,
     credits,
   };
 }
 
 interface Group {
-  group_code: string;
+  group_number: number;
   meetings: ScheduleSession[] | null;
 }
 
@@ -135,7 +132,7 @@ export interface ConflictInfo {
 
 export function getConflictInfo(
   courseCode: string,
-  groupCode: string,
+  groupNumber: number,
   group: ScheduleGroup,
   selectedGroups: Set<string>,
   allGroups: Array<{
@@ -149,7 +146,7 @@ export function getConflictInfo(
     conflictMessages: new Map(),
   };
 
-  const groupId = getGroupId(courseCode, groupCode);
+  const groupId = getGroupId(courseCode, groupNumber);
   if (!selectedGroups.has(groupId)) {
     return result;
   }
@@ -157,7 +154,7 @@ export function getConflictInfo(
   const selectedSessions = group.meetings || [];
 
   for (const other of allGroups) {
-    const otherGroupId = getGroupId(other.course.course_code, other.group.group_code);
+    const otherGroupId = getGroupId(other.course.course_code, other.group.group_number);
     if (otherGroupId === groupId) continue;
     if (!selectedGroups.has(otherGroupId)) continue;
 
@@ -212,6 +209,6 @@ function formatTime(time: string): string {
   return `${hours.padStart(2, "0")}:${minutes}`;
 }
 
-export function getGroupId(courseCode: string, groupCode: string): string {
-  return `${courseCode}-${groupCode}`;
+export function getGroupId(courseCode: string, groupNumber: number): string {
+  return `${courseCode}-${groupNumber}`;
 }

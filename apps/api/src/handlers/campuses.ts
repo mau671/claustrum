@@ -17,31 +17,9 @@ export const campusesHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       list: ({ query }: { query: CampusesQuery }) =>
         Effect.gen(function* () {
-          const includeAll = query.all === "true";
           const includeInactive = query.includeInactive === "true";
           if (includeInactive) {
             yield* requireReadInactive();
-          }
-
-          if (!includeAll && query.universityId) {
-            const res = yield* sql
-              .unsafe<{
-                id: string | number;
-                university_id: string | number;
-                code: string;
-                name: string;
-              }>(
-                "SELECT id, university_id, code, name FROM public.get_campuses_for_university($1) ORDER BY name ASC",
-                [query.universityId],
-              )
-              .pipe(Effect.orDie);
-
-            return res.map((row): Campus => ({
-              id: Number(row.id),
-              university_id: Number(row.university_id),
-              code: row.code,
-              name: row.name,
-            }));
           }
 
           const res = yield* sql
@@ -50,19 +28,15 @@ export const campusesHandlers = HttpApiBuilder.group(
               university_id: string | number;
               code: string;
               name: string;
+              main: boolean;
               is_active: boolean;
             }>(
-              `SELECT id, university_id, code, name, is_active
+              `SELECT id, university_id, code, name, main, is_active
                FROM public.campus
-               WHERE ($3::boolean IS TRUE OR is_active = true)
+               WHERE ($2::boolean IS TRUE OR is_active = true)
                  AND ($1::bigint IS NULL OR university_id = $1)
-                 AND (
-                   $3::boolean IS TRUE
-                   OR $2::boolean IS TRUE
-                   OR code = ANY(ARRAY['AL', 'CA', 'LM', 'SC', 'SJ']::TEXT[])
-                 )
                ORDER BY name ASC`,
-              [query.universityId ?? null, includeAll, includeInactive],
+              [query.universityId ?? null, includeInactive],
             )
             .pipe(Effect.orDie);
 
@@ -71,6 +45,7 @@ export const campusesHandlers = HttpApiBuilder.group(
             university_id: Number(row.university_id),
             code: row.code,
             name: row.name,
+            main: Boolean(row.main),
             active: Boolean(row.is_active),
           }));
         }),

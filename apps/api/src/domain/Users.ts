@@ -1,12 +1,20 @@
 import * as Schema from "effect/Schema";
 
 /**
- * ITCR carnet: 10 digits, `<year:4><sequence:6>` (e.g. 2020042209).
- * Mirrors the `user_carnet_format_check` constraint so the API rejects an
- * invalid carnet with a 400 instead of surfacing a Postgres constraint
- * violation as a 500.
+ * Student id (carnet) as declared by the user. The format is per-university
+ * (`university_identity_config.student_id_pattern`); the schema only enforces
+ * the generic bound here and handlers validate against the destination
+ * university's config (NULL pattern = generic 1-20 chars).
  */
-const Carnet = Schema.String.pipe(Schema.check(Schema.isPattern(/^20[0-9]{2}[0-9]{6}$/)));
+const Carnet = Schema.String.pipe(Schema.check(Schema.isPattern(/^\S{1,20}$/)));
+
+export const UserAffiliation = Schema.Struct({
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
+  carnet: Schema.NullOr(Schema.String),
+  main: Schema.Boolean,
+});
+export type UserAffiliation = typeof UserAffiliation.Type;
 
 export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
   "UnauthorizedError",
@@ -61,6 +69,7 @@ export const SuccessResponse = Schema.Struct({
 export type SuccessResponse = typeof SuccessResponse.Type;
 
 export const UpdateStudyPlanPayload = Schema.Struct({
+  universityId: Schema.optional(Schema.Number),
   studyPlanId: Schema.Number,
   campusId: Schema.Number,
   entryYear: Schema.optional(Schema.Number),
@@ -69,8 +78,9 @@ export const UpdateStudyPlanPayload = Schema.Struct({
 export type UpdateStudyPlanPayload = typeof UpdateStudyPlanPayload.Type;
 
 export const SubmitOnboardingPayload = Schema.Struct({
+  universityId: Schema.Number,
   campusId: Schema.Number,
-  academicUnitId: Schema.optional(Schema.Number),
+  academicUnitId: Schema.Number,
   studyPlanId: Schema.Number,
   entryYear: Schema.optional(Schema.NullOr(Schema.Number)),
   carnet: Schema.optional(Schema.NullOr(Carnet)),
@@ -137,6 +147,7 @@ export type UpdateVerificationPayload = typeof UpdateVerificationPayload.Type;
 
 export const UpdateUserAcademicProfilePayload = Schema.Struct({
   carnet: Schema.optional(Schema.NullOr(Carnet)),
+  universityId: Schema.optional(Schema.Number),
   campusId: Schema.optional(Schema.Number),
   studyPlanId: Schema.optional(Schema.Number),
   entryYear: Schema.optional(Schema.Number),
@@ -146,6 +157,9 @@ export type UpdateUserAcademicProfilePayload = typeof UpdateUserAcademicProfileP
 export const UserAcademicProfile = Schema.Struct({
   user_id: Schema.String,
   carnet: Schema.NullOr(Schema.String),
+  default_university_id: Schema.NullOr(Schema.Number),
+  defaultUniversityId: Schema.NullOr(Schema.Number),
+  affiliations: Schema.Array(UserAffiliation),
   university_id: Schema.NullOr(Schema.Number),
   university_name: Schema.NullOr(Schema.String),
   campus_id: Schema.NullOr(Schema.Number),
@@ -186,10 +200,13 @@ export const UserProfileResponse = Schema.Struct({
   studyPlanName: Schema.optional(Schema.NullOr(Schema.String)),
   campusName: Schema.optional(Schema.NullOr(Schema.String)),
   universityId: Schema.optional(Schema.NullOr(Schema.Number)),
+  defaultUniversityId: Schema.optional(Schema.NullOr(Schema.Number)),
+  default_university_id: Schema.optional(Schema.NullOr(Schema.Number)),
+  affiliations: Schema.optional(Schema.Array(UserAffiliation)),
   departmentId: Schema.optional(Schema.NullOr(Schema.Number)),
   academicUnitId: Schema.optional(Schema.NullOr(Schema.Number)),
   termId: Schema.optional(Schema.NullOr(Schema.Number)),
-  carnet: Schema.optional(Schema.NullOr(Carnet)),
+  carnet: Schema.optional(Schema.NullOr(Schema.String)),
   user_study_plan_id: Schema.optional(Schema.Number),
   study_plan_id: Schema.optional(Schema.Number),
   campus_id: Schema.optional(Schema.Number),

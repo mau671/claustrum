@@ -31,6 +31,7 @@ export const MAX_EVALUATION_PDF_SIZE = 10 * 1024 * 1024;
 export const MAX_EVALUATION_FILE_KEY_LENGTH = 1024;
 
 export const SearchEvaluationsQuery = Schema.Struct({
+  universityId: Schema.optional(Schema.NumberFromString),
   q: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))),
   type: Schema.optional(EvaluationType),
   limit: Schema.optional(Schema.NumberFromString),
@@ -39,6 +40,7 @@ export const SearchEvaluationsQuery = Schema.Struct({
 export type SearchEvaluationsQuery = typeof SearchEvaluationsQuery.Type;
 
 export const BrowseEvaluationsQuery = Schema.Struct({
+  universityId: Schema.optional(Schema.NumberFromString),
   q: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))),
   /** Comma-separated evaluation types. */
   types: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))),

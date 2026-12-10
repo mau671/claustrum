@@ -36,6 +36,11 @@ import {
   LevelPatchBatch,
   LevelResponse,
   LevelUpdateBatch,
+  ModalityCodeParams,
+  ModalityCreateBatch,
+  ModalityPatchBatch,
+  ModalityResponse,
+  ModalityUpdateBatch,
   ProfessorCreateBatch,
   ProfessorParams,
   ProfessorPatchBatch,
@@ -56,6 +61,7 @@ import {
   StudyPlanWithChildrenResponse,
   UnitPlanLevelParams,
   UnitPlanParams,
+  UniversitySlugParams,
   WriteErrors,
 } from "../domain/Writes";
 
@@ -67,23 +73,25 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Campuses
   // ------------------------------------------------------------------
-  HttpApiEndpoint.post("createCampus", "/campuses", {
+  HttpApiEndpoint.post("createCampus", "/universities/:shortName/campuses", {
+    params: UniversitySlugParams,
     payload: CampusCreateBatch,
     success: oneOrMany(CampusResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateCampuses", "/campuses", {
+  HttpApiEndpoint.patch("updateCampuses", "/universities/:shortName/campuses", {
+    params: UniversitySlugParams,
     payload: CampusUpdateBatch,
     success: oneOrMany(CampusResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateCampus", "/campuses/:code", {
+  HttpApiEndpoint.patch("updateCampus", "/universities/:shortName/campuses/:code", {
     params: CodeParams,
     payload: CampusPatchBatch,
     success: oneOrMany(CampusResponse),
     error: errors,
   }),
-  HttpApiEndpoint.delete("deleteCampus", "/campuses/:code", {
+  HttpApiEndpoint.delete("deleteCampus", "/universities/:shortName/campuses/:code", {
     params: CodeParams,
     error: errors,
   }),
@@ -91,105 +99,135 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Rooms
   // ------------------------------------------------------------------
-  HttpApiEndpoint.get("listRooms", "/campuses/:code/rooms", {
+  HttpApiEndpoint.get("listRooms", "/universities/:shortName/campuses/:code/rooms", {
     params: CodeParams,
     query: IncludeInactiveQuery,
     success: Schema.Array(RoomResponse),
     error: errors,
   }),
-  HttpApiEndpoint.post("createRoom", "/campuses/:code/rooms", {
+  HttpApiEndpoint.post("createRoom", "/universities/:shortName/campuses/:code/rooms", {
     params: CodeParams,
     payload: RoomCreateBatch,
     success: oneOrMany(RoomResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateRooms", "/campuses/:code/rooms", {
+  HttpApiEndpoint.patch("updateRooms", "/universities/:shortName/campuses/:code/rooms", {
     params: CodeParams,
     payload: RoomUpdateBatch,
     success: oneOrMany(RoomResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateRoom", "/campuses/:code/rooms/:building/:number", {
-    params: RoomParams,
-    payload: RoomPatchBatch,
-    success: oneOrMany(RoomResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("deleteRoom", "/campuses/:code/rooms/:building/:number", {
-    params: RoomParams,
-    error: errors,
-  }),
+  HttpApiEndpoint.patch(
+    "updateRoom",
+    "/universities/:shortName/campuses/:code/rooms/:building/:number",
+    {
+      params: RoomParams,
+      payload: RoomPatchBatch,
+      success: oneOrMany(RoomResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "deleteRoom",
+    "/universities/:shortName/campuses/:code/rooms/:building/:number",
+    {
+      params: RoomParams,
+      error: errors,
+    },
+  ),
 
   // ------------------------------------------------------------------
   // Academic units
   // ------------------------------------------------------------------
-  HttpApiEndpoint.post("createAcademicUnit", "/academicunits", {
+  HttpApiEndpoint.post("createAcademicUnit", "/universities/:shortName/academicunits", {
+    params: UniversitySlugParams,
     payload: AcademicUnitCreateBatch,
     success: oneOrMany(AcademicUnitResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateAcademicUnits", "/academicunits", {
+  HttpApiEndpoint.patch("updateAcademicUnits", "/universities/:shortName/academicunits", {
+    params: UniversitySlugParams,
     payload: AcademicUnitUpdateBatch,
     success: oneOrMany(AcademicUnitResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateAcademicUnit", "/academicunits/:code", {
+  HttpApiEndpoint.patch("updateAcademicUnit", "/universities/:shortName/academicunits/:code", {
     params: CodeParams,
     payload: AcademicUnitPatchBatch,
     success: oneOrMany(AcademicUnitResponse),
     error: errors,
   }),
-  HttpApiEndpoint.delete("deleteAcademicUnit", "/academicunits/:code", {
+  HttpApiEndpoint.delete("deleteAcademicUnit", "/universities/:shortName/academicunits/:code", {
     params: CodeParams,
     error: errors,
   }),
-  HttpApiEndpoint.get("listUnitCampuses", "/academicunits/:code/campuses", {
+  HttpApiEndpoint.get("listUnitCampuses", "/universities/:shortName/academicunits/:code/campuses", {
     params: CodeParams,
     query: IncludeInactiveQuery,
     success: Schema.Array(CampusResponse),
     error: errors,
   }),
-  HttpApiEndpoint.put("replaceUnitCampuses", "/academicunits/:code/campuses", {
-    params: CodeParams,
-    payload: CodesPut,
-    success: Schema.Array(CampusResponse),
-    error: errors,
-  }),
+  HttpApiEndpoint.put(
+    "replaceUnitCampuses",
+    "/universities/:shortName/academicunits/:code/campuses",
+    {
+      params: CodeParams,
+      payload: CodesPut,
+      success: Schema.Array(CampusResponse),
+      error: errors,
+    },
+  ),
 
   // ------------------------------------------------------------------
   // Study plans
   // ------------------------------------------------------------------
-  HttpApiEndpoint.get("listStudyPlans", "/academicunits/:code/studyplans", {
+  HttpApiEndpoint.get("listStudyPlans", "/universities/:shortName/academicunits/:code/studyplans", {
     params: CodeParams,
     query: StudyPlansListQuery,
     success: Schema.Array(StudyPlanWithChildrenResponse),
     error: errors,
   }),
-  HttpApiEndpoint.post("createStudyPlan", "/academicunits/:code/studyplans", {
-    params: CodeParams,
-    payload: StudyPlanCreateBatch,
-    success: oneOrMany(StudyPlanResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.patch("updateStudyPlans", "/academicunits/:code/studyplans", {
-    params: CodeParams,
-    payload: StudyPlanUpdateBatch,
-    success: oneOrMany(StudyPlanResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.patch("updateStudyPlan", "/academicunits/:code/studyplans/:externalPlanId", {
-    params: UnitPlanParams,
-    payload: StudyPlanPatchBatch,
-    success: oneOrMany(StudyPlanResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("deleteStudyPlan", "/academicunits/:code/studyplans/:externalPlanId", {
-    params: UnitPlanParams,
-    error: errors,
-  }),
+  HttpApiEndpoint.post(
+    "createStudyPlan",
+    "/universities/:shortName/academicunits/:code/studyplans",
+    {
+      params: CodeParams,
+      payload: StudyPlanCreateBatch,
+      success: oneOrMany(StudyPlanResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.patch(
+    "updateStudyPlans",
+    "/universities/:shortName/academicunits/:code/studyplans",
+    {
+      params: CodeParams,
+      payload: StudyPlanUpdateBatch,
+      success: oneOrMany(StudyPlanResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.patch(
+    "updateStudyPlan",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId",
+    {
+      params: UnitPlanParams,
+      payload: StudyPlanPatchBatch,
+      success: oneOrMany(StudyPlanResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "deleteStudyPlan",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId",
+    {
+      params: UnitPlanParams,
+      error: errors,
+    },
+  ),
   HttpApiEndpoint.get(
     "listPlanCampuses",
-    "/academicunits/:code/studyplans/:externalPlanId/campuses",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/campuses",
     {
       params: UnitPlanParams,
       query: IncludeInactiveQuery,
@@ -199,7 +237,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   ),
   HttpApiEndpoint.put(
     "replacePlanCampuses",
-    "/academicunits/:code/studyplans/:externalPlanId/campuses",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/campuses",
     {
       params: UnitPlanParams,
       payload: CodesPut,
@@ -211,27 +249,39 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Levels
   // ------------------------------------------------------------------
-  HttpApiEndpoint.get("listLevels", "/academicunits/:code/studyplans/:externalPlanId/levels", {
-    params: UnitPlanParams,
-    query: IncludeInactiveQuery,
-    success: Schema.Array(LevelResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.post("createLevel", "/academicunits/:code/studyplans/:externalPlanId/levels", {
-    params: UnitPlanParams,
-    payload: LevelCreateBatch,
-    success: oneOrMany(LevelResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.patch("updateLevels", "/academicunits/:code/studyplans/:externalPlanId/levels", {
-    params: UnitPlanParams,
-    payload: LevelUpdateBatch,
-    success: oneOrMany(LevelResponse),
-    error: errors,
-  }),
+  HttpApiEndpoint.get(
+    "listLevels",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels",
+    {
+      params: UnitPlanParams,
+      query: IncludeInactiveQuery,
+      success: Schema.Array(LevelResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.post(
+    "createLevel",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels",
+    {
+      params: UnitPlanParams,
+      payload: LevelCreateBatch,
+      success: oneOrMany(LevelResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.patch(
+    "updateLevels",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels",
+    {
+      params: UnitPlanParams,
+      payload: LevelUpdateBatch,
+      success: oneOrMany(LevelResponse),
+      error: errors,
+    },
+  ),
   HttpApiEndpoint.patch(
     "updateLevel",
-    "/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber",
     {
       params: UnitPlanLevelParams,
       payload: LevelPatchBatch,
@@ -241,7 +291,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   ),
   HttpApiEndpoint.delete(
     "deleteLevel",
-    "/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber",
     {
       params: UnitPlanLevelParams,
       error: errors,
@@ -249,7 +299,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   ),
   HttpApiEndpoint.get(
     "listLevelCourses",
-    "/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber/courses",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber/courses",
     {
       params: UnitPlanLevelParams,
       query: IncludeInactiveQuery,
@@ -259,7 +309,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   ),
   HttpApiEndpoint.put(
     "replaceLevelCourses",
-    "/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber/courses",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/levels/:levelNumber/courses",
     {
       params: UnitPlanLevelParams,
       payload: LevelCoursesPut,
@@ -273,7 +323,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   HttpApiEndpoint.get(
     "listPlanRelations",
-    "/academicunits/:code/studyplans/:externalPlanId/relations",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/relations",
     {
       params: UnitPlanParams,
       query: IncludeInactiveQuery,
@@ -283,7 +333,7 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   ),
   HttpApiEndpoint.put(
     "replacePlanRelations",
-    "/academicunits/:code/studyplans/:externalPlanId/relations",
+    "/universities/:shortName/academicunits/:code/studyplans/:externalPlanId/relations",
     {
       params: UnitPlanParams,
       payload: RelationsPut,
@@ -295,23 +345,25 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Courses
   // ------------------------------------------------------------------
-  HttpApiEndpoint.post("createCourse", "/courses", {
+  HttpApiEndpoint.post("createCourse", "/universities/:shortName/courses", {
+    params: UniversitySlugParams,
     payload: CourseCreateBatch,
     success: oneOrMany(CourseResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateCourses", "/courses", {
+  HttpApiEndpoint.patch("updateCourses", "/universities/:shortName/courses", {
+    params: UniversitySlugParams,
     payload: CourseUpdateBatch,
     success: oneOrMany(CourseResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateCourse", "/courses/:code", {
+  HttpApiEndpoint.patch("updateCourse", "/universities/:shortName/courses/:code", {
     params: CodeParams,
     payload: CoursePatchBatch,
     success: oneOrMany(CourseResponse),
     error: errors,
   }),
-  HttpApiEndpoint.delete("deleteCourse", "/courses/:code", {
+  HttpApiEndpoint.delete("deleteCourse", "/universities/:shortName/courses/:code", {
     params: CodeParams,
     error: errors,
   }),
@@ -319,81 +371,127 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Professors
   // ------------------------------------------------------------------
-  HttpApiEndpoint.post("createProfessor", "/professors", {
+  HttpApiEndpoint.post("createProfessor", "/universities/:shortName/professors", {
+    params: UniversitySlugParams,
     payload: ProfessorCreateBatch,
     success: oneOrMany(ProfessorResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateProfessors", "/professors", {
+  HttpApiEndpoint.patch("updateProfessors", "/universities/:shortName/professors", {
+    params: UniversitySlugParams,
     payload: ProfessorUpdateBatch,
     success: oneOrMany(ProfessorResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateProfessor", "/professors/:id", {
+  HttpApiEndpoint.patch("updateProfessor", "/universities/:shortName/professors/:id", {
     params: ProfessorParams,
     payload: ProfessorPatchBatch,
     success: oneOrMany(ProfessorResponse),
     error: errors,
   }),
-  HttpApiEndpoint.delete("deleteProfessor", "/professors/:id", {
+  HttpApiEndpoint.delete("deleteProfessor", "/universities/:shortName/professors/:id", {
     params: ProfessorParams,
+    error: errors,
+  }),
+
+  // ------------------------------------------------------------------
+  // Academic modalities (per-university catalog)
+  // ------------------------------------------------------------------
+  HttpApiEndpoint.post("createModality", "/universities/:shortName/modalities", {
+    params: UniversitySlugParams,
+    payload: ModalityCreateBatch,
+    success: oneOrMany(ModalityResponse),
+    error: errors,
+  }),
+  HttpApiEndpoint.patch("updateModalities", "/universities/:shortName/modalities", {
+    params: UniversitySlugParams,
+    payload: ModalityUpdateBatch,
+    success: oneOrMany(ModalityResponse),
+    error: errors,
+  }),
+  HttpApiEndpoint.patch("updateModality", "/universities/:shortName/modalities/:code", {
+    params: ModalityCodeParams,
+    payload: ModalityPatchBatch,
+    success: oneOrMany(ModalityResponse),
     error: errors,
   }),
 
   // ------------------------------------------------------------------
   // Terms and term events
   // ------------------------------------------------------------------
-  HttpApiEndpoint.post("createTerm", "/terms", {
+  HttpApiEndpoint.post("createTerm", "/universities/:shortName/terms", {
+    params: UniversitySlugParams,
     payload: TermPayloadBatch,
     success: oneOrMany(AcademicTerm),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateTerms", "/terms", {
+  HttpApiEndpoint.patch("updateTerms", "/universities/:shortName/terms", {
+    params: UniversitySlugParams,
     payload: TermUpdateBatch,
     success: oneOrMany(AcademicTerm),
     error: errors,
   }),
-  HttpApiEndpoint.get("getTerm", "/terms/:year/:modality/:period", {
+  HttpApiEndpoint.get("getTerm", "/universities/:shortName/terms/:year/:modality/:period", {
     params: TermPathParams,
     success: AcademicTerm,
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateTerm", "/terms/:year/:modality/:period", {
+  HttpApiEndpoint.patch("updateTerm", "/universities/:shortName/terms/:year/:modality/:period", {
     params: TermPathParams,
     payload: TermPatch,
     success: AcademicTerm,
     error: errors,
   }),
-  HttpApiEndpoint.delete("deleteTerm", "/terms/:year/:modality/:period", {
+  HttpApiEndpoint.delete("deleteTerm", "/universities/:shortName/terms/:year/:modality/:period", {
     params: TermPathParams,
     error: errors,
   }),
-  HttpApiEndpoint.get("listTermEvents", "/terms/:year/:modality/:period/events", {
-    params: TermPathParams,
-    query: IncludeInactiveQuery,
-    success: Schema.Array(AcademicTermEvent),
-    error: errors,
-  }),
-  HttpApiEndpoint.post("createTermEvent", "/terms/:year/:modality/:period/events", {
-    params: TermPathParams,
-    payload: TermEventPayloadBatch,
-    success: oneOrMany(AcademicTermEvent),
-    error: errors,
-  }),
-  HttpApiEndpoint.patch("updateTermEvents", "/terms/:year/:modality/:period/events", {
-    params: TermPathParams,
-    payload: TermEventUpdateBatch,
-    success: oneOrMany(AcademicTermEvent),
-    error: errors,
-  }),
-  HttpApiEndpoint.patch("updateTermEvent", "/terms/:year/:modality/:period/events/:eventId", {
-    params: TermEventPathParams,
-    payload: TermEventPatch,
-    success: AcademicTermEvent,
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("deleteTermEvent", "/terms/:year/:modality/:period/events/:eventId", {
-    params: TermEventPathParams,
-    error: errors,
-  }),
+  HttpApiEndpoint.get(
+    "listTermEvents",
+    "/universities/:shortName/terms/:year/:modality/:period/events",
+    {
+      params: TermPathParams,
+      query: IncludeInactiveQuery,
+      success: Schema.Array(AcademicTermEvent),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.post(
+    "createTermEvent",
+    "/universities/:shortName/terms/:year/:modality/:period/events",
+    {
+      params: TermPathParams,
+      payload: TermEventPayloadBatch,
+      success: oneOrMany(AcademicTermEvent),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.patch(
+    "updateTermEvents",
+    "/universities/:shortName/terms/:year/:modality/:period/events",
+    {
+      params: TermPathParams,
+      payload: TermEventUpdateBatch,
+      success: oneOrMany(AcademicTermEvent),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.patch(
+    "updateTermEvent",
+    "/universities/:shortName/terms/:year/:modality/:period/events/:eventId",
+    {
+      params: TermEventPathParams,
+      payload: TermEventPatch,
+      success: AcademicTermEvent,
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "deleteTermEvent",
+    "/universities/:shortName/terms/:year/:modality/:period/events/:eventId",
+    {
+      params: TermEventPathParams,
+      error: errors,
+    },
+  ),
 ) {}

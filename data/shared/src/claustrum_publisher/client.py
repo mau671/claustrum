@@ -1,8 +1,15 @@
-"""HTTP client for the ITCR publishing REST API."""
+"""HTTP client for the multi-university publishing REST API.
+
+Every request is scoped under ``/universities/<slug>`` (the client prepends
+the slug to relative paths and accepts already-prefixed paths). The API key
+is sent as ``x-api-key``; the university claim lives in the key metadata and
+is validated by the API.
+"""
 
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections.abc import Iterable
 from typing import Any
@@ -41,10 +48,33 @@ class ApiError(RuntimeError):
             self.__cause__ = cause
 
 
+_UNIVERSITY_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def normalize_university_slug(value: Any) -> str:
+    """Return a validated lowercase university slug or raise ``ValueError``."""
+    slug = str(value or "").strip().lower()
+    if not _UNIVERSITY_SLUG_RE.match(slug):
+        msg = f"Invalid university slug: {value!r}"
+        raise ValueError(msg)
+    return slug
+
+
+def _resolve_university(university: str | None) -> str:
+    raw = university or os.environ.get("CLAUSTRUM_UNIVERSITY", "")
+    if not str(raw).strip():
+        msg = (
+            "A university slug is required to publish: pass university= or "
+            "set CLAUSTRUM_UNIVERSITY"
+        )
+        raise ValueError(msg)
+    return normalize_university_slug(raw)
+
+
 def _api_base_url() -> str:
     raw = os.environ.get("API_BASE_URL", "").strip().rstrip("/")
     if not raw:
-        msg = "API_BASE_URL is required to publish the ITCR snapshot"
+        msg = "API_BASE_URL is required to publish the snapshot"
         raise ValueError(msg)
     if raw.endswith("/api/v1"):
         return raw
@@ -53,12 +83,21 @@ def _api_base_url() -> str:
     return f"{raw}/api/v1"
 
 
-def _api_key() -> str:
-    key = os.environ.get("CLAUSTRUM_API_KEY", "").strip()
-    if not key:
-        msg = "CLAUSTRUM_API_KEY is required to publish the ITCR snapshot"
-        raise ValueError(msg)
-    return key
+def _api_key(university: str | None = None) -> str:
+    # Per-university key first (CLAUSTRUM_API_KEY_<UNI>), generic fallback.
+    names: list[str] = []
+    if university:
+        names.append(f"CLAUSTRUM_API_KEY_{university.strip().upper()}")
+    names.append("CLAUSTRUM_API_KEY")
+    for name in names:
+        key = os.environ.get(name, "").strip()
+        if key:
+            return key
+    msg = (
+        "An API key is required to publish the snapshot: set "
+        + " or ".join(names)
+    )
+    raise ValueError(msg)
 
 
 def _chunks(items: list[Any], size: int = BATCH_SIZE) -> Iterable[list[Any]]:
@@ -77,20 +116,45 @@ class ApiClient:
         max_attempts: int = DEFAULT_MAX_ATTEMPTS,
         backoff_seconds: float = DEFAULT_BACKOFF_SECONDS,
         max_backoff_seconds: float = DEFAULT_MAX_BACKOFF_SECONDS,
+        *,
+        university: str | None = None,
     ) -> None:
+        self.university = _resolve_university(university)
         self.base_url = (base_url or _api_base_url()).rstrip("/")
         self.session = requests.Session()
         self.session.headers.update(
             {
                 "accept": "application/json",
                 "content-type": "application/json",
-                "x-api-key": api_key or _api_key(),
+                "x-api-key": api_key or _api_key(self.university),
             }
         )
         self.timeout = timeout
         self.max_attempts = max(1, max_attempts)
         self.backoff_seconds = max(0.0, backoff_seconds)
         self.max_backoff_seconds = max(0.0, max_backoff_seconds)
+
+    @property
+    def university_path(self) -> str:
+        """Slug-scoped API prefix, e.g. ``/universities/itcr``."""
+        return f"/universities/{self.university}"
+
+    def _resolve_path(self, path: str) -> str:
+        relative = str(path).lstrip("/")
+        prefix = f"universities/{self.university}"
+        if relative == prefix or relative.startswith(f"{prefix}/"):
+            return relative
+        if relative.startswith("universities/"):
+            msg = (
+                f"Path {path!r} is scoped to a different university than "
+                f"{self.university!r}"
+            )
+            raise ValueError(msg)
+        return f"{prefix}/{relative}" if relative else prefix
+
+    def scoped_path(self, path: str) -> str:
+        """Return ``path`` under this client's university prefix."""
+        return f"/{self._resolve_path(path)}"
 
     def close(self) -> None:
         self.session.close()
@@ -103,7 +167,8 @@ class ApiClient:
         params: dict[str, Any] | None = None,
         payload: Any = None,
     ) -> Any:
-        url = f"{self.base_url}/{path.lstrip('/')}"
+        path = self._resolve_path(path)
+        url = f"{self.base_url}/{path}"
         attempt = 0
         while True:
             attempt += 1

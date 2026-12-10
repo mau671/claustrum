@@ -3,7 +3,8 @@ import { Schema } from "effect";
 export const StudyPlan = Schema.Struct({
   id: Schema.Number,
   academic_unit_id: Schema.Number,
-  external_plan_id: Schema.Number,
+  universityId: Schema.optional(Schema.Number),
+  external_plan_id: Schema.String,
   name: Schema.String,
   academic_degree: Schema.String,
   modality_name: Schema.optional(Schema.String),
@@ -11,6 +12,7 @@ export const StudyPlan = Schema.Struct({
 export type StudyPlan = typeof StudyPlan.Type;
 
 export class StudyPlansQuery extends Schema.Class<StudyPlansQuery>("StudyPlansQuery")({
+  universityId: Schema.optional(Schema.NumberFromString),
   academicUnitId: Schema.optional(Schema.NumberFromString),
   campusId: Schema.optional(Schema.NumberFromString),
   includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
@@ -61,7 +63,8 @@ export type CoursePrerequisitesResponse = typeof CoursePrerequisitesResponse.Typ
 export const StudyPlanDetail = Schema.Struct({
   id: Schema.Number,
   academic_unit_id: Schema.Number,
-  external_plan_id: Schema.Number,
+  universityId: Schema.optional(Schema.Number),
+  external_plan_id: Schema.String,
   name: Schema.String,
   academic_degree: Schema.String,
   modality_name: Schema.optional(Schema.String),

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import typer
 
-from src.publisher.client import ApiError
-from src.publisher.publisher import PublishReport
-from src.publisher.publisher import PublisherAbort
+from claustrum_publisher.client import ApiError
+from claustrum_publisher.publisher import PublishReport
+from claustrum_publisher.publisher import PublisherAbort
 from src.workflows.pipeline import run
 
 app = typer.Typer(

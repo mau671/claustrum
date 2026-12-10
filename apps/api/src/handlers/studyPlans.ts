@@ -48,7 +48,7 @@ export const studyPlansHandlers = HttpApiBuilder.group(
             return res.map((row): StudyPlan => ({
               id: Number(row.id),
               academic_unit_id: Number(row.academic_unit_id),
-              external_plan_id: Number(row.external_plan_id),
+              external_plan_id: String(row.external_plan_id),
               name: row.name,
               academic_degree: row.academic_degree,
               modality_name: undefined,
@@ -72,7 +72,7 @@ export const studyPlansHandlers = HttpApiBuilder.group(
             return res.map((row): StudyPlan => ({
               id: Number(row.id),
               academic_unit_id: Number(row.academic_unit_id),
-              external_plan_id: Number(row.external_plan_id),
+              external_plan_id: String(row.external_plan_id),
               name: row.name,
               academic_degree: row.academic_degree,
               modality_name: row.modality_name ?? undefined,
@@ -83,28 +83,32 @@ export const studyPlansHandlers = HttpApiBuilder.group(
             .unsafe<{
               id: string | number;
               academic_unit_id: string | number;
+              university_id: string | number;
               external_plan_id: string | number;
               name: string;
               academic_degree: string;
               modality_name?: string | null;
             }>(
-              `SELECT sp.id, sp.academic_unit_id, sp.external_plan_id,
+              `SELECT sp.id, sp.academic_unit_id, au.university_id, sp.external_plan_id,
                       sp.external_plan_id::TEXT || ' - ' || sp.name AS name,
                       sp.academic_degree,
                       am.name AS modality_name
                FROM public.study_plan sp
+               JOIN public.academic_unit au ON au.id = sp.academic_unit_id
                LEFT JOIN public.academic_modality am ON am.id = sp.academic_modality_id
                WHERE ($1::boolean IS TRUE OR sp.is_active = true)
+                 AND ($2::bigint IS NULL OR au.university_id = $2)
                  AND (am.id IS NULL OR am.is_active = true)
                ORDER BY sp.external_plan_id DESC`,
-              [includeInactive],
+              [includeInactive, query.universityId ?? null],
             )
             .pipe(Effect.orDie);
 
           return res.map((row): StudyPlan => ({
             id: Number(row.id),
             academic_unit_id: Number(row.academic_unit_id),
-            external_plan_id: Number(row.external_plan_id),
+            universityId: Number(row.university_id),
+            external_plan_id: String(row.external_plan_id),
             name: row.name,
             academic_degree: row.academic_degree,
             modality_name: row.modality_name ?? undefined,
@@ -117,14 +121,16 @@ export const studyPlansHandlers = HttpApiBuilder.group(
             .unsafe<{
               id: string | number;
               academic_unit_id: string | number;
+              university_id: string | number;
               external_plan_id: string | number;
               name: string;
               academic_degree: string;
               modality_name?: string | null;
             }>(
-              `SELECT sp.id, sp.academic_unit_id, sp.external_plan_id, sp.name, sp.academic_degree,
+              `SELECT sp.id, sp.academic_unit_id, au.university_id, sp.external_plan_id, sp.name, sp.academic_degree,
                       am.name AS modality_name
                FROM public.study_plan sp
+               JOIN public.academic_unit au ON au.id = sp.academic_unit_id
                LEFT JOIN public.academic_modality am ON am.id = sp.academic_modality_id
                WHERE sp.id = $1`,
               [params.id],
@@ -167,7 +173,8 @@ export const studyPlansHandlers = HttpApiBuilder.group(
           const plan: StudyPlan = {
             id: Number(row.id),
             academic_unit_id: Number(row.academic_unit_id),
-            external_plan_id: Number(row.external_plan_id),
+            universityId: Number(row.university_id),
+            external_plan_id: String(row.external_plan_id),
             name: row.name,
             academic_degree: row.academic_degree,
             modality_name: row.modality_name ?? undefined,

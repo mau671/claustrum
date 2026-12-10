@@ -179,7 +179,7 @@ function createGroupView(
   campusById?: Map<number, { code: string; name: string }>,
 ): GroupView {
   const campusId = group.campus_id ?? course.campus_id ?? null;
-  const groupId = getGroupId(course.course_code, group.group_code);
+  const groupId = getGroupId(course.course_code, group.group_number);
   const campusData = showCampus && campusId ? campusById?.get(campusId) : null;
   const campusCode = campusData
     ? campusData.code
@@ -229,7 +229,7 @@ function createCourseViewData(
 ): CourseViewData {
   const uniqueGroups = new Map<string, ScheduleGroup>();
   for (const group of course.groups ?? []) {
-    const groupKey = getGroupId(course.course_code, group.group_code);
+    const groupKey = getGroupId(course.course_code, group.group_number);
     if (!uniqueGroups.has(groupKey)) {
       uniqueGroups.set(groupKey, group);
     }
@@ -255,7 +255,7 @@ function calculateConflictMap(courses: ScheduleCourse[]): Map<string, Set<string
   const length = allGroupsList.length;
   for (let i = 0; i < length; i++) {
     const { course: course1, group: group1 } = allGroupsList[i];
-    const id1 = getGroupId(course1.course_code, group1.group_code);
+    const id1 = getGroupId(course1.course_code, group1.group_number);
     const meetings1 = group1.meetings;
 
     if (!meetings1) continue;
@@ -266,7 +266,7 @@ function calculateConflictMap(courses: ScheduleCourse[]): Map<string, Set<string
 
       if (!meetings2) continue;
 
-      const id2 = getGroupId(course2.course_code, group2.group_code);
+      const id2 = getGroupId(course2.course_code, group2.group_number);
 
       for (const s1 of meetings1) {
         for (const s2 of meetings2) {
@@ -289,7 +289,7 @@ function calculateConflictMap(courses: ScheduleCourse[]): Map<string, Set<string
 export interface ConflictReason {
   courseCode: string;
   courseName: string;
-  groupCode: string;
+  groupNumber: number;
   campusLabel: string | null;
 }
 
@@ -302,7 +302,7 @@ function createGroupLabelMap(
 
   courses.forEach((course) => {
     course.groups?.forEach((group) => {
-      const groupId = getGroupId(course.course_code, group.group_code);
+      const groupId = getGroupId(course.course_code, group.group_number);
       const campusId = group.campus_id ?? course.campus_id ?? null;
       const campusData = showCampus && campusId ? campusById?.get(campusId) : null;
       const campusLabel = campusData
@@ -314,7 +314,7 @@ function createGroupLabelMap(
       map.set(groupId, {
         courseCode: course.course_code,
         courseName: course.course_name,
-        groupCode: group.group_code,
+        groupNumber: group.group_number,
         campusLabel,
       });
     });
@@ -407,8 +407,8 @@ export default function CourseList({
   }, [selectedGroups, conflictMap, courses, showCampus, campusById]);
 
   const handleGroupToggle = useCallback(
-    (courseCode: string, groupCode: string) => {
-      const groupId = getGroupId(courseCode, groupCode);
+    (courseCode: string, groupNumber: number) => {
+      const groupId = getGroupId(courseCode, groupNumber);
       const newSelection = new Set(selectedGroups);
 
       if (newSelection.has(groupId)) {
@@ -472,7 +472,7 @@ interface VirtualizedCourseListProps {
   selectedGroups: SelectedGroups;
   disabledSet: Set<string>;
   conflictReasons: Map<string, ConflictReason[]>;
-  handleGroupToggle: (courseCode: string, groupCode: string) => void;
+  handleGroupToggle: (courseCode: string, groupNumber: number) => void;
   showCampus: boolean;
 }
 
@@ -607,7 +607,7 @@ const CourseCard = memo(function CourseCard({
   selectedGroupIds: SelectedGroups;
   disabledGroupIdSet: Set<string>;
   conflictReasonsByGroupId: Map<string, ConflictReason[]>;
-  onGroupToggle: (courseCode: string, groupCode: string) => void;
+  onGroupToggle: (courseCode: string, groupNumber: number) => void;
 }) {
   const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
   const hasSelectedGroup = groupViews.some((g) => selectedGroupIds.has(g.groupId));
@@ -661,7 +661,7 @@ const CourseCard = memo(function CourseCard({
                         isSelected && colorStyles.border,
                       )}
                       onClick={() =>
-                        !disabled && onGroupToggle(course.course_code, groupView.group.group_code)
+                        !disabled && onGroupToggle(course.course_code, groupView.group.group_number)
                       }
                       onPointerEnter={() => setHoveredGroupId(groupView.groupId)}
                       onPointerLeave={() =>
@@ -682,7 +682,7 @@ const CourseCard = memo(function CourseCard({
                           isSelected && colorStyles.border,
                         )}
                       >
-                        GR {groupView.group.group_code}
+                        GR {groupView.group.group_number}
                       </Badge>
                       <span
                         className={cn(
@@ -840,7 +840,7 @@ const CourseCard = memo(function CourseCard({
                               {r.courseCode}: {r.courseName}
                             </span>
                             <div className="ml-1 flex flex-col pl-2 text-xs opacity-90">
-                              <span>Grupo {r.groupCode}</span>
+                              <span>Grupo {r.groupNumber}</span>
                               {r.campusLabel && <span>{r.campusLabel}</span>}
                             </div>
                           </li>
@@ -875,7 +875,7 @@ const CourseTableItem = memo(function CourseTableItem({
   selectedGroupIds: SelectedGroups;
   disabledGroupIdSet: Set<string>;
   conflictReasonsByGroupId: Map<string, ConflictReason[]>;
-  onGroupToggle: (courseCode: string, groupCode: string) => void;
+  onGroupToggle: (courseCode: string, groupNumber: number) => void;
   showCampus: boolean;
   isLast?: boolean;
 }) {
@@ -946,7 +946,7 @@ const CourseTableItem = memo(function CourseTableItem({
                         <TableRow
                           onClick={() =>
                             !disabled &&
-                            onGroupToggle(course.course_code, groupView.group.group_code)
+                            onGroupToggle(course.course_code, groupView.group.group_number)
                           }
                           className={cn(
                             "cursor-pointer transition-colors",
@@ -966,7 +966,7 @@ const CourseTableItem = memo(function CourseTableItem({
                             isSelected && colorStyles.border,
                           )}
                         >
-                          {groupView.group.group_code}
+                          {groupView.group.group_number}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-xs">
@@ -1034,7 +1034,7 @@ const CourseTableItem = memo(function CourseTableItem({
                                   {r.courseCode}: {r.courseName}
                                 </span>
                                 <div className="ml-1 flex flex-col pl-2 text-xs opacity-90">
-                                  <span>Grupo {r.groupCode}</span>
+                                  <span>Grupo {r.groupNumber}</span>
                                   {r.campusLabel && <span>{r.campusLabel}</span>}
                                 </div>
                               </li>

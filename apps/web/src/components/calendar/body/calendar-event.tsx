@@ -170,7 +170,7 @@ const CalendarEvent = memo(function CalendarEvent({
             <span className="flex size-4 shrink-0 items-center justify-center">
               <HugeiconsIcon icon={UserMultiple02Icon} size={16} />
             </span>
-            <span>GRUPO {event.groupCode}</span>
+            <span>GRUPO {event.groupNumber}</span>
           </p>
           <p className="flex items-center gap-2 text-sm">
             <span className="flex size-4 shrink-0 items-center justify-center">

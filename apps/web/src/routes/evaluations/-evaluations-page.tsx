@@ -33,6 +33,8 @@ import {
   useEvaluationCourses,
   useEvaluationTerms,
 } from "@/lib/hooks/use-evaluations";
+import { useAuthUser, useProfileContext, useUniversities } from "@/lib/hooks/use-queries";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 import { cn } from "@/lib/utils";
 
 const routeApi = getRouteApi("/evaluations/");
@@ -446,9 +448,28 @@ export function EvaluationsPage() {
     });
   }, [debouncedSearch, navigate]);
 
+  const { data: authUserForUniversity } = useAuthUser();
+  const { data: profileContextForUniversity } = useProfileContext(
+    authUserForUniversity?.id ?? null,
+  );
+  const { data: universitiesForContext } = useUniversities();
+  const effectiveUniversityId =
+    search.university ??
+    resolveDefaultUniversityId(profileContextForUniversity, universitiesForContext ?? [], {
+      email: authUserForUniversity?.email ?? null,
+      fallbackToFirst: true,
+    });
+  const effectiveUniversity = (universitiesForContext ?? []).find(
+    (item) => item.id === effectiveUniversityId,
+  );
+
   const params = useMemo<BrowseEvaluationsParams>(
-    () => ({ q: debouncedSearch.trim() || undefined, types: search.types }),
-    [debouncedSearch, search.types],
+    () => ({
+      q: debouncedSearch.trim() || undefined,
+      types: search.types,
+      universityId: effectiveUniversityId ?? null,
+    }),
+    [debouncedSearch, search.types, effectiveUniversityId],
   );
   const coursesQuery = useEvaluationCourses(params);
   const courses = useMemo(() => coursesQuery.data ?? [], [coursesQuery.data]);
@@ -465,10 +486,16 @@ export function EvaluationsPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-4 py-6 lg:px-6">
       <header className="sr-only">
-        <h1>Evaluaciones y exámenes del TEC</h1>
+        <h1>
+          Evaluaciones y exámenes
+          {effectiveUniversity
+            ? ` en ${effectiveUniversity.short_name ?? effectiveUniversity.name}`
+            : " en Costa Rica"}
+        </h1>
         <p>
-          Explora exámenes y evaluaciones subidos por estudiantes del Tecnológico de Costa Rica,
-          organizados por curso, año y período.
+          Explora exámenes y evaluaciones subidos por estudiantes
+          {effectiveUniversity ? ` de ${effectiveUniversity.name}` : " en Costa Rica"}, organizados
+          por curso, año y período.
         </p>
       </header>
 

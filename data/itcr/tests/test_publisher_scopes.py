@@ -19,11 +19,13 @@ from src.domains.registry import CampusRecord
 from src.domains.registry import Registry
 from src.domains.registry import TermKey
 from src.domains.registry import UnitRecord
-from src.publisher.client import ApiError
-from src.publisher.publisher import PublishReport
-from src.publisher.publisher import Publisher
+from claustrum_publisher.client import ApiError
+from claustrum_publisher.publisher import PublishReport
+from claustrum_publisher.publisher import Publisher
 from src.workflows import pipeline
 from typer.testing import CliRunner
+
+PREFIX = "/universities/itcr"
 
 
 class ScopeFakeClient:
@@ -34,7 +36,7 @@ class ScopeFakeClient:
         self.batch_fail_paths: set[str] = set()
         self.post_fail_courses: set[str] = set()
         self.post_fail_group_codes: set[str] = set()
-        self.post_fail_plan_ids: set[int] = set()
+        self.post_fail_plan_ids: set[str] = set()
         self.post_fail_level_numbers: set[int] = set()
         self.offering_batch_hook: Any = None
         self.offering_post_hook: Any = None
@@ -52,9 +54,9 @@ class ScopeFakeClient:
         self.writes.append(("POST_BATCH", path, copy.deepcopy(items)))
         if path in self.batch_fail_paths:
             raise ApiError("POST", path, 400, "poison batch")
-        if path == "/offerings" and self.offering_batch_hook is not None:
+        if path == f"{PREFIX}/offerings" and self.offering_batch_hook is not None:
             return self.offering_batch_hook(items)
-        if path == "/offerings":
+        if path == f"{PREFIX}/offerings":
             rows = [
                 {**item, "id": self._next(), "active": True, "groups": item.get("groups", [])}
                 for item in items
@@ -67,15 +69,15 @@ class ScopeFakeClient:
         if isinstance(payload, dict):
             if payload.get("course") in self.post_fail_courses:
                 raise ApiError("POST", path, 400, "poison offering")
-            if path.endswith("/groups") and str(payload.get("groupCode")) in self.post_fail_group_codes:
+            if path.endswith("/groups") and str(payload.get("groupNumber")) in self.post_fail_group_codes:
                 raise ApiError("POST", path, 400, "poison group")
             if path.endswith("/studyplans") and payload.get("externalPlanId") in self.post_fail_plan_ids:
                 raise ApiError("POST", path, 400, "poison plan")
             if path.endswith("/levels") and payload.get("levelNumber") in self.post_fail_level_numbers:
                 raise ApiError("POST", path, 400, "poison level")
-        if path == "/offerings" and self.offering_post_hook is not None:
+        if path == f"{PREFIX}/offerings" and self.offering_post_hook is not None:
             return self.offering_post_hook(payload)
-        if path == "/offerings" and isinstance(payload, dict):
+        if path == f"{PREFIX}/offerings" and isinstance(payload, dict):
             return {
                 **payload,
                 "id": self._next(),
@@ -149,6 +151,7 @@ def snapshot(
     snap: dict[str, Any] = {
         "generatedAt": "2026-01-01T00:00:00Z",
         "snapshotSha256": "",
+        "university": "itcr",
         "registry": {
             "campuses": [{"code": "CA", "name": "CENTRAL", "units": ["AE"]}],
             "modalities": [{"code": "S", "periods": 2}],
@@ -180,8 +183,8 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             "active": True,
             "groups": [],
         }
-        client = ScopeFakeClient({"/offerings": [existing_incomplete]})
-        publisher = Publisher(client)
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing_incomplete]})
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[
@@ -194,7 +197,7 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
                 ],
             )
         )
-        posted = client.writes_for("POST_BATCH", "/offerings")
+        posted = client.writes_for("POST_BATCH", f"{PREFIX}/offerings")
         self.assertEqual(len(posted), 1)
         self.assertEqual([row["course"] for row in posted[0]], ["AE1219"])
         self.assertEqual([w for w in client.writes if w[0].startswith("DELETE")], [])
@@ -213,8 +216,8 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             "id": 10,
             "active": True,
         }
-        client = ScopeFakeClient({"/offerings": [existing_a]})
-        publisher = Publisher(client)
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing_a]})
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[
@@ -228,10 +231,10 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             )
         )
         # Other scope inserted.
-        posted = client.writes_for("POST_BATCH", "/offerings")
+        posted = client.writes_for("POST_BATCH", f"{PREFIX}/offerings")
         self.assertTrue(any(row["course"] == "OT1001" for batch in posted for row in batch))
         # Guardrail scope: non-delete patch applied, no deletes.
-        self.assertEqual(client.writes_for("PATCH", "/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
+        self.assertEqual(client.writes_for("PATCH", f"{PREFIX}/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
         self.assertEqual([w for w in client.writes if w[0].startswith("DELETE")], [])
         self.assertTrue(
             any(e.get("reason") == "delete_guardrail" and e.get("unit") == "AE" for e in report.blocked_scopes)
@@ -243,8 +246,8 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             "id": 10,
             "active": True,
         }
-        client = ScopeFakeClient({"/offerings": [existing]})
-        publisher = Publisher(client)
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing]})
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[offering("AE1219", groups=[group(1, capacity=35)])],
@@ -252,7 +255,7 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            client.writes_for("PATCH", "/offerings/10/groups/1"),
+            client.writes_for("PATCH", f"{PREFIX}/offerings/10/groups/1"),
             [{"groupType": "REGULAR", "capacity": 35}],
         )
         self.assertEqual([w for w in client.writes if w[0].startswith("DELETE")], [])
@@ -266,8 +269,8 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
             "id": 10,
             "active": True,
         }
-        client = ScopeFakeClient({"/offerings": [existing_a]})
-        publisher = Publisher(client, force_deletes=True)
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing_a]})
+        publisher = Publisher(client, university="itcr", force_deletes=True)
         publisher.publish_offering(
             snapshot(
                 offerings=[offering("AE1219", groups=[group(1, capacity=35)])],
@@ -307,8 +310,8 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
                 )
             ],
         )
-        client = ScopeFakeClient({"/offerings": [existing]})
-        publisher = Publisher(client)
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing]})
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[desired],
@@ -316,16 +319,16 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
                 extra={
                     "offeringDiagnostics": {
                         "by_scope": {
-                            "CA|AE|2026|S|2": {"skipped_invalid_meeting": 1}
+                            "itcr|CA|AE|2026|S|2": {"skipped_invalid_meeting": 1}
                         }
                     }
                 },
             )
         )
-        self.assertEqual(client.writes_for("PATCH", "/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
+        self.assertEqual(client.writes_for("PATCH", f"{PREFIX}/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
         self.assertEqual([w for w in client.writes if w[0].startswith("DELETE")], [])
-        self.assertEqual(client.writes_for("PUT", "/offerings/10/groups/1/meetings"), [])
-        posted_meetings = client.writes_for("POST_BATCH", "/offerings/10/groups/1/meetings")
+        self.assertEqual(client.writes_for("PUT", f"{PREFIX}/offerings/10/groups/1/meetings"), [])
+        posted_meetings = client.writes_for("POST_BATCH", f"{PREFIX}/offerings/10/groups/1/meetings")
         self.assertTrue(posted_meetings)
         self.assertEqual(posted_meetings[0][0]["weekday"], 3)
         self.assertTrue(
@@ -336,14 +339,14 @@ class CompleteVsIncompleteScopeTests(unittest.TestCase):
 class BatchIsolationTests(unittest.TestCase):
     def test_poison_offering_batch_retries_individually_and_skips_failed_children(self) -> None:
         client = ScopeFakeClient()
-        client.batch_fail_paths = {"/offerings"}
+        client.batch_fail_paths = {f"{PREFIX}/offerings"}
         client.post_fail_courses = {"BAD1"}
 
         def good_post(payload: dict[str, Any]) -> dict[str, Any]:
             return {**payload, "id": 777, "active": True, "groups": []}
 
         client.offering_post_hook = good_post
-        publisher = Publisher(client)
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[
@@ -355,8 +358,8 @@ class BatchIsolationTests(unittest.TestCase):
         )
         self.assertTrue(any("BAD1" in str(w.get("item")) for w in report.failed_writes))
         # Good offering created individually and its groups were created.
-        self.assertTrue(client.writes_for("POST", "/offerings"))
-        self.assertTrue(client.writes_for("POST_BATCH", "/offerings/777/groups"))
+        self.assertTrue(client.writes_for("POST", f"{PREFIX}/offerings"))
+        self.assertTrue(client.writes_for("POST_BATCH", f"{PREFIX}/offerings/777/groups"))
         self.assertFalse(report.is_fully_complete())
 
     def test_poison_group_batch_isolated(self) -> None:
@@ -365,10 +368,10 @@ class BatchIsolationTests(unittest.TestCase):
             "id": 10,
             "active": True,
         }
-        client = ScopeFakeClient({"/offerings": [existing]})
-        client.batch_fail_paths = {"/offerings/10/groups"}
+        client = ScopeFakeClient({f"{PREFIX}/offerings": [existing]})
+        client.batch_fail_paths = {f"{PREFIX}/offerings/10/groups"}
         client.post_fail_group_codes = {"3"}
-        publisher = Publisher(client)
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[
@@ -380,10 +383,10 @@ class BatchIsolationTests(unittest.TestCase):
                 coverage=[coverage_entry("CA", "AE")],
             )
         )
-        individual = client.writes_for("POST", "/offerings/10/groups")
-        self.assertEqual([row["groupCode"] for row in individual], ["2", "3"])
+        individual = client.writes_for("POST", f"{PREFIX}/offerings/10/groups")
+        self.assertEqual([row["groupNumber"] for row in individual], [2, 3])
         self.assertTrue(any(w.get("resource") == "offeringGroups" for w in report.failed_writes))
-        self.assertEqual(client.writes_for("PATCH", "/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
+        self.assertEqual(client.writes_for("PATCH", f"{PREFIX}/offerings/10/groups/1"), [{"groupType": "REGULAR", "capacity": 35}])
 
     def test_response_validation_missing_id_skips_only_that_offering(self) -> None:
         client = ScopeFakeClient()
@@ -398,7 +401,7 @@ class BatchIsolationTests(unittest.TestCase):
             return [rows]
 
         client.offering_batch_hook = batch_hook
-        publisher = Publisher(client)
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_offering(
             snapshot(
                 offerings=[
@@ -411,13 +414,14 @@ class BatchIsolationTests(unittest.TestCase):
         self.assertTrue(
             any("invalid_response" in str(w.get("reason", "")) for w in report.failed_writes)
         )
-        self.assertTrue(client.writes_for("POST_BATCH", "/offerings/888/groups"))
+        self.assertTrue(client.writes_for("POST_BATCH", f"{PREFIX}/offerings/888/groups"))
 
 
 def catalog_base() -> dict[str, Any]:
     return {
         "generatedAt": "",
         "snapshotSha256": "",
+        "university": "itcr",
         "registry": {
             "campuses": [
                 {"code": "CA", "name": "CENTRAL", "units": ["AE", "OT"]},
@@ -442,7 +446,7 @@ def catalog_base() -> dict[str, Any]:
     }
 
 
-def plan(unit: str, plan_id: int, *, campuses: list[str]) -> dict[str, Any]:
+def plan(unit: str, plan_id: str, *, campuses: list[str]) -> dict[str, Any]:
     return {
         "unit": unit,
         "externalPlanId": plan_id,
@@ -474,7 +478,7 @@ class CatalogCoverageTests(unittest.TestCase):
         }
         client = ScopeFakeClient(
             {
-                "/academicunits": [
+                f"{PREFIX}/academicunits": [
                     {
                         "code": "AE",
                         "name": "ESCUELA",
@@ -482,21 +486,21 @@ class CatalogCoverageTests(unittest.TestCase):
                     },
                     {"code": "OT", "name": "OTRA", "campuses": [{"code": "CA"}]},
                 ],
-                "/campuses": [
+                f"{PREFIX}/campuses": [
                     {"code": "CA", "name": "CENTRAL"},
                     {"code": "CB", "name": "CARTAGO"},
                 ],
             }
         )
-        publisher = Publisher(client)
+        publisher = Publisher(client, university="itcr")
         report = publisher.publish_catalog(snap)
-        self.assertEqual(client.writes_for("PUT", "/academicunits/AE/campuses"), [["CA", "CB", "ZZ"]])
+        self.assertEqual(client.writes_for("PUT", f"{PREFIX}/academicunits/AE/campuses"), [["CA", "CB", "ZZ"]])
         self.assertEqual(report.stats("unitCampuses").deleted, 0)
         self.assertFalse(report.catalog_complete)
 
     def test_plan_campuses_union_and_draw_gate(self) -> None:
         existing_plan = {
-            "externalPlanId": 412,
+            "externalPlanId": "412",
             "name": "INGENIERIA",
             "modality": "S",
             "academicDegree": "BACHILLERATO UNIVERSITARIO",
@@ -506,39 +510,39 @@ class CatalogCoverageTests(unittest.TestCase):
         }
         # Listing failed for (CB, AE): plan campuses union, content replaced.
         snap = catalog_base()
-        snap["catalog"]["plans"] = [plan("AE", 412, campuses=["CA", "CB"])]
+        snap["catalog"]["plans"] = [plan("AE", "412", campuses=["CA", "CB"])]
         snap["catalogCoverage"] = {
             "complete": False,
             "failed_study_plan_listings": [{"campus": "CB", "unit": "AE", "complete": False}],
         }
-        client = ScopeFakeClient({"/academicunits/AE/studyplans": [existing_plan]})
-        Publisher(client).publish_catalog(snap)
+        client = ScopeFakeClient({f"{PREFIX}/academicunits/AE/studyplans": [existing_plan]})
+        Publisher(client, university="itcr").publish_catalog(snap)
         self.assertEqual(
-            client.writes_for("PUT", "/academicunits/AE/studyplans/412/campuses"),
+            client.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/campuses"),
             [["CA", "CB", "ZZ"]],
         )
         self.assertTrue(
-            client.writes_for("PUT", "/academicunits/AE/studyplans/412/levels/1/courses")
+            client.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/levels/1/courses")
         )
 
         # Draw failed: campuses union only, no level/course/relation replaces.
         snap2 = catalog_base()
-        snap2["catalog"]["plans"] = [plan("AE", 412, campuses=["CA", "CB"])]
+        snap2["catalog"]["plans"] = [plan("AE", "412", campuses=["CA", "CB"])]
         snap2["catalogCoverage"] = {
             "complete": False,
-            "failed_plan_draws": [{"unit": "AE", "externalPlanId": 412, "complete": False}],
+            "failed_plan_draws": [{"unit": "AE", "externalPlanId": "412", "complete": False}],
         }
-        client2 = ScopeFakeClient({"/academicunits/AE/studyplans": [copy.deepcopy(existing_plan)]})
-        report2 = Publisher(client2).publish_catalog(snap2)
+        client2 = ScopeFakeClient({f"{PREFIX}/academicunits/AE/studyplans": [copy.deepcopy(existing_plan)]})
+        report2 = Publisher(client2, university="itcr").publish_catalog(snap2)
         self.assertEqual(
-            client2.writes_for("PUT", "/academicunits/AE/studyplans/412/campuses"),
+            client2.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/campuses"),
             [["CA", "CB", "ZZ"]],
         )
         self.assertEqual(
-            client2.writes_for("PUT", "/academicunits/AE/studyplans/412/levels/1/courses"), []
+            client2.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/levels/1/courses"), []
         )
         self.assertEqual(
-            client2.writes_for("POST_BATCH", "/academicunits/AE/studyplans/412/levels"), []
+            client2.writes_for("POST_BATCH", f"{PREFIX}/academicunits/AE/studyplans/412/levels"), []
         )
         self.assertTrue(
             any(e.get("reason") == "plan_draw_not_fetched" for e in report2.blocked_scopes)
@@ -547,29 +551,29 @@ class CatalogCoverageTests(unittest.TestCase):
     def test_plan_parent_failure_skips_children_other_unit_continues(self) -> None:
         snap = catalog_base()
         snap["catalog"]["plans"] = [
-            plan("AE", 412, campuses=["CA"]),
-            plan("OT", 413, campuses=["CA"]),
+            plan("AE", "412", campuses=["CA"]),
+            plan("OT", "413", campuses=["CA"]),
         ]
         client = ScopeFakeClient()
-        client.batch_fail_paths = {"/academicunits/AE/studyplans"}
-        client.post_fail_plan_ids = {412}
-        report = Publisher(client).publish_catalog(snap)
+        client.batch_fail_paths = {f"{PREFIX}/academicunits/AE/studyplans"}
+        client.post_fail_plan_ids = {"412"}
+        report = Publisher(client, university="itcr").publish_catalog(snap)
         ae_children = [
-            w for w in client.writes if w[1].startswith("/academicunits/AE/studyplans/")
+            w for w in client.writes if w[1].startswith(f"{PREFIX}/academicunits/AE/studyplans/")
         ]
         self.assertEqual(ae_children, [])
         self.assertTrue(
-            client.writes_for("PUT", "/academicunits/OT/studyplans/413/campuses")
+            client.writes_for("PUT", f"{PREFIX}/academicunits/OT/studyplans/413/campuses")
         )
         self.assertTrue(
-            client.writes_for("PUT", "/academicunits/OT/studyplans/413/levels/1/courses")
+            client.writes_for("PUT", f"{PREFIX}/academicunits/OT/studyplans/413/levels/1/courses")
         )
         self.assertTrue(report.failed_writes)
 
 
     def test_level_failure_skips_its_courses_other_level_continues(self) -> None:
         snap = catalog_base()
-        plan_row = plan("AE", 412, campuses=["CA"])
+        plan_row = plan("AE", "412", campuses=["CA"])
         plan_row["levels"] = [
             {
                 "number": 1,
@@ -584,14 +588,14 @@ class CatalogCoverageTests(unittest.TestCase):
         ]
         snap["catalog"]["plans"] = [plan_row]
         client = ScopeFakeClient()
-        client.batch_fail_paths = {"/academicunits/AE/studyplans/412/levels"}
+        client.batch_fail_paths = {f"{PREFIX}/academicunits/AE/studyplans/412/levels"}
         client.post_fail_level_numbers = {1}
-        report = Publisher(client).publish_catalog(snap)
+        report = Publisher(client, university="itcr").publish_catalog(snap)
         self.assertEqual(
-            client.writes_for("PUT", "/academicunits/AE/studyplans/412/levels/1/courses"), []
+            client.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/levels/1/courses"), []
         )
         self.assertTrue(
-            client.writes_for("PUT", "/academicunits/AE/studyplans/412/levels/2/courses")
+            client.writes_for("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/levels/2/courses")
         )
         self.assertTrue(
             any(w.get("resource") == "studyPlanLevelCourses" for w in report.failed_writes)
@@ -649,7 +653,7 @@ class ManifestAndProcessorTests(unittest.TestCase):
             [(e["campus"], e["unit"]) for e in manifest["failed_study_plan_listings"]],
             [("CB", "OT")],
         )
-        self.assertEqual([e["externalPlanId"] for e in manifest["failed_plan_draws"]], [412])
+        self.assertEqual([e["externalPlanId"] for e in manifest["failed_plan_draws"]], ["412"])
         self.assertEqual(manifest["incomplete_units"], ["AE", "OT"])
 
     def test_offering_processor_diagnostics_by_scope(self) -> None:
@@ -704,7 +708,7 @@ class ManifestAndProcessorTests(unittest.TestCase):
         self.assertEqual(diagnostics["skipped_unknown_course"], 1)
         self.assertEqual(diagnostics["skipped_invalid_group"], 1)
         self.assertEqual(diagnostics["skipped_invalid_meeting"], 1)
-        scoped = diagnostics["by_scope"]["CA|AE|2026|S|2"]
+        scoped = diagnostics["by_scope"]["itcr|CA|AE|2026|S|2"]
         self.assertEqual(scoped["skipped_unknown_course"], 1)
         self.assertEqual(scoped["skipped_invalid_group"], 1)
         self.assertEqual(scoped["skipped_invalid_meeting"], 1)

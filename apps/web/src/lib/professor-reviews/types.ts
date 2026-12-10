@@ -173,11 +173,23 @@ export type SearchProfessorReviewStatsParams = {
   minAverageScore: number | null;
   minReviewCount: number;
   academicUnitId: number | null;
+  universityId?: number | null;
   onlyWithApprovedReviews: boolean;
   sortBy: string | null;
   sortDesc: boolean | null;
   limit: number;
   offset: number;
+};
+
+export type ProfessorById = {
+  id: number;
+  full_name: string;
+  academic_unit?: string | null;
+  universityId?: number | null;
+  universitySlug?: string | null;
+  universityName?: string | null;
+  universityShortName?: string | null;
+  universityUrl?: string | null;
 };
 
 export type SubmitProfessorReviewPayload = {

@@ -5,6 +5,7 @@ export const Campus = Schema.Struct({
   university_id: Schema.Number,
   code: Schema.String,
   name: Schema.String,
+  main: Schema.optional(Schema.Boolean),
   active: Schema.optional(Schema.Boolean),
 });
 export type Campus = typeof Campus.Type;

@@ -16,14 +16,14 @@ import {
   CourseTermsQuery,
 } from "../domain/Courses";
 import { AcademicTerm } from "../domain/Terms";
-import { ForbiddenError, UnauthorizedError } from "../domain/Users";
+import { BadRequestError, ForbiddenError, UnauthorizedError } from "../domain/Users";
 
 export class CoursesApi extends HttpApiGroup.make("courses")
   .add(
     HttpApiEndpoint.get("list", "/", {
       query: CoursesQuery,
       success: Schema.Array(CourseListItem),
-      error: [UnauthorizedError, ForbiddenError],
+      error: [BadRequestError, UnauthorizedError, ForbiddenError],
     }),
   )
   .add(

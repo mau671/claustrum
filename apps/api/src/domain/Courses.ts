@@ -4,6 +4,8 @@ import { TermSummary } from "./Terms";
 
 export const CourseListItem = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
   code: Schema.String,
   name: Schema.String,
   active: Schema.optional(Schema.Boolean),
@@ -12,6 +14,7 @@ export type CourseListItem = typeof CourseListItem.Type;
 
 export class CoursesQuery extends Schema.Class<CoursesQuery>("CoursesQuery")({
   ids: Schema.optional(Schema.String),
+  universityId: Schema.optional(Schema.NumberFromString),
   search: Schema.optional(Schema.String),
   withOfferings: Schema.optional(Schema.String),
   includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
@@ -23,6 +26,9 @@ export class CourseIdParams extends Schema.Class<CourseIdParams>("CourseIdParams
 
 export const CourseDetail = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
+  university_id: Schema.Number,
   code: Schema.String,
   name: Schema.String,
   credits: Schema.NullOr(Schema.Number),
@@ -52,7 +58,7 @@ export const CourseGroup = Schema.Struct({
   sourceCourseCode: Schema.String,
   sourceCourseName: Schema.String,
   groupId: Schema.Number,
-  groupCode: Schema.String,
+  groupNumber: Schema.Number,
   groupType: Schema.String,
   capacity: Schema.Number,
   campusId: Schema.NullOr(Schema.Number),
@@ -64,7 +70,7 @@ export const CourseGroup = Schema.Struct({
   source_course_code: Schema.String,
   source_course_name: Schema.String,
   group_id: Schema.Number,
-  group_code: Schema.String,
+  group_number: Schema.Number,
   group_type: Schema.String,
   campus_id: Schema.NullOr(Schema.Number),
   campus_name: Schema.NullOr(Schema.String),

@@ -1,0 +1,92 @@
+name: Sync university data
+
+# One matrix row per university pipeline in data/<university>.
+# To add a university: create data/<slug> (with a `uv run <slug>` entry
+# point and data/<slug>/data/last-published.json state), add a matrix row
+# below with its slug and its upper-case API key secret
+# (CLAUSTRUM_API_KEY_<SLUG>), and add the slug to the dispatch choices.
+# Only ITCR exists today, so the matrix and the weekly cron run just itcr.
+
+on:
+  workflow_dispatch:
+    inputs:
+      university:
+        description: "University pipeline to run"
+        required: false
+        type: choice
+        default: "itcr"
+        options:
+          - itcr
+      year:
+        description: "Academic year to extract and publish"
+        required: false
+        default: "2026"
+      force:
+        description: "Publish even when the snapshot matches the last complete run"
+        required: false
+        type: boolean
+        default: false
+      force_deletes:
+        description: "Bypass the per-scope delete guardrail (never applies to incomplete scopes)"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Extract and publish ${{ matrix.university }} data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - university: itcr
+            secret: CLAUSTRUM_API_KEY_ITCR
+    concurrency:
+      group: sync-university-${{ matrix.university }}
+      cancel-in-progress: false
+    env:
+      UNIVERSITY: ${{ matrix.university }}
+      YEAR: ${{ inputs.year || '2026' }}
+      FORCE: ${{ inputs.force || 'false' }}
+      FORCE_DELETES: ${{ inputs.force_deletes || 'false' }}
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      # The publisher reads CLAUSTRUM_API_KEY_<UNI> first and falls back to
+      # CLAUSTRUM_API_KEY; the workflow passes the per-university secret in
+      # as the generic name so future matrix rows need no env changes.
+      CLAUSTRUM_API_KEY: ${{ secrets[matrix.secret] }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Restore ${{ matrix.university }} snapshot state
+        uses: actions/cache@v4
+        with:
+          path: data/${{ matrix.university }}/data/last-published.json
+          key: ${{ matrix.university }}-data-${{ env.YEAR }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ matrix.university }}-data-${{ env.YEAR }}-
+
+      - name: Run ${{ matrix.university }} sync
+        working-directory: data/${{ matrix.university }}
+        shell: bash
+        run: |
+          args=(--year "$YEAR")
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          if [ "$FORCE_DELETES" = "true" ]; then args+=(--force-deletes); fi
+          uv run ${UNIVERSITY} "${args[@]}"

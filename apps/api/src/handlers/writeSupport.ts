@@ -2,12 +2,13 @@ import { Effect } from "effect";
 
 import type { SqlClient } from "../services/Database";
 
-import { requireReadInactive } from "../domain/Auth";
+import { requireReadInactive, requireScopedWrite } from "../domain/Auth";
 import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 import {
   ProfessorAmbiguousError,
   WriteBatchError,
   WriteConflictError,
+  WriteNotFoundError,
   WriteServerError,
   WriteValidationError,
 } from "../domain/Writes";
@@ -209,3 +210,73 @@ export const assertInactiveAccess = (
   includeInactive ? requireReadInactive() : Effect.void;
 
 export const toBoolean = (value: unknown): boolean => value === true || value === "true";
+
+/**
+ * Resolves a university by its slug (`university.slug`). Unknown slug -> 404,
+ * inactive university -> 400. This is the ONLY university resolution for
+ * slug-prefixed routes; there is no fallback to a default/first university.
+ */
+export const resolveUniversityBySlug = (
+  sql: SqlClient,
+  shortName: string,
+): Effect.Effect<
+  { readonly id: number; readonly slug: string },
+  WriteNotFoundError | WriteValidationError | Error
+> =>
+  Effect.gen(function* () {
+    const slug = shortName.trim().toLowerCase();
+    const rows = yield* sql.unsafe<{ id: number | string; slug: string; is_active: boolean }>(
+      "SELECT id, slug, is_active FROM public.university WHERE slug = $1",
+      [slug],
+    );
+    if (!rows[0]) {
+      return yield* new WriteNotFoundError({
+        error: `Universidad ${shortName} no encontrada`,
+      });
+    }
+    if (!rows[0].is_active) {
+      return yield* new WriteValidationError({
+        error: `La universidad ${shortName} está inactiva`,
+        path: "shortName",
+      });
+    }
+    return { id: Number(rows[0].id), slug: rows[0].slug };
+  });
+
+/** Resolves only the numeric id for a slug (404/400 as above). */
+export const resolveUniversityIdBySlug = (
+  sql: SqlClient,
+  shortName: string,
+): Effect.Effect<number, WriteNotFoundError | WriteValidationError | Error> =>
+  Effect.map(resolveUniversityBySlug(sql, shortName), (u) => u.id);
+
+/**
+ * Guard for writes under `/universities/:shortName/...`: scope permission
+ * (admin session or `<scope>:write` API key), API-key university claim must
+ * match the slug (403 otherwise), and the slug must resolve to an active
+ * university. Returns the resolved university id.
+ */
+export const requireScopedUniversityWrite = (
+  sql: SqlClient,
+  scope: "catalog" | "offering",
+  shortName: string,
+): Effect.Effect<
+  number,
+  | UnauthorizedError
+  | ForbiddenError
+  | WriteNotFoundError
+  | WriteValidationError
+  | WriteConflictError
+  | WriteServerError
+> =>
+  Effect.gen(function* () {
+    yield* requireScopedWrite(scope, shortName);
+    const university = yield* resolveUniversityBySlug(sql, shortName);
+    return university.id;
+  }).pipe(
+    Effect.mapError((error) =>
+      isTagged(error)
+        ? (error as UnauthorizedError | ForbiddenError | WriteNotFoundError | WriteValidationError)
+        : classifyDbError(error, "/universities/:shortName"),
+    ),
+  );

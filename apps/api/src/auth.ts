@@ -8,7 +8,11 @@ import { Resend } from "resend";
 
 import { renderAuthEmailTemplate } from "./email-templates";
 import { ac, roles } from "./lib/auth/permissions";
-import { isDisposableEmail, normalizeEmail } from "./lib/email-validation";
+import {
+  isDisposableEmail,
+  normalizeEmail,
+  refreshInstitutionalDomains,
+} from "./lib/email-validation";
 
 export interface AuthEnv {
   DATABASE_URL: string;
@@ -104,6 +108,7 @@ export function createAuth(env: AuthEnv, pool: Pool) {
 
         if (ctx.path === "/sign-up/email") {
           const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+          await refreshInstitutionalDomains(pool);
           if (isDisposableEmail(email)) {
             throw new APIError("BAD_REQUEST", {
               message: "No se permiten correos electrónicos temporales o desechables.",
@@ -167,6 +172,39 @@ export function createAuth(env: AuthEnv, pool: Pool) {
       },
     },
     socialProviders: getSocialProviders(env),
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (user) => {
+            try {
+              const email = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+              const domain = email.split("@")[1];
+              if (!domain) return;
+              const domainRows = await pool.query<{ university_id: string | number }>(
+                `SELECT university_id
+                 FROM public.university_email_domain
+                 WHERE domain = $1 AND is_active = TRUE
+                 LIMIT 1`,
+                [domain],
+              );
+              const universityId = domainRows.rows[0]?.university_id;
+              if (universityId === undefined) return;
+              await pool.query(
+                `INSERT INTO public.user_university (user_id, university_id, main)
+                 SELECT $1::uuid, $2::bigint, NOT EXISTS (
+                   SELECT 1 FROM public.user_university
+                   WHERE user_id = $1::uuid AND main = TRUE AND is_active = TRUE
+                 )
+                 ON CONFLICT (user_id, university_id) DO NOTHING`,
+                [user.id, universityId],
+              );
+            } catch (error) {
+              console.warn("Failed to infer university affiliation from email domain:", error);
+            }
+          },
+        },
+      },
+    },
     user: {
       additionalFields: {
         userMetadata: { type: "json", required: false, input: false },
@@ -244,6 +282,7 @@ export function createAuth(env: AuthEnv, pool: Pool) {
       }),
       apiKey({
         references: "user",
+        enableMetadata: true,
         enableSessionForAPIKeys: false,
         defaultPrefix: "clsk_",
         rateLimit: {

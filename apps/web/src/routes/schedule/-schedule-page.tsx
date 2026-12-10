@@ -47,6 +47,7 @@ import { buildScheduleIcs } from "@/lib/calendar/ics";
 import { useActiveStudyPlan } from "@/lib/hooks/use-active-study-plan";
 import {
   useAuthUser,
+  useProfileContext,
   useUniversities,
   useCampuses,
   useAcademicUnits,
@@ -62,6 +63,7 @@ import {
   type SavedSchedule,
 } from "@/lib/hooks/use-saved-schedules";
 import { hydrateLocalStudyPlan, saveLocalStudyPlan } from "@/lib/store/local-study-plan";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 import { cn } from "@/lib/utils";
 
 import {
@@ -69,10 +71,8 @@ import {
   isMeaningfulScheduleSearch,
   normalizeGroupId,
   normalizeScheduleUniversityId,
-  SCHEDULE_DEFAULT_UNIVERSITY_ID,
 } from "./-schedule-search";
 
-const MAIN_CAMPUS_CODES = new Set(["AL", "CA", "LM", "SC", "SJ"]);
 const SHOW_ALL_STORAGE_KEY = "schedule-show-all";
 const SHOW_OTHER_CAMPUSES_STORAGE_KEY = "schedule-show-other-campuses";
 const VIEW_MODE_STORAGE_KEY = "schedule-list-view";
@@ -160,7 +160,6 @@ export function SchedulePage() {
   const navigate = useNavigate({ from: "/schedule/" });
   const isMobile = useIsMobile();
 
-  const selectedUniversityId = search.university ?? SCHEDULE_DEFAULT_UNIVERSITY_ID;
   const [isHydrated, setIsHydrated] = useState(false);
   useEffect(() => {
     hydrateLocalStudyPlan();
@@ -269,6 +268,14 @@ export function SchedulePage() {
   const deleteScheduleMutation = useDeleteSchedule();
 
   const { data: universities, isLoading: isLoadingUniversities } = useUniversities();
+  const { data: profileContext } = useProfileContext(authUser?.id ?? null);
+  const defaultUniversityId = resolveDefaultUniversityId(profileContext, universities ?? [], {
+    email: authUser?.email ?? null,
+    fallbackToFirst: true,
+  });
+  const selectedUniversityId = search.university ?? defaultUniversityId;
+  const selectedUniversity =
+    (universities ?? []).find((item) => item.id === selectedUniversityId) ?? null;
   const campusesQuery = useCampuses(selectedUniversityId);
   const careersQuery = useAcademicUnits(selectedCampusId);
   const plansQuery = useStudyPlans(selectedCareerId);
@@ -287,10 +294,11 @@ export function SchedulePage() {
     userId: authUser?.id ?? null,
     isAuthReady: !isAuthLoading,
   });
-  const { activePlan: userStudyPlan, isLoading: isUserStudyPlanLoading } = useActiveStudyPlan();
+  const { activePlan: userStudyPlan, isLoading: isUserStudyPlanLoading } = useActiveStudyPlan(
+    search.university ?? null,
+  );
 
-  const userStudyPlanUniversityId =
-    normalizeScheduleUniversityId(userStudyPlan?.universityId) ?? SCHEDULE_DEFAULT_UNIVERSITY_ID;
+  const userStudyPlanUniversityId = userStudyPlan?.universityId ?? null;
   const suggestedTermQuery = useSuggestedAcademicTerm(
     selectedPlanId,
     !!selectedPlanId && !selectedTermId,
@@ -343,7 +351,7 @@ export function SchedulePage() {
     orderedCourses.forEach((course) => {
       course.groups?.forEach((group) => {
         const campusId = group.campus_id ?? course.campus_id ?? null;
-        const groupId = getGroupId(course.course_code, group.group_code);
+        const groupId = getGroupId(course.course_code, group.group_number);
         map.set(groupId, {
           course,
           group,
@@ -355,9 +363,7 @@ export function SchedulePage() {
     return map;
   }, [orderedCourses]);
 
-  const mainCampuses = campuses.filter(
-    (c) => MAIN_CAMPUS_CODES.has(c.code) || c.id === selectedCampusId,
-  );
+  const mainCampuses = campuses.filter((c) => c.main || c.id === selectedCampusId);
 
   const lastAppliedPlanRef = useRef<typeof userStudyPlan | null>(null);
 
@@ -366,7 +372,7 @@ export function SchedulePage() {
 
     if (lastAppliedPlanRef.current === userStudyPlan) return;
 
-    if (isMeaningfulScheduleSearch(search)) {
+    if (isMeaningfulScheduleSearch(search, defaultUniversityId)) {
       lastAppliedPlanRef.current = userStudyPlan;
       return;
     }
@@ -379,8 +385,8 @@ export function SchedulePage() {
     ) {
       const profileSearch: Record<string, unknown> = {
         ...search,
-        u: normalizeScheduleUniversityId(userStudyPlan.universityId),
-        university: normalizeScheduleUniversityId(userStudyPlan.universityId),
+        u: normalizeScheduleUniversityId(userStudyPlan.universityId, defaultUniversityId),
+        university: normalizeScheduleUniversityId(userStudyPlan.universityId, defaultUniversityId),
         c: userStudyPlan.campusId ?? undefined,
         campus: userStudyPlan.campusId ?? undefined,
         r: userStudyPlan.academicUnitId ?? undefined,
@@ -398,7 +404,7 @@ export function SchedulePage() {
     } else {
       lastAppliedPlanRef.current = userStudyPlan;
     }
-  }, [isAuthenticated, userStudyPlan, navigate, search]);
+  }, [isAuthenticated, userStudyPlan, navigate, search, defaultUniversityId]);
 
   useEffect(() => {
     if (!shouldAutoSelectPlanRef.current) return;
@@ -598,8 +604,8 @@ export function SchedulePage() {
           Array<{
             course_code?: string;
             courseCode?: string;
-            group_code?: string;
-            groupCode?: string;
+            group_number?: number;
+            groupNumber?: number;
           }>
         >(`/schedules/${search.loadSchedule}/items`);
 
@@ -609,8 +615,8 @@ export function SchedulePage() {
         const lookupSet = new Set(
           savedGroupLookups.map((item) => {
             const courseCode = (item.courseCode ?? item.course_code ?? "").trim();
-            const groupCode = (item.groupCode ?? item.group_code ?? "").trim();
-            return normalizeGroupId(`${courseCode}-${groupCode}`);
+            const groupNumber = item.groupNumber ?? item.group_number ?? 0;
+            return normalizeGroupId(`${courseCode}-${groupNumber}`);
           }),
         );
         const matchingGroups: string[] = [];
@@ -683,13 +689,13 @@ export function SchedulePage() {
         to: "/schedule",
         search: {
           ...search,
-          university: normalizeScheduleUniversityId(id),
-          u: normalizeScheduleUniversityId(id),
+          university: normalizeScheduleUniversityId(id, defaultUniversityId),
+          u: normalizeScheduleUniversityId(id, defaultUniversityId),
           filters: isMobile ? filtersOpen : undefined,
         } as never,
       });
     },
-    [navigate, search, filtersOpen, isMobile],
+    [navigate, search, filtersOpen, isMobile, defaultUniversityId],
   );
 
   const handleCampusChange = useCallback(
@@ -799,8 +805,8 @@ export function SchedulePage() {
 
     const newSearch: Record<string, unknown> = {
       ...search,
-      university: normalizeScheduleUniversityId(userStudyPlan.universityId),
-      u: normalizeScheduleUniversityId(userStudyPlan.universityId),
+      university: normalizeScheduleUniversityId(userStudyPlan.universityId, defaultUniversityId),
+      u: normalizeScheduleUniversityId(userStudyPlan.universityId, defaultUniversityId),
       campus: userStudyPlan.campusId ?? undefined,
       c: userStudyPlan.campusId ?? undefined,
       career: userStudyPlan.academicUnitId ?? undefined,
@@ -815,12 +821,11 @@ export function SchedulePage() {
       to: "/schedule",
       search: newSearch as never,
     });
-  }, [navigate, search, userStudyPlan]);
+  }, [navigate, search, userStudyPlan, defaultUniversityId]);
 
   const handleSaveLocalPlan = useCallback(() => {
     saveLocalStudyPlan({
-      universityId:
-        selectedUniversityId === SCHEDULE_DEFAULT_UNIVERSITY_ID ? null : selectedUniversityId,
+      universityId: selectedUniversityId,
       campusId: selectedCampusId,
       academicUnitId: selectedCareerId,
       studyPlanId: selectedPlanId,
@@ -833,16 +838,17 @@ export function SchedulePage() {
       const shortUrl = buildScheduleShortUrl(
         {
           ...search,
-          university: selectedUniversityId,
+          university: selectedUniversityId ?? undefined,
         },
         window.location.origin,
+        defaultUniversityId,
       );
       await navigator.clipboard.writeText(shortUrl);
       toast.success("Enlace copiado");
     } catch {
       toast.error("No se pudo copiar el enlace");
     }
-  }, [search, selectedUniversityId]);
+  }, [search, selectedUniversityId, defaultUniversityId]);
 
   const assignedColorsRef = useRef<Map<string, string>>(new Map());
 
@@ -909,7 +915,7 @@ export function SchedulePage() {
             courseId: courseCode,
             courseCode,
             courseName: course.course_name,
-            groupCode: group.group_code,
+            groupNumber: group.group_number,
             groupId: selectedGroupId,
             groupType: group.group_type ?? null,
             professors: group.professors ?? null,
@@ -1088,7 +1094,7 @@ export function SchedulePage() {
       const groupLookups: Array<{
         courseCode: string;
         campusId: number | null;
-        groupCode: string;
+        groupNumber: number;
       }> = [];
       selectedGroups.forEach((groupId) => {
         const data = groupById.get(groupId);
@@ -1096,7 +1102,7 @@ export function SchedulePage() {
           groupLookups.push({
             courseCode: data.course.course_code,
             campusId: data.campusId,
-            groupCode: data.group.group_code,
+            groupNumber: data.group.group_number,
           });
         }
       });
@@ -1182,11 +1188,11 @@ export function SchedulePage() {
   ]);
 
   const isWaitingForProfile =
-    !isMeaningfulScheduleSearch(search) &&
+    !isMeaningfulScheduleSearch(search, defaultUniversityId) &&
     (isAuthLoading || (isAuthenticated && isUserStudyPlanLoading));
 
   const isWaitingForProfileNavigation =
-    !isMeaningfulScheduleSearch(search) &&
+    !isMeaningfulScheduleSearch(search, defaultUniversityId) &&
     isAuthenticated &&
     !!userStudyPlan &&
     (!!userStudyPlan.campusId || !!userStudyPlan.academicUnitId || !!userStudyPlan.studyPlanId);
@@ -1254,11 +1260,17 @@ export function SchedulePage() {
         <div className="@container/main flex flex-1 flex-col gap-2">
           <div className="flex flex-1 flex-col gap-4 py-4 md:gap-6 md:py-6">
             <header className="sr-only">
-              <h1>Creador de horarios TEC</h1>
+              <h1>
+                Creador de horarios
+                {selectedUniversity
+                  ? ` en ${selectedUniversity.short_name ?? selectedUniversity.name}`
+                  : " en Costa Rica"}
+              </h1>
               <p>
-                Crea horarios del TEC, explora cursos por sede y periodo, compara grupos y arma una
-                combinacion clara para organizar tu semestre. Tambien puedes usarlo para buscar
-                variantes como crear horarios TEC o planificar horarios academicos por carrera.
+                Crea horarios
+                {selectedUniversity ? ` en ${selectedUniversity.name}` : " en Costa Rica"}, explora
+                cursos por sede y periodo, compara grupos y arma una combinacion clara para
+                organizar tu semestre.
               </p>
             </header>
 

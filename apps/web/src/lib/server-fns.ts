@@ -41,14 +41,39 @@ async function fetchMeData() {
     return null;
   }
 
-  return (await response.json()) as {
+  const data = (await response.json()) as {
     user: unknown;
     onboardingStatus: {
       onboarding_dismissed_at: string | null;
       onboarding_completed_at: string | null;
     } | null;
     profileContext: UserProfileContextRow | null;
+    affiliations?: unknown;
+    defaultUniversityId?: number | null;
+    default_university_id?: number | null;
+    carnet?: string | null;
   };
+  if (data.profileContext) {
+    data.profileContext = {
+      ...data.profileContext,
+      affiliations:
+        (data.affiliations as UserProfileContextRow["affiliations"]) ??
+        data.profileContext.affiliations ??
+        [],
+      defaultUniversityId:
+        data.defaultUniversityId ??
+        data.default_university_id ??
+        data.profileContext.defaultUniversityId ??
+        null,
+      default_university_id:
+        data.default_university_id ??
+        data.defaultUniversityId ??
+        data.profileContext.default_university_id ??
+        null,
+      carnet: data.profileContext.carnet ?? data.carnet ?? null,
+    };
+  }
+  return data;
 }
 
 export const getProfileContextServerFn = createServerFn({ method: "GET" })

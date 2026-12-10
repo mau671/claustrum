@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { createFilledIcon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { UniversitySwitcher } from "@/components/university-switcher";
 import { UserMenuDropdown } from "@/components/user-menu-dropdown";
 import { useAppAuth } from "@/lib/auth/app-auth-context";
 import { useActiveStudyPlan } from "@/lib/hooks/use-active-study-plan";
@@ -188,7 +189,12 @@ export function AppSidebar() {
                           ? { term: activePlan.termId ?? undefined }
                           : {}),
                       }
-                    : undefined
+                    : (item.url === "/professors" || item.url === "/evaluations") &&
+                        activePlan?.universityId
+                      ? {
+                          university: activePlan.universityId,
+                        }
+                      : undefined
                 }
                 aria-label={item.title}
                 className={cn(
@@ -218,6 +224,13 @@ export function AppSidebar() {
         </nav>
 
         <div className="flex flex-col gap-3">
+          {user ? (
+            <UniversitySwitcher
+              compact
+              label="Universidad"
+              triggerClassName="hover:bg-background/70 focus-visible:ring-ring h-12 rounded-full text-sm whitespace-nowrap focus-visible:ring-2"
+            />
+          ) : null}
           <button
             onClick={() => setIsFeedbackOpen(true)}
             aria-label="Retroalimentación"

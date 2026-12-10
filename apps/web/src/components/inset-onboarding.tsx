@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 
+import { removePlanPrefixFromName } from "@/components/filters/shared-filters";
 import { AuthLeftPanel, AuthPageBackdrop } from "@/components/inset-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,37 +16,74 @@ import {
   useAcademicUnits,
   useAuthUser,
   useCampuses,
+  useProfileContext,
   useStudyPlans,
   useUniversities,
+  useUniversityIdentityConfig,
 } from "@/lib/hooks/use-queries";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 import { cn } from "@/lib/utils";
 
-const TOTAL_STEPS = 4;
-const MAIN_CAMPUS_CODES = new Set(["AL", "CA", "LM", "SC", "SJ"]);
+const TOTAL_STEPS = 5;
 
 export function InsetOnboardingPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: authUser, isLoading: isAuthLoading } = useAuthUser();
   const { data: universities } = useUniversities();
-
-  const defaultUniversity = useMemo(() => {
-    const tec = (universities ?? []).find((u) => u.name.toLowerCase().includes("tecnologico"));
-    return tec ?? universities?.[0] ?? null;
-  }, [universities]);
+  const { data: profileContext } = useProfileContext(authUser?.id ?? null);
 
   const [step, setStep] = useState(1);
+  const [universityId, setUniversityId] = useState("");
   const [campusId, setCampusId] = useState("");
   const [academicUnitId, setAcademicUnitId] = useState("");
   const [studyPlanId, setStudyPlanId] = useState("");
   const [carnet, setCarnet] = useState("");
+  const [entryYearDraft, setEntryYearDraft] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showStepError, setShowStepError] = useState(false);
+  const [hasAutoSelectedUniversity, setHasAutoSelectedUniversity] = useState(false);
 
-  const campuses = useCampuses(defaultUniversity?.id ?? null);
+  if (!universityId && !hasAutoSelectedUniversity) {
+    const defaultId = resolveDefaultUniversityId(profileContext, universities ?? [], {
+      email: authUser?.email ?? null,
+      fallbackToFirst: false,
+    });
+    if (defaultId !== null) {
+      setHasAutoSelectedUniversity(true);
+      setUniversityId(String(defaultId));
+    }
+  }
+
+  const selectedUniversity = useMemo(
+    () => (universities ?? []).find((u) => String(u.id) === universityId) ?? null,
+    [universities, universityId],
+  );
+
+  const campuses = useCampuses(selectedUniversity?.id ?? null);
   const academicUnits = useAcademicUnits(campusId ? Number(campusId) : null);
   const studyPlans = useStudyPlans(academicUnitId ? Number(academicUnitId) : null);
+  const identityConfigQuery = useUniversityIdentityConfig(
+    selectedUniversity?.slug ?? selectedUniversity?.short_name ?? null,
+  );
+  const identityConfig = identityConfigQuery.data;
+
+  const identityPattern = identityConfig?.pattern;
+  const carnetPattern = useMemo(() => {
+    if (!identityPattern) return null;
+    try {
+      return new RegExp(identityPattern);
+    } catch {
+      return null;
+    }
+  }, [identityPattern]);
+
+  const parsedEntryYear = entryYearDraft.trim() ? Number(entryYearDraft) : null;
+  const isEntryYearValid =
+    parsedEntryYear === null ||
+    (Number.isInteger(parsedEntryYear) && parsedEntryYear >= 1900 && parsedEntryYear <= 2100);
+  const isCarnetValid = !carnet || !carnetPattern || carnetPattern.test(carnet.trim());
 
   const skipForNow = () => {
     void (async () => {
@@ -78,7 +116,11 @@ export function InsetOnboardingPage() {
 
   const finishOnboarding = useCallback(async () => {
     if (!authUser) return;
-    if (!campusId || !academicUnitId || !studyPlanId) {
+    if (!universityId || !campusId || !academicUnitId || !studyPlanId) {
+      setShowStepError(true);
+      return;
+    }
+    if (!isCarnetValid || !isEntryYearValid) {
       setShowStepError(true);
       return;
     }
@@ -87,17 +129,14 @@ export function InsetOnboardingPage() {
     setSubmitError(null);
 
     try {
-      const parsedCampusId = Number(campusId);
-      const parsedStudyPlanId = Number(studyPlanId);
-      const entryYear = carnet ? parseInt(carnet.substring(0, 4), 10) : null;
-
       const response = await apiClient<{ success: boolean }>("/onboarding/submit", {
         method: "POST",
         body: JSON.stringify({
-          campusId: parsedCampusId,
+          universityId: Number(universityId),
+          campusId: Number(campusId),
           academicUnitId: Number(academicUnitId),
-          studyPlanId: parsedStudyPlanId,
-          entryYear,
+          studyPlanId: Number(studyPlanId),
+          entryYear: isEntryYearValid ? parsedEntryYear : null,
           carnet: carnet.trim() || null,
         }),
       });
@@ -116,27 +155,45 @@ export function InsetOnboardingPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [academicUnitId, authUser, campusId, carnet, navigate, queryClient, studyPlanId]);
+  }, [
+    academicUnitId,
+    authUser,
+    campusId,
+    carnet,
+    isCarnetValid,
+    isEntryYearValid,
+    navigate,
+    parsedEntryYear,
+    queryClient,
+    studyPlanId,
+    universityId,
+  ]);
 
   const isNextDisabled =
-    (step === 1 && !campusId) || (step === 2 && !academicUnitId) || (step === 3 && !studyPlanId);
+    (step === 1 && !universityId) ||
+    (step === 2 && !campusId) ||
+    (step === 3 && !academicUnitId) ||
+    (step === 4 && !studyPlanId);
 
   const currentStepError =
     step === 1
-      ? "Selecciona una sede."
+      ? "Selecciona una universidad."
       : step === 2
-        ? "Selecciona una carrera."
+        ? "Selecciona una sede."
         : step === 3
-          ? "Selecciona un plan de estudios."
-          : null;
+          ? "Selecciona una carrera."
+          : step === 4
+            ? "Selecciona un plan de estudios."
+            : null;
 
-  const showCampusError = showStepError && step === 1 && !campusId;
-  const showAcademicUnitError = showStepError && step === 2 && !academicUnitId;
-  const showStudyPlanError = showStepError && step === 3 && !studyPlanId;
+  const showUniversityError = showStepError && step === 1 && !universityId;
+  const showCampusError = showStepError && step === 2 && !campusId;
+  const showAcademicUnitError = showStepError && step === 3 && !academicUnitId;
+  const showStudyPlanError = showStepError && step === 4 && !studyPlanId;
 
   const mainCampuses = useMemo(
-    () => (campuses.data ?? []).filter((c) => MAIN_CAMPUS_CODES.has(c.code)),
-    [campuses.data],
+    () => (campuses.data ?? []).filter((c) => c.main || String(c.id) === campusId),
+    [campuses.data, campusId],
   );
 
   const selectedCampus = useMemo(
@@ -154,6 +211,44 @@ export function InsetOnboardingPage() {
 
   const onboardingSteps: StepperStep[] = useMemo(
     () => [
+      {
+        id: "university",
+        label: "Universidad",
+        summary: selectedUniversity ? selectedUniversity.name : undefined,
+        error: showUniversityError ? (currentStepError ?? undefined) : undefined,
+        content: (
+          <SearchableCombobox
+            items={universities ?? []}
+            value={selectedUniversity}
+            onValueChange={(item) => {
+              const value = item ? String(item.id) : "";
+              setUniversityId(value);
+              setCampusId("");
+              setAcademicUnitId("");
+              setStudyPlanId("");
+              setCarnet("");
+              setEntryYearDraft("");
+              setShowStepError(false);
+              if (value) {
+                setStep(2);
+              }
+            }}
+            itemToString={(item) => item.name}
+            label="Universidad"
+            ariaLabel={
+              selectedUniversity
+                ? `Universidad: ${selectedUniversity.name}`
+                : "Selecciona una universidad"
+            }
+            placeholder="Selecciona una universidad"
+            triggerClassName={cn(
+              "!h-10 w-full justify-between text-sm font-normal",
+              showUniversityError &&
+                "border-destructive text-destructive ring-destructive/40 ring-1",
+            )}
+          />
+        ),
+      },
       {
         id: "campus",
         label: "Sede",
@@ -174,7 +269,7 @@ export function InsetOnboardingPage() {
               setStudyPlanId("");
               setShowStepError(false);
               if (value) {
-                setStep(2);
+                setStep(3);
               }
             }}
             itemToString={(item) => (item.code ? `${item.code}: ${item.name}` : item.name)}
@@ -211,7 +306,7 @@ export function InsetOnboardingPage() {
               setStudyPlanId("");
               setShowStepError(false);
               if (value) {
-                setStep(3);
+                setStep(4);
               }
             }}
             itemToString={(item) => (item.code ? `${item.code}: ${item.name}` : item.name)}
@@ -248,18 +343,18 @@ export function InsetOnboardingPage() {
               setStudyPlanId(value);
               setShowStepError(false);
               if (value) {
-                setStep(4);
+                setStep(5);
               }
             }}
             itemToString={(item) =>
               item.external_plan_id
-                ? `${item.external_plan_id}: ${item.name.replace(new RegExp(`^${item.external_plan_id}\\s*-\\s*`), "")}`
+                ? `${item.external_plan_id}: ${removePlanPrefixFromName(item.name, item.external_plan_id)}`
                 : item.name
             }
             label="Plan"
             ariaLabel={
               selectedStudyPlan
-                ? `Plan de estudios: ${selectedStudyPlan.external_plan_id ? `${selectedStudyPlan.external_plan_id}: ${selectedStudyPlan.name.replace(new RegExp(`^${selectedStudyPlan.external_plan_id}\\s*-\\s*`), "")}` : selectedStudyPlan.name}`
+                ? `Plan de estudios: ${selectedStudyPlan.external_plan_id ? `${selectedStudyPlan.external_plan_id}: ${removePlanPrefixFromName(selectedStudyPlan.name, selectedStudyPlan.external_plan_id)}` : selectedStudyPlan.name}`
                 : "Selecciona un plan de estudios"
             }
             placeholder="Selecciona un plan de estudios"
@@ -273,41 +368,91 @@ export function InsetOnboardingPage() {
       },
       {
         id: "carnet",
-        label: "Carnet",
-        summary: carnet ? carnet : undefined,
+        label: identityConfig?.label ?? "Carnet",
+        summary: carnet ? carnet : entryYearDraft ? entryYearDraft : undefined,
         content: (
-          <Input
-            value={carnet}
-            onChange={(e) => {
-              setCarnet(e.target.value.replace(/[^0-9]/g, ""));
-              setShowStepError(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void finishOnboarding();
-              }
-            }}
-            placeholder="Ej: 2024123456 (opcional)"
-            className="!h-10 w-full text-sm font-normal"
-          />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="onboarding-carnet" className="text-sm font-medium">
+                {identityConfig?.label ?? "Carnet"}{" "}
+                <span className="text-muted-foreground font-normal">(opcional)</span>
+              </label>
+              <Input
+                id="onboarding-carnet"
+                value={carnet}
+                onChange={(e) => {
+                  setCarnet(e.target.value);
+                  setShowStepError(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void finishOnboarding();
+                  }
+                }}
+                placeholder={
+                  identityConfig?.example
+                    ? `Ej: ${identityConfig.example}`
+                    : "Tu número de carnet (opcional)"
+                }
+                pattern={identityConfig?.pattern ?? undefined}
+                className="!h-10 w-full text-sm font-normal"
+              />
+              {carnet && !isCarnetValid ? (
+                <p className="text-destructive text-xs">
+                  El formato del carnet no coincide con el esperado
+                  {identityConfig?.example ? ` (ej: ${identityConfig.example})` : ""}.
+                </p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="onboarding-entry-year" className="text-sm font-medium">
+                {identityConfig?.entryYearLabel ?? "Año de ingreso"}{" "}
+                <span className="text-muted-foreground font-normal">(opcional)</span>
+              </label>
+              <Input
+                id="onboarding-entry-year"
+                value={entryYearDraft}
+                onChange={(e) => {
+                  setEntryYearDraft(e.target.value.replace(/[^0-9]/g, ""));
+                  setShowStepError(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void finishOnboarding();
+                  }
+                }}
+                placeholder="Ej: 2024"
+                inputMode="numeric"
+                className="!h-10 w-full text-sm font-normal"
+              />
+              {entryYearDraft && !isEntryYearValid ? (
+                <p className="text-destructive text-xs">Ingresa un año válido.</p>
+              ) : null}
+            </div>
+          </div>
         ),
       },
     ],
     [
+      universities,
+      selectedUniversity,
+      showUniversityError,
       mainCampuses,
       selectedCampus,
-      campusId,
       showCampusError,
       academicUnits.data,
       selectedAcademicUnit,
-      academicUnitId,
       showAcademicUnitError,
       studyPlans.data,
       selectedStudyPlan,
-      studyPlanId,
       showStudyPlanError,
       carnet,
+      entryYearDraft,
+      isCarnetValid,
+      isEntryYearValid,
+      identityConfig,
       currentStepError,
       finishOnboarding,
     ],
@@ -383,6 +528,7 @@ export function InsetOnboardingPage() {
                 <Button
                   onClick={finishOnboarding}
                   loading={isSaving}
+                  disabled={isSaving || !isCarnetValid || !isEntryYearValid}
                   className="!h-10 px-5 text-sm"
                 >
                   Finalizar

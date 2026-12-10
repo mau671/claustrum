@@ -1,5 +1,3 @@
-export const CURRICULUM_DEFAULT_UNIVERSITY_ID = 1;
-
 type SearchInput = Record<string, unknown>;
 
 export interface CurriculumSearch {
@@ -60,9 +58,13 @@ export function parseCurriculumSearch(search: SearchInput): CurriculumSearch {
 
 export function normalizeCurriculumUniversityId(
   universityId: number | null | undefined,
+  defaultUniversityId?: number | null,
 ): number | undefined {
   if (universityId === undefined || universityId === null) return undefined;
-  return universityId === CURRICULUM_DEFAULT_UNIVERSITY_ID ? undefined : universityId;
+  if (defaultUniversityId !== undefined && defaultUniversityId !== null) {
+    return universityId === defaultUniversityId ? undefined : universityId;
+  }
+  return universityId;
 }
 
 export function hasLegacyCurriculumSearchParams(searchString: string): boolean {
@@ -70,18 +72,24 @@ export function hasLegacyCurriculumSearchParams(searchString: string): boolean {
   return LEGACY_SEARCH_KEYS.some((key) => params.has(key));
 }
 
-export function isMeaningfulCurriculumSearch(search: CurriculumSearch): boolean {
+export function isMeaningfulCurriculumSearch(
+  search: CurriculumSearch,
+  defaultUniversityId?: number | null,
+): boolean {
   return (
-    (search.university !== undefined && search.university !== CURRICULUM_DEFAULT_UNIVERSITY_ID) ||
+    (search.university !== undefined && search.university !== defaultUniversityId) ||
     search.campus !== undefined ||
     search.career !== undefined ||
     search.plan !== undefined
   );
 }
 
-export function toCurriculumUrlSearch(search: CurriculumSearch): CurriculumUrlSearch {
+export function toCurriculumUrlSearch(
+  search: CurriculumSearch,
+  defaultUniversityId?: number | null,
+): CurriculumUrlSearch {
   return {
-    u: normalizeCurriculumUniversityId(search.university),
+    u: normalizeCurriculumUniversityId(search.university, defaultUniversityId),
     c: search.campus,
     r: search.career,
     p: search.plan,

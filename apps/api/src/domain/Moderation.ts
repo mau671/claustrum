@@ -2,6 +2,11 @@ import * as Schema from "effect/Schema";
 
 import { TermSummary } from "./Terms";
 
+export const ModerationCountsQuery = Schema.Struct({
+  universityId: Schema.optional(Schema.NumberFromString),
+});
+export type ModerationCountsQuery = typeof ModerationCountsQuery.Type;
+
 export const ModerationCountsData = Schema.Struct({
   pendingReviews: Schema.Number,
   pendingEvaluations: Schema.Number,
@@ -22,6 +27,7 @@ export const ModerationCountsResponse = Schema.Struct({
 export type ModerationCountsResponse = typeof ModerationCountsResponse.Type;
 
 export const ModerationReviewsQuery = Schema.Struct({
+  universityId: Schema.optional(Schema.NumberFromString),
   status: Schema.optional(Schema.Literals(["pending", "approved", "rejected", "all"])),
   limit: Schema.optional(Schema.NumberFromString),
   offset: Schema.optional(Schema.NumberFromString),
@@ -58,6 +64,7 @@ export const ModerationReviewItem = Schema.Struct({
 export type ModerationReviewItem = typeof ModerationReviewItem.Type;
 
 export const ModerationEvaluationsQuery = Schema.Struct({
+  universityId: Schema.optional(Schema.NumberFromString),
   status: Schema.optional(Schema.Literals(["pending", "approved", "rejected"])),
   limit: Schema.optional(Schema.NumberFromString),
   offset: Schema.optional(Schema.NumberFromString),

@@ -165,11 +165,11 @@ export function FeaturesSection() {
       <div className="mx-auto max-w-[1100px] px-5 pt-[80px] md:px-6 md:pt-[120px]">
         <div className="mb-14">
           <h2 className="mb-3 text-[clamp(24px,3.5vw,32px)] leading-[1.2] font-semibold tracking-[-0.02em]">
-            Diseñado para estudiantes del TEC
+            Diseñado para estudiantes en Costa Rica
           </h2>
           <p className="text-muted-foreground max-w-[520px] text-[16px] leading-[1.55]">
-            Cada función resuelve un problema real del día a día en el TEC. Sin funciones de más,
-            sin distracciones.
+            Cada función resuelve un problema real del día a día universitario. Sin funciones de
+            más, sin distracciones.
           </p>
         </div>
       </div>

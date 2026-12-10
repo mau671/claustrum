@@ -6,9 +6,11 @@ import type { AcademicTerm, SuggestedTermQuery, TermsQuery } from "../domain/Ter
 import { ClaustrumApi } from "../api/index";
 import { requireReadInactive } from "../domain/Auth";
 import { Database, type SqlClient } from "../services/Database";
+import { universityIdForStudyPlan } from "./referenceSupport";
 
 interface TermRow {
   id: string | number;
+  university_id?: string | number | null;
   year: string | number;
   modality: string;
   modality_name: string;
@@ -19,6 +21,7 @@ interface TermRow {
 
 const TERM_COLUMNS = `
   t.id,
+  am.university_id,
   t.year,
   am.code AS modality,
   am.name AS modality_name,
@@ -29,6 +32,7 @@ const TERM_COLUMNS = `
 
 const toTerm = (row: TermRow): AcademicTerm => ({
   id: Number(row.id),
+  universityId: Number(row.university_id ?? 0),
   year: Number(row.year),
   modality: row.modality,
   modalityName: row.modality_name,
@@ -45,15 +49,16 @@ export const termsHandlers = HttpApiBuilder.group(
     const sql = db as unknown as SqlClient;
 
     return handlers.handleAll({
-      active: () =>
+      active: ({ query }) =>
         Effect.gen(function* () {
           const res = yield* sql
             .unsafe<TermRow>(
               `SELECT ${TERM_COLUMNS}
-               FROM public.get_active_academic_terms() t
+               FROM public.get_active_academic_terms($1) t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
                JOIN public.academic_term base ON base.id = t.id
                ORDER BY t.year DESC, t.period_number DESC`,
+              [query.universityId],
             )
             .pipe(Effect.orDie);
 
@@ -62,6 +67,12 @@ export const termsHandlers = HttpApiBuilder.group(
 
       suggested: ({ query }: { query: SuggestedTermQuery }) =>
         Effect.gen(function* () {
+          if (query.studyPlanId && query.universityId) {
+            const planUniversityId = yield* universityIdForStudyPlan(sql, query.studyPlanId).pipe(
+              Effect.orDie,
+            );
+            if (planUniversityId !== query.universityId) return null;
+          }
           const res = yield* sql
             .unsafe<{
               suggested_term_id?: string | number | null;
@@ -81,6 +92,11 @@ export const termsHandlers = HttpApiBuilder.group(
           }
 
           if (query.studyPlanId) {
+            const planUniversityId = yield* universityIdForStudyPlan(sql, query.studyPlanId).pipe(
+              Effect.orDie,
+            );
+            if (planUniversityId !== query.universityId) return [];
+
             const res = yield* sql
               .unsafe<TermRow>(
                 `SELECT ${TERM_COLUMNS}
@@ -99,6 +115,7 @@ export const termsHandlers = HttpApiBuilder.group(
             .unsafe<TermRow>(
               `SELECT
                  t.id,
+                 am.university_id,
                  t.year,
                  am.code AS modality,
                  am.name AS modality_name,
@@ -107,9 +124,17 @@ export const termsHandlers = HttpApiBuilder.group(
                  t.is_active
                FROM public.academic_term t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
-               WHERE ($1::boolean IS TRUE OR t.is_active = TRUE)
+               WHERE am.university_id = $2
+                 AND ($1::boolean IS TRUE OR t.is_active = TRUE)
+                 AND (
+                   $3::bigint IS NULL
+                   OR EXISTS (
+                     SELECT 1 FROM public.course_offering co
+                     WHERE co.academic_term_id = t.id AND co.campus_id = $3
+                   )
+                 )
                ORDER BY t.year DESC, t.period_number DESC`,
-              [includeInactive],
+              [includeInactive, query.universityId, query.campusId ?? null],
             )
             .pipe(Effect.orDie);
 

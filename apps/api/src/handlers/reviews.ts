@@ -28,8 +28,14 @@ import { WriteValidationError } from "../domain/Writes";
 import { toIsoString } from "../lib/date";
 import { verifyTurnstileToken } from "../lib/security";
 import { Database } from "../services/Database";
-import { resolveCourseCodes, resolveProfessor, resolveTermId } from "./referenceSupport";
-import { runBatch } from "./writeSupport";
+import {
+  resolveCourseCodes,
+  resolveProfessor,
+  resolveTermId,
+  universityIdForTerm,
+} from "./referenceSupport";
+import { loadDefaultUniversityId } from "./usersSupport";
+import { resolveUniversityIdBySlug, runBatch } from "./writeSupport";
 
 function isRealProfessorName(fullName: string): boolean {
   const name = fullName.trim();
@@ -222,10 +228,29 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
           ).slice(0, 100);
           const courseIds = uniqueCourseIds.length > 0 ? uniqueCourseIds : null;
 
+          const professorNumericId = Number(query.professorId);
+          const universityRows =
+            Number.isInteger(professorNumericId) && professorNumericId > 0
+              ? yield* sql
+                  .unsafe<{ university_id: number | string }>(
+                    "SELECT university_id FROM public.professor WHERE id = $1",
+                    [professorNumericId],
+                  )
+                  .pipe(Effect.orDie)
+              : [];
+          const universityId = universityRows[0] ? Number(universityRows[0].university_id) : null;
+
           const rows = yield* sql
             .unsafe<RawReviewRow>(
-              "SELECT * FROM public.get_professor_reviews_public($1, $2, $3, $4, $5)",
-              [query.professorId, query.limit, query.offset, user?.id ?? null, courseIds],
+              "SELECT * FROM public.get_professor_reviews_public($1, $2, $3, $4, $5, $6)",
+              [
+                query.professorId,
+                query.limit,
+                query.offset,
+                user?.id ?? null,
+                courseIds,
+                universityId,
+              ],
             )
             .pipe(Effect.orDie);
 
@@ -357,7 +382,35 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 );
               }
 
-              const professor = yield* resolveProfessor(sql, { professorId, professorName });
+              // Scope resolution: professor id anchor first, then the term
+              // anchor, then the API-key university claim, then the session
+              // user's default (main) affiliation.
+              let scopeUniversityId: number | null = null;
+              if (professorId !== undefined) {
+                const byId = yield* resolveProfessor(sql, { professorId }).pipe(
+                  Effect.mapError((e) => e),
+                );
+                scopeUniversityId = byId.universityId;
+              } else if (item.academicTermId) {
+                scopeUniversityId = yield* universityIdForTerm(sql, item.academicTermId);
+              } else if (apiKey) {
+                if (apiKey.university) {
+                  scopeUniversityId = yield* resolveUniversityIdBySlug(sql, apiKey.university).pipe(
+                    Effect.mapError((e) => e),
+                  );
+                }
+              } else {
+                const currentUser = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
+                if (currentUser) {
+                  scopeUniversityId = yield* loadDefaultUniversityId(sql, currentUser.id);
+                }
+              }
+
+              const professor = yield* resolveProfessor(
+                sql,
+                { professorId, professorName },
+                scopeUniversityId,
+              );
               if (!isRealProfessorName(professor.fullName)) {
                 return yield* Effect.fail(
                   new WriteValidationError({
@@ -384,11 +437,25 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 );
               }
 
-              const courses = yield* resolveCourseCodes(sql, item.courseCodes);
+              const courses = yield* resolveCourseCodes(
+                sql,
+                item.courseCodes,
+                professor.universityId,
+              );
 
               let academicTermId = item.academicTermId ?? null;
               if (item.term) {
-                academicTermId = yield* resolveTermId(sql, item.term);
+                academicTermId = yield* resolveTermId(sql, item.term, professor.universityId);
+              } else if (academicTermId !== null) {
+                const termUniversityId = yield* universityIdForTerm(sql, academicTermId);
+                if (termUniversityId !== professor.universityId) {
+                  return yield* Effect.fail(
+                    new WriteValidationError({
+                      error: "El periodo académico no pertenece a la universidad del profesor",
+                      path: "academicTermId",
+                    }),
+                  );
+                }
               }
 
               if (!apiKey && academicTermId !== null) {

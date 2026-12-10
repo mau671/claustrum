@@ -2,6 +2,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 import * as Schema from "effect/Schema";
 
 import {
+  ModerationCountsQuery,
   ModerationCountsResponse,
   ModerationEvaluationItem,
   ModerationEvaluationsQuery,
@@ -13,6 +14,7 @@ import { ForbiddenError, InternalServerError, UnauthorizedError } from "../domai
 export class ModerationApiGroup extends HttpApiGroup.make("moderation")
   .add(
     HttpApiEndpoint.get("counts", "/counts", {
+      query: ModerationCountsQuery,
       success: ModerationCountsResponse,
       error: [UnauthorizedError, ForbiddenError, InternalServerError],
     }),

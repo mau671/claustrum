@@ -13,6 +13,7 @@ type ProfessorDetailSearchInput = Record<string, unknown>;
 export interface ProfessorDetailSearch {
   page?: number;
   courseIds?: number[];
+  university?: number;
 }
 
 function normalizeCourseIds(value: unknown): number[] | undefined {
@@ -24,14 +25,18 @@ function normalizeCourseIds(value: unknown): number[] | undefined {
 
 export const Route = createFileRoute("/professors/$professorId")({
   validateSearch: (search: ProfessorDetailSearchInput): ProfessorDetailSearch => {
+    const universityRaw = search.university ?? search.u;
+    const university = universityRaw !== undefined ? Number(universityRaw) : undefined;
     return {
       page: search.page !== undefined ? Number(search.page) : undefined,
       courseIds: normalizeCourseIds(search.courseIds),
+      university: university !== undefined && Number.isFinite(university) ? university : undefined,
     };
   },
   loaderDeps: ({ search }) => ({
     page: search.page,
     courseIds: search.courseIds,
+    university: search.university,
   }),
   loader: async ({ context: { queryClient }, params: { professorId }, deps }) => {
     if (!/^\d+$/.test(professorId)) return null;
@@ -91,12 +96,19 @@ export const Route = createFileRoute("/professors/$professorId")({
         ? summary.average_overall_score.toFixed(1)
         : null;
 
+    const universityName = professor?.universityName ?? null;
+    const universityShortName = professor?.universityShortName ?? null;
+    const universityUrl = professor?.universityUrl ?? null;
+    const universityLabel = universityName ?? universityShortName;
+
     let description: string;
     if (reviewCount > 0 && avgScore !== null) {
       const reviewWord = reviewCount === 1 ? "reseña" : "reseñas";
-      description = `Calificación promedio de ${avgScore}/10 basada en ${reviewCount} ${reviewWord} de estudiantes del TEC. Consulta el nivel de dificultad, metodología y recomendaciones sobre sus cursos.`;
+      const origin = universityLabel ? ` de ${universityLabel}` : " en Costa Rica";
+      description = `Calificación promedio de ${avgScore}/10 basada en ${reviewCount} ${reviewWord} de estudiantes${origin}. Consulta el nivel de dificultad, metodología y recomendaciones sobre sus cursos.`;
     } else {
-      description = `Historial docente y cursos impartidos en el TEC. Consulta grupos, horarios y experiencias de estudiantes en Claustrum.`;
+      const origin = universityLabel ? ` en ${universityLabel}` : " en Costa Rica";
+      description = `Historial docente y cursos impartidos${origin}. Consulta grupos, horarios y experiencias de estudiantes en Claustrum.`;
     }
 
     const hasReviews = reviewCount > 0;
@@ -106,17 +118,19 @@ export const Route = createFileRoute("/professors/$professorId")({
 
     const jsonLd: Record<string, unknown>[] = [];
 
+    const worksFor: Record<string, unknown> = {
+      "@type": "EducationalOrganization",
+      name: universityName ?? universityShortName ?? "Universidad en Costa Rica",
+    };
+    if (universityShortName) worksFor.alternateName = [universityShortName];
+    if (universityUrl) worksFor.url = universityUrl;
+
     const personSchema: Record<string, unknown> = {
       "@context": "https://schema.org",
       "@type": "Person",
       name,
       jobTitle: "Docente universitario",
-      worksFor: {
-        "@type": "EducationalOrganization",
-        name: "Instituto Tecnológico de Costa Rica",
-        alternateName: ["TEC", "ITCR"],
-        url: "https://www.tec.ac.cr",
-      },
+      worksFor,
     };
 
     if (reviewCount > 0 && avgScore !== null) {

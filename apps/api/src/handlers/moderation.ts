@@ -49,6 +49,7 @@ interface ModerationEvaluationDbRow {
   readonly course_code: string;
   readonly course_name: string;
   readonly term_id: number | string | null;
+  readonly term_university_id: number | string | null;
   readonly term_year: number | string | null;
   readonly term_modality: string | null;
   readonly term_modality_name: string | null;
@@ -78,16 +79,17 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
     const sql = (yield* Database) as unknown as PgClient.PgClient;
 
     return handlers
-      .handle("counts", () =>
+      .handle("counts", ({ query }) =>
         Effect.gen(function* () {
           const userOption = yield* Effect.serviceOption(CurrentUser);
           const user = yield* checkAuth(Option.getOrNull(userOption));
           yield* checkRole(user, ["admin", "moderator"]);
 
+          const universityId = query.universityId ?? null;
           const rows = yield* sql<ModerationCountsSummaryRow>`
             SELECT
-              (SELECT COUNT(*)::bigint FROM public.professor_review WHERE status = 'pending' AND is_active = TRUE) AS pending_reviews,
-              (SELECT COUNT(*)::bigint FROM public.course_evaluations WHERE status = 'pending' AND is_active = TRUE) AS pending_evaluations,
+              (SELECT COUNT(*)::bigint FROM public.professor_review pr JOIN public.professor p ON p.id = pr.professor_id WHERE pr.status = 'pending' AND pr.is_active = TRUE AND (${universityId}::bigint IS NULL OR p.university_id = ${universityId})) AS pending_reviews,
+              (SELECT COUNT(*)::bigint FROM public.course_evaluations e JOIN public.course c ON c.id = e.course_id WHERE e.status = 'pending' AND e.is_active = TRUE AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})) AS pending_evaluations,
               (SELECT COUNT(*)::bigint FROM public.professor_review_report WHERE status = 'pending') AS pending_reports,
               (SELECT COUNT(*)::bigint FROM public.user_feedback WHERE is_reviewed = false) AS pending_feedback
           `.pipe(
@@ -128,6 +130,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
           yield* checkRole(user, ["admin", "moderator"]);
 
           const statusFilter = query.status && query.status !== "all" ? query.status : null;
+          const universityId = query.universityId ?? null;
 
           const limit = query.limit ?? 50;
           const offset = query.offset ?? 0;
@@ -167,6 +170,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               JOIN public.professor p ON p.id = pr.professor_id
               LEFT JOIN review_courses rc ON rc.review_id = pr.id
               WHERE pr.is_active = TRUE
+                AND (${universityId}::bigint IS NULL OR p.university_id = ${universityId})
                 AND (${statusFilter}::text IS NULL OR pr.status::text = ${statusFilter})
               ORDER BY pr.created_at DESC, pr.id DESC
               LIMIT ${limit} OFFSET ${offset}
@@ -232,6 +236,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
           yield* checkRole(user, ["admin", "moderator"]);
 
           const status = query.status ?? "pending";
+          const universityId = query.universityId ?? null;
           const limit = query.limit ?? 50;
           const offset = query.offset ?? 0;
 
@@ -242,6 +247,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
                 c.code AS course_code,
                 c.name AS course_name,
                 e.term_id,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,
@@ -270,6 +276,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               LEFT JOIN public.academic_modality am ON am.id = at.academic_modality_id
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.is_active = TRUE
+                AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})
                 AND e.status = ${status}
               ORDER BY e.created_at DESC, e.id DESC
               LIMIT ${limit} OFFSET ${offset}
@@ -297,6 +304,7 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               r.term_period_number !== null
                 ? {
                     id: Number(r.term_id),
+                    universityId: Number(r.term_university_id ?? 0),
                     year: Number(r.term_year),
                     modality: r.term_modality,
                     modalityName: r.term_modality_name,

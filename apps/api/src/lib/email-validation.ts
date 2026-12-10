@@ -1,9 +1,50 @@
 import MailChecker from "mailchecker";
 
 /**
- * Dominios institucionales del Tecnológico de Costa Rica
+ * Institutional email domains, derived from the `university_email_domain`
+ * table (one row per domain per university) instead of a hardcoded list.
+ * Cached in memory with a short TTL; `refreshInstitutionalDomains` is called
+ * before signup validation so a cold cache is populated from the database,
+ * and disposable checks keep working (via mailchecker heuristics) even when
+ * the table is unreachable.
  */
-export const ALLOWED_INSTITUTIONAL_DOMAINS = new Set(["estudiantec.cr", "tec.ac.cr", "itcr.ac.cr"]);
+const INSTITUTIONAL_DOMAINS_TTL_MS = 5 * 60 * 1000;
+
+let institutionalDomainsCache: { domains: Set<string>; expiresAt: number } = {
+  domains: new Set(),
+  expiresAt: 0,
+};
+
+export interface DomainQueryExecutor {
+  query: (text: string, values?: unknown[]) => Promise<{ rows: ReadonlyArray<{ domain: string }> }>;
+}
+
+export async function refreshInstitutionalDomains(
+  executor: DomainQueryExecutor,
+): Promise<Set<string>> {
+  if (Date.now() < institutionalDomainsCache.expiresAt) {
+    return institutionalDomainsCache.domains;
+  }
+  try {
+    const result = await executor.query(
+      "SELECT domain FROM public.university_email_domain WHERE is_active = TRUE",
+    );
+    const domains = new Set(result.rows.map((row) => row.domain.trim().toLowerCase()));
+    institutionalDomainsCache = { domains, expiresAt: Date.now() + INSTITUTIONAL_DOMAINS_TTL_MS };
+  } catch {
+    // Keep the previous (possibly empty) cache; mailchecker heuristics below
+    // still reject known disposable providers.
+    institutionalDomainsCache = {
+      domains: institutionalDomainsCache.domains,
+      expiresAt: Date.now() + 30_000,
+    };
+  }
+  return institutionalDomainsCache.domains;
+}
+
+export function getInstitutionalDomains(): ReadonlySet<string> {
+  return institutionalDomainsCache.domains;
+}
 
 /**
  * Patrones de dominios desechables comunes no siempre indexados por listas estáticas
@@ -30,8 +71,8 @@ export function isDisposableEmail(email: string): boolean {
   const domain = parts[1]?.toLowerCase();
   if (!domain) return false;
 
-  // Dominios institucionales del TEC nunca se consideran desechables
-  if (ALLOWED_INSTITUTIONAL_DOMAINS.has(domain)) {
+  // University institutional domains (from university_email_domain) are never disposable
+  if (institutionalDomainsCache.domains.has(domain)) {
     return false;
   }
 

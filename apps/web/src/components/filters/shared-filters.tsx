@@ -6,9 +6,11 @@ export const normalizeText = (text: string) =>
     .replace(/\s*\.\.\.$/, "")
     .trim();
 
-export const removePlanPrefixFromName = (name: string, externalPlanId: number | string) => {
+export const removePlanPrefixFromName = (name: string, externalPlanId: string) => {
   const normalizedName = normalizeText(name).trim();
-  const normalizedPlanId = String(externalPlanId).trim();
+  const normalizedPlanId = String(externalPlanId)
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const prefixPattern = new RegExp(`^${normalizedPlanId}\\s*-\\s*`);
   return normalizedName.replace(prefixPattern, "");
 };
@@ -22,7 +24,7 @@ export type FilterItem = {
   id: number;
   name: string;
   code?: string;
-  external_plan_id?: number | string;
+  external_plan_id?: string;
 };
 
 export function parseItemCodeAndName(

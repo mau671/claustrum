@@ -69,6 +69,8 @@ PLACEHOLDER_PROFESSORS = {
 }
 
 _GROUP_CODE_RE = re.compile(r"^\d+$")
+_GROUP_PREFIXED_RE = re.compile(r"^[A-Za-z]+0*\d+$")
+_GROUP_TRAILING_DIGITS_RE = re.compile(r"(\d+)$")
 _CLASSROOM_RE = re.compile(r"^([A-Z0-9]{1,5})-([0-9]{1,3})$")
 
 
@@ -84,36 +86,47 @@ def remove_accents(value: str) -> str:
     return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
 
 
-def canonical_group_code(value: Any) -> str:
-    """Return the canonical zero-padded two-digit group code.
+def canonical_group_code(value: Any) -> int | str:
+    """Return the canonical group code as an ``int`` when it is numeric.
 
-    Numeric values above 99 keep their natural width. Non-numeric values are
-    returned trimmed and untouched so an unexpected format is reported instead
-    of silently rewritten.
+    ``^\\d+$`` (``"001"``) and ``^[A-Za-z]+0*\\d+$`` (``"gr1"``, ``"G01"``)
+    collapse to their integer value. Values with interleaved letters (for
+    example ``"A1B2"``) are returned trimmed and untouched as strings so an
+    unexpected format is reported instead of silently rewritten; the
+    per-university processor decides what to do with those (guardrail).
     """
+    if isinstance(value, bool):
+        return str(value).strip()
+    if isinstance(value, int):
+        return value
     text = str(value if value is not None else "").strip()
-    if not _GROUP_CODE_RE.match(text):
-        return text
-    return f"{int(text):02d}"
+    if _GROUP_CODE_RE.match(text):
+        return int(text)
+    if _GROUP_PREFIXED_RE.match(text):
+        match = _GROUP_TRAILING_DIGITS_RE.search(text)
+        if match is not None:
+            return int(match.group(1))
+    return text
 
 
-def normalize_group_code(value: Any) -> str:
-    """Backwards-compatible alias for :func:`canonical_group_code`."""
+def normalize_group_code(value: Any) -> int | str:
+    """Alias for :func:`canonical_group_code`."""
     return canonical_group_code(value)
 
 
 def group_code_as_int(value: Any) -> int:
     """Return the canonical group code as an integer.
 
-    The public snapshot and REST contract use integers. The parser normalises
-    through :func:`canonical_group_code` first, which is what keeps ``"001"``,
-    ``"01"`` and ``1`` from becoming three different groups.
+    The public snapshot and REST contract use integer ``groupNumber``
+    values. The parser normalises through :func:`canonical_group_code`
+    first, which is what keeps ``"001"``, ``"01"``, ``"gr1"`` and ``1``
+    from becoming different groups.
     """
     canonical = canonical_group_code(value)
-    if not _GROUP_CODE_RE.match(canonical):
+    if isinstance(canonical, bool) or not isinstance(canonical, int):
         msg = f"Group code is not numeric: {value!r}"
         raise ValueError(msg)
-    return int(canonical)
+    return canonical
 
 
 def normalize_group_type(value: object) -> str:

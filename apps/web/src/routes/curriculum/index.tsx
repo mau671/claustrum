@@ -6,26 +6,18 @@ import {
   academicUnitsQueryOptions,
   studyPlansQueryOptions,
   studyPlanDetailQueryOptions,
+  appStateQueryOptions,
 } from "@/lib/hooks/use-queries";
 import { buildSeoMeta } from "@/lib/seo";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 
 import {
-  CURRICULUM_DEFAULT_UNIVERSITY_ID,
   hasLegacyCurriculumSearchParams,
   parseCurriculumSearch,
   toCurriculumUrlSearch,
 } from "./-curriculum-search";
 
 export const Route = createFileRoute("/curriculum/")({
-  head: () =>
-    buildSeoMeta({
-      title: "Mallas curriculares y planes de estudio del TEC | Claustrum",
-      description:
-        "Explora de forma interactiva la malla curricular de tu carrera. Revisa los requisitos, créditos y cursos de los planes de estudio del ITCR.",
-      breadcrumbName: "Planes de Estudio",
-      urlPath: "/curriculum",
-      image: "/og/og-curriculum.png",
-    }),
   validateSearch: parseCurriculumSearch,
   search: {
     middlewares: [
@@ -33,15 +25,12 @@ export const Route = createFileRoute("/curriculum/")({
     ],
   },
   beforeLoad: ({ search, location }) => {
-    if (
-      hasLegacyCurriculumSearchParams(location.searchStr) ||
-      (search.university !== undefined && search.university !== CURRICULUM_DEFAULT_UNIVERSITY_ID)
-    ) {
+    if (hasLegacyCurriculumSearchParams(location.searchStr)) {
       throw redirect({
         to: "/curriculum",
         search: toCurriculumUrlSearch({
           ...search,
-          university: undefined,
+          university: search.university,
         }) as unknown as typeof search,
         replace: true,
       });
@@ -54,8 +43,19 @@ export const Route = createFileRoute("/curriculum/")({
     plan: search.plan,
   }),
   loader: async ({ context: { queryClient }, deps }) => {
-    const u = deps.university ?? CURRICULUM_DEFAULT_UNIVERSITY_ID;
-    const promises: Promise<unknown>[] = [queryClient.ensureQueryData(universitiesQueryOptions())];
+    const universities = await queryClient.ensureQueryData(universitiesQueryOptions());
+    const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
+    const defaultUniversityId = resolveDefaultUniversityId(
+      appState?.profileContext ?? null,
+      universities,
+      {
+        email: appState?.user?.email ?? null,
+        fallbackToFirst: true,
+      },
+    );
+    const u = deps.university ?? defaultUniversityId;
+    const university = universities.find((item) => item.id === u) ?? null;
+    const promises: Promise<unknown>[] = [];
 
     if (u) promises.push(queryClient.ensureQueryData(campusesQueryOptions(u)));
     if (deps.campus) {
@@ -69,5 +69,26 @@ export const Route = createFileRoute("/curriculum/")({
     }
 
     await Promise.all(promises);
+    return {
+      universityId: u ?? null,
+      universityName: university?.name ?? null,
+      universityShortName: university?.short_name ?? null,
+    };
+  },
+  head: (ctx) => {
+    const shortName = ctx.loaderData?.universityShortName;
+    const universityName = ctx.loaderData?.universityName;
+    const place = shortName
+      ? ` en ${shortName}`
+      : universityName
+        ? ` en ${universityName}`
+        : " en Costa Rica";
+    return buildSeoMeta({
+      title: `Mallas curriculares y planes de estudio${place} | Claustrum`,
+      description: `Explora de forma interactiva la malla curricular de tu carrera${place}. Revisa los requisitos, créditos y cursos de los planes de estudio.`,
+      breadcrumbName: "Planes de Estudio",
+      urlPath: "/curriculum",
+      image: "/og/og-curriculum.png",
+    });
   },
 });

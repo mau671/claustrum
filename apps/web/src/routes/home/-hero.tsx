@@ -11,7 +11,7 @@ export function HeroSection({ starCount }: { starCount: number | null }) {
           <span className="text-[#A6841C]">hojas de cálculo</span>.
         </h1>
         <p className="text-muted-foreground mb-10 max-w-[480px] text-[17px] leading-[1.6]">
-          Claustrum centraliza todo lo que necesitás como estudiante del TEC: horarios, malla
+          Claustrum centraliza todo lo que necesitás como estudiante en Costa Rica: horarios, malla
           curricular, evaluaciones de cursos y reseñas de profesores. Sin anuncios. Sin fricción.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">

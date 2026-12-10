@@ -16,6 +16,7 @@ export type ProfessorSortBy = typeof ProfessorSortBy.Type;
 export class SearchProfessorsQuery extends Schema.Class<SearchProfessorsQuery>(
   "SearchProfessorsQuery",
 )({
+  universityId: Schema.NumberFromString,
   query: Schema.optional(Schema.String),
   search: Schema.optional(Schema.String),
   minAverageScore: Schema.optional(Schema.NumberFromString),
@@ -32,6 +33,10 @@ export class SearchProfessorsQuery extends Schema.Class<SearchProfessorsQuery>(
 
 export const ProfessorSearchResult = Schema.Struct({
   professor_id: Schema.String,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
+  university_id: Schema.Number,
+  university_slug: Schema.String,
   professor_name: Schema.String,
   approved_review_count: Schema.Number,
   average_overall_score: Schema.NullOr(Schema.Number),
@@ -52,6 +57,10 @@ export class ProfessorIdParam extends Schema.Class<ProfessorIdParam>("ProfessorI
 
 export const ProfessorDetail = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
+  university_id: Schema.Number,
+  university_slug: Schema.String,
   full_name: Schema.String,
   academic_unit: Schema.optional(Schema.NullOr(Schema.String)),
 });
@@ -66,6 +75,9 @@ export type ProfessorCommunitySummary = typeof ProfessorCommunitySummary.Type;
 
 export const ProfessorReviewSummary = Schema.Struct({
   professor_id: Schema.String,
+  universityId: Schema.optional(Schema.Number),
+  universitySlug: Schema.optional(Schema.String),
+  university_id: Schema.optional(Schema.Number),
   approved_review_count: Schema.Number,
   average_overall_score: Schema.NullOr(Schema.Number),
   average_ease_score: Schema.NullOr(Schema.Number),
@@ -95,7 +107,7 @@ export const ProfessorHistoryCourse = Schema.Struct({
   id: Schema.Number,
   code: Schema.String,
   name: Schema.String,
-  groups: Schema.Array(Schema.String),
+  groups: Schema.Array(Schema.Number),
 });
 export type ProfessorHistoryCourse = typeof ProfessorHistoryCourse.Type;
 

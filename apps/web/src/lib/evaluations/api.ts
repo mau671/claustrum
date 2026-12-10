@@ -46,6 +46,7 @@ export async function getCourseEvaluations(
 export interface EvaluationSearchParams {
   q?: string;
   type?: EvaluationType;
+  universityId?: number | null;
   limit?: number;
   offset?: number;
 }
@@ -56,6 +57,9 @@ export async function searchEvaluations(
   const query = new URLSearchParams();
   if (params.q?.trim()) query.set("q", params.q.trim());
   if (params.type) query.set("type", params.type);
+  if (params.universityId !== null && params.universityId !== undefined) {
+    query.set("universityId", String(params.universityId));
+  }
   query.set("limit", String(params.limit ?? 25));
   query.set("offset", String(params.offset ?? 0));
 
@@ -68,6 +72,7 @@ export async function searchEvaluations(
 export interface BrowseEvaluationsParams {
   q?: string;
   types?: EvaluationType[];
+  universityId?: number | null;
 }
 
 export type CourseSearchOption = {
@@ -89,6 +94,9 @@ function browseQuery(params: BrowseEvaluationsParams): string {
   const query = new URLSearchParams();
   if (params.q?.trim()) query.set("q", params.q.trim());
   if (params.types && params.types.length > 0) query.set("types", params.types.join(","));
+  if (params.universityId !== null && params.universityId !== undefined) {
+    query.set("universityId", String(params.universityId));
+  }
   return query.toString();
 }
 

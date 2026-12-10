@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import unittest
 
-from src.publisher.diff import active_counts
-from src.publisher.diff import collection_diff
-from src.publisher.diff import coverage_is_complete
-from src.publisher.diff import coverage_key
-from src.publisher.diff import group_code
-from src.publisher.diff import nested_diff
-from src.publisher.diff import offering_key
-from src.shared.text import is_placeholder_professor_name
-from src.shared.text import normalize_academic_degree
-from src.shared.text import normalize_classroom
-from src.shared.text import normalize_group_type
-from src.shared.text import weekday_from_name
-from src.snapshot import snapshot_sha256
+from claustrum_publisher.diff import active_counts
+from claustrum_publisher.diff import collection_diff
+from claustrum_publisher.diff import coverage_is_complete
+from claustrum_publisher.diff import coverage_key
+from claustrum_publisher.diff import group_code
+from claustrum_publisher.diff import nested_diff
+from claustrum_publisher.diff import offering_key
+from claustrum_publisher.snapshot import snapshot_sha256
+from claustrum_publisher.text import is_placeholder_professor_name
+from claustrum_publisher.text import normalize_academic_degree
+from claustrum_publisher.text import normalize_classroom
+from claustrum_publisher.text import normalize_group_type
+from claustrum_publisher.text import weekday_from_name
 
 
 class GroupCodeTests(unittest.TestCase):
@@ -25,9 +25,11 @@ class GroupCodeTests(unittest.TestCase):
         self.assertEqual(group_code("001"), 1)
         self.assertEqual(group_code(1), 1)
         self.assertEqual(group_code("020"), 20)
+        self.assertEqual(group_code("gr1"), 1)
+        self.assertEqual(group_code("G01"), 1)
 
     def test_non_numeric_is_preserved(self) -> None:
-        self.assertEqual(group_code("A1"), "A1")
+        self.assertEqual(group_code("A1B2"), "A1B2")
 
 
 class NormalizationTests(unittest.TestCase):
@@ -118,7 +120,10 @@ class OfferingDiffTests(unittest.TestCase):
             "unit": "AE",
             "term": {"year": 2026, "modality": "S", "period": 2},
         }
-        self.assertEqual(offering_key(row), ("AE1219", "CA", "AE", 2026, "S", 2))
+        self.assertEqual(
+            offering_key(row, university="itcr"),
+            ("itcr", "AE1219", "CA", "AE", 2026, "S", 2),
+        )
 
     def test_nested_diff_has_no_delete_when_unknown_group_types(self) -> None:
         desired = {
@@ -197,7 +202,7 @@ class OfferingDiffTests(unittest.TestCase):
             ]
         }
         plan = nested_diff(desired, existing)
-        self.assertEqual(plan.group_deletes, [{"code": 2}])
+        self.assertEqual(plan.group_deletes, [{"groupNumber": 2}])
         self.assertEqual(plan.professor_removes, {1: [{"fullName": "LUIS"}]})
         self.assertEqual(plan.delete_count, 2)
 
@@ -220,12 +225,13 @@ class OfferingDiffTests(unittest.TestCase):
 class CoverageAndSnapshotTests(unittest.TestCase):
     def test_coverage_key_and_complete(self) -> None:
         entry = {
+            "university": "itcr",
             "term": {"year": 2026, "modality": "S", "period": 2},
             "campus": "CA",
             "unit": "AE",
             "complete": True,
         }
-        self.assertEqual(coverage_key(entry), ("CA", "AE", 2026, "S", 2))
+        self.assertEqual(coverage_key(entry), ("itcr", "CA", "AE", 2026, "S", 2))
         self.assertTrue(coverage_is_complete(entry))
         self.assertFalse(coverage_is_complete({**entry, "complete": False}))
 
@@ -233,6 +239,7 @@ class CoverageAndSnapshotTests(unittest.TestCase):
         snapshot = {
             "generatedAt": "2026-01-01T00:00:00Z",
             "snapshotSha256": "",
+            "university": "itcr",
             "registry": {"campuses": [], "modalities": []},
             "terms": [],
             "catalog": {"courses": [], "plans": [], "unitCampuses": []},

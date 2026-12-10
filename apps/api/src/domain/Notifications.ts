@@ -21,6 +21,8 @@ export {
 export const NotificationItem = Schema.Struct({
   id: Schema.String,
   user_id: Schema.NullOr(Schema.String),
+  university_id: Schema.NullOr(Schema.Number),
+  universityId: Schema.NullOr(Schema.Number),
   title: Schema.String,
   message: Schema.String,
   link: Schema.NullOr(Schema.String),

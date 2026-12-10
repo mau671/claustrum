@@ -12,6 +12,11 @@ No hay subcomandos, ni pipeline SQL, ni seeds, ni estado persistente en
 `data/raw`. Cada corrida descarga todo desde cero en un directorio temporal
 vacío y publica el resultado por HTTP.
 
+El publisher (cliente, diff, snapshot y normalización) vive en el paquete
+compartido `claustrum_publisher` (`data/shared`), parametrizado por el slug
+de la universidad. Este pipeline fija `UNIVERSITY = "itcr"` y publica solo
+bajo `/api/v1/universities/itcr` (sin rutas legacy).
+
 ## Requisitos
 
 - Python 3.14+
@@ -43,11 +48,12 @@ uv run itcr --year 2026 --dry-run
 | Variable       | Uso                                                             |
 | -------------- | --------------------------------------------------------------- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `CLAUSTRUM_API_KEY` | Valor enviado en el header `x-api-key`.                         |
+| `CLAUSTRUM_API_KEY_ITCR` | API key del TEC (preferida). Se envía en el header `x-api-key`; su metadata debe declarar el claim de universidad `itcr`. |
+| `CLAUSTRUM_API_KEY` | Fallback genérico si no existe `CLAUSTRUM_API_KEY_ITCR` (migración). |
 
-Ambas son obligatorias. El script falla con un error claro si faltan. La API key
-debe tener permiso de escritura `catalog` y `offering`, y de lectura de filas
-inactivas (`includeInactive`).
+`API_BASE_URL` y una de las dos API keys son obligatorias. El script falla
+con un error claro si faltan. La API key debe tener permiso de escritura
+`catalog` y `offering`, y de lectura de filas inactivas (`includeInactive`).
 
 ## Flujo
 
@@ -58,11 +64,13 @@ inactivas (`includeInactive`).
 2. **Catálogo**: descarga los planes de estudio por combinación sede-escuela y
    extrae cursos, planes, niveles, cursos por nivel y relaciones.
 3. **Publicación del catálogo**: upsert por llave natural en orden de
-   dependencia (sedes → unidades → términos → cursos → sedes por unidad →
-   planes → niveles → cursos por nivel → relaciones). La oferta se publica
-   después del catálogo. Un fallo en un padre (unidad, plan, nivel, curso u
-   oferta) omite sus hijos y registra el fallo en `failed_writes`, sin abortar
-   los demás scopes.
+   dependencia (sedes → unidades → modalidades → términos → cursos → sedes
+   por unidad → planes → niveles → cursos por nivel → relaciones), todo bajo
+   `/api/v1/universities/itcr`. La modalidad es obligatoria al crear planes
+   (un plan sin modalidad no se crea y queda en `failed_writes`). La oferta
+   se publica después del catálogo. Un fallo en un padre (unidad, plan,
+   nivel, curso u oferta) omite sus hijos y registra el fallo en
+   `failed_writes`, sin abortar los demás scopes.
 4. **Oferta**: descarga `course_offer` por escuela y año y `schedule_guia` por
    combinación sede-escuela-período. La guía se consulta usando el registry de
    la corrida, no un `academic_unit/data.json` exportado de la base.
@@ -81,6 +89,7 @@ tiene llaves de negocio, sin ids ni `external_key`:
 {
   "generatedAt": "2026-12-08T12:00:00Z",
   "snapshotSha256": "...",
+  "university": "itcr",
   "registry": {
     "campuses": [{ "code": "CA", "name": "...", "units": ["AE"] }],
     "modalities": [{ "code": "S", "periods": 2 }]
@@ -120,6 +129,7 @@ tiene llaves de negocio, sin ids ni `external_key`:
   ],
   "coverage": [
     {
+      "university": "itcr",
       "term": { "year": 2026, "modality": "S", "period": 2 },
       "campus": "CA",
       "unit": "AE",
@@ -130,14 +140,19 @@ tiene llaves de negocio, sin ids ni `external_key`:
 ```
 
 `snapshotSha256` es el SHA-256 del JSON canónico del snapshot sin ese mismo
-campo ni `generatedAt`, y permite verificar su integridad. El snapshot también
-incluye `catalogCoverage` (manifiesto de cobertura del catálogo) y
-`offeringDiagnostics` (diagnósticos por scope de oferta).
+campo ni `generatedAt` (el campo `university` sí entra en el hash), y permite
+verificar su integridad. El publisher aborta si `university` difiere del slug
+configurado. Los grupos usan `groupNumber` **numérico** (`code` entero en el
+snapshot) y las llaves del snapshot/diff van scopeadas por universidad. El
+snapshot también incluye `catalogCoverage` (manifiesto de cobertura del
+catálogo) y `offeringDiagnostics` (diagnósticos por scope de oferta).
 
 ## Reglas de publicación
 
-- El diff se calcula contra `GET ...?includeInactive=true`; para ofertas se usa
-  además `include=groups`.
+- Toda lectura/escritura va bajo `/api/v1/universities/itcr/...`. El diff se
+  calcula contra `GET ...?includeInactive=true`; para ofertas se usa además
+  `include=groups`. Los grupos se crean/lookupean con `groupNumber` entero
+  y `externalPlanId` viaja (y se compara en el diff) como **string**.
 - `POST` inserta o restaura llaves naturales inactivas. `PATCH` actualiza.
   `DELETE` hace soft-delete con cascada. Las colecciones anidadas que la API
   expone como reemplazo (campus por unidad, campus por plan, cursos por nivel,
@@ -153,16 +168,16 @@ incluye `catalogCoverage` (manifiesto de cobertura del catálogo) y
   actualizan o restauran. Los que existen y ya no aparecen se reportan como
   “not seen”.
 - Los borrados de oferta (`offering`, grupos, profesores por grupo y reuniones)
-  solo se aplican para un `(term, campus, unit)` cuyo `coverage.complete` sea
+  solo se aplican para un `(university, term, campus, unit)` cuyo `coverage.complete` sea
   `true`.
 - **Guardrail de borrados por scope**: si el diff de borrados de un scope
-  `(campus, unit, term)` supera 50 en absoluto o el 5% del set activo de ese
+  `(university, campus, unit, term)` supera 50 en absoluto o el 5% del set activo de ese
   scope, se aplican sus escrituras sin borrado y todos sus borrados quedan
   diferidos (`blocked_scopes` con `reason: "delete_guardrail"`), sin abortar
   los demás scopes. Se reintentan en la próxima corrida. El escape hatch es
   `--force-deletes`/`--allow-deletes` (ver tabla de opciones).
 - **Independencia por scope**: las ofertas se particionan por
-  `(campus, unit, term)`. Un scope con `coverage.complete: false` se omite por
+  `(university, campus, unit, term)`. Un scope con `coverage.complete: false` se omite por
   completo y se registra (`reason: "incomplete_coverage"`); los scopes
   completos se publican igual. En un scope desconocido (sin entrada de
   cobertura) se aplican solo escrituras sin borrado
@@ -195,7 +210,7 @@ incluye `catalogCoverage` (manifiesto de cobertura del catálogo) y
 
 ### Cobertura de horarios
 
-`coverage` se registra por `(year, modality, period, campus, unit)`. Una
+`coverage` se registra por `(university, year, modality, period, campus, unit)`. Una
 respuesta HTTP correcta con tabla vacía cuenta como cobertura completa (la
 fuente dice “no hay cursos”); un error HTTP o de red cuenta como incompleta.
 Los archivos o períodos vacíos no se borran.
@@ -205,10 +220,15 @@ Los archivos o períodos vacíos no se borran.
 ```bash
 uv run python -m unittest discover -s tests -v
 uv run ruff check src tests
+# Paquete compartido (data/shared):
+cd ../shared && uv run python -m unittest discover -s tests -v && uv run ruff check src tests
 ```
 
 ## Integración continua
 
-`.github/workflows/sync-itcr.yml` corre semanalmente y por `workflow_dispatch`.
-No levanta Postgres. Ejecuta `uv run itcr --year "$YEAR"` con los secretos
-`API_BASE_URL` y `CLAUSTRUM_API_KEY`.
+`.github/workflows/sync-university.yml` corre semanalmente y por
+`workflow_dispatch`, con una fila de matriz por universidad (hoy solo
+`itcr`; las demás se agregan cuando exista su `data/<university>`). No
+levanta Postgres. Ejecuta `uv run itcr --year "$YEAR"` en `data/itcr` con
+`API_BASE_URL` (variable) y el secreto `CLAUSTRUM_API_KEY_ITCR`, cacheando
+`data/itcr/data/last-published.json` por universidad.

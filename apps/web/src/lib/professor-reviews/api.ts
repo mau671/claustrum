@@ -1,4 +1,5 @@
 import type {
+  ProfessorById,
   ProfessorReviewCourseOption,
   ProfessorReviewReportModerationRow,
   ProfessorReviewReportStatus,
@@ -53,6 +54,9 @@ export async function searchProfessorReviewStats(
   }
   if (params.academicUnitId) {
     q.set("academicUnitId", String(params.academicUnitId));
+  }
+  if (params.universityId !== null && params.universityId !== undefined) {
+    q.set("universityId", String(params.universityId));
   }
   if (params.onlyWithApprovedReviews !== undefined) {
     q.set("onlyWithApprovedReviews", String(params.onlyWithApprovedReviews));
@@ -121,13 +125,32 @@ export async function getProfessorReviewSummary(
   };
 }
 
-export async function getProfessorById(
-  professorId: string,
-): Promise<{ id: number; full_name: string; academic_unit?: string | null } | null> {
+export async function getProfessorById(professorId: string): Promise<ProfessorById | null> {
   try {
-    return await apiClient<{ id: number; full_name: string; academic_unit?: string | null }>(
-      `/professors/${encodeURIComponent(professorId)}`,
-    );
+    const data = await apiClient<
+      ProfessorById & {
+        university_id?: number | null;
+        university_slug?: string | null;
+        university_name?: string | null;
+        university_short_name?: string | null;
+        university_url?: string | null;
+        website?: string | null;
+      }
+    >(`/professors/${encodeURIComponent(professorId)}`);
+    if (!data) return null;
+    return {
+      ...data,
+      universityId: data.universityId ?? data.university_id ?? null,
+      universitySlug: data.universitySlug ?? data.university_slug ?? null,
+      universityName: data.universityName ?? data.university_name ?? null,
+      universityShortName:
+        data.universityShortName ??
+        data.university_short_name ??
+        data.universitySlug ??
+        data.university_slug ??
+        null,
+      universityUrl: data.universityUrl ?? data.university_url ?? data.website ?? null,
+    };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       return null;

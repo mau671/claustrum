@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from src.domains.registry import Registry
-from src.shared.text import normalize_academic_degree
-from src.shared.text import normalize_text
+from claustrum_publisher.text import normalize_academic_degree
+from claustrum_publisher.text import normalize_text
 
 
 def _load_complete_plans(raw_dir: Path) -> dict[str, dict[str, Any]]:
@@ -47,8 +47,8 @@ def process_study_plan_complete(
     unit_codes = set(registry.unit_codes())
 
     courses: dict[str, dict[str, Any]] = {}
-    plans: dict[tuple[str, int], dict[str, Any]] = {}
-    extracted_plan_keys: set[tuple[str, int]] = set()
+    plans: dict[tuple[str, str], dict[str, Any]] = {}
+    extracted_plan_keys: set[tuple[str, str]] = set()
 
     def ensure_course(
         raw_code: Any,
@@ -100,9 +100,16 @@ def process_study_plan_complete(
         for raw_plan in combo.get("plans", []):
             if not isinstance(raw_plan, dict):
                 continue
-            external_plan_id = _optional_int(raw_plan.get("external_plan_id"))
+            external_plan_id_int = _optional_int(raw_plan.get("external_plan_id"))
+            raw_external_id = raw_plan.get("external_plan_id")
+            # externalPlanId is a string in the multi-university contract.
+            external_plan_id = (
+                str(raw_external_id).strip()
+                if raw_external_id is not None and str(raw_external_id).strip()
+                else None
+            )
             complete_data = raw_plan.get("complete_data")
-            if external_plan_id is None or not complete_data:
+            if external_plan_id_int is None or external_plan_id is None or not complete_data:
                 continue
 
             plan_key = (unit_code, external_plan_id)
@@ -112,7 +119,7 @@ def process_study_plan_complete(
                 plan = {
                     "unit": unit_code,
                     "externalPlanId": external_plan_id,
-                    "name": normalize_text(raw_plan.get("name")) or str(external_plan_id),
+                    "name": normalize_text(raw_plan.get("name")) or external_plan_id,
                     "modality": modality_by_code.get(modality_raw)
                     or modality_by_name.get(modality_raw),
                     "academicDegree": normalize_academic_degree(

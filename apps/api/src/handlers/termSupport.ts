@@ -5,6 +5,7 @@ import type { SqlClient } from "../services/Database";
 
 export interface TermSummaryRow {
   id: number | string;
+  university_id?: number | string | null;
   year: number | string;
   modality: string;
   modality_name: string;
@@ -14,6 +15,7 @@ export interface TermSummaryRow {
 
 export const toTermSummary = (row: TermSummaryRow): TermSummary => ({
   id: Number(row.id),
+  universityId: Number(row.university_id ?? 0),
   year: Number(row.year),
   modality: row.modality,
   modalityName: row.modality_name,
@@ -31,7 +33,7 @@ export const loadTermSummaries = (
       return new Map<number, TermSummary>();
     }
     const rows = yield* sql.unsafe<TermSummaryRow>(
-      `SELECT at.id, at.year, am.code AS modality, am.name AS modality_name,
+      `SELECT at.id, am.university_id, at.year, am.code AS modality, am.name AS modality_name,
               am.periods_per_year, at.period_number
        FROM public.academic_term at
        JOIN public.academic_modality am ON am.id = at.academic_modality_id

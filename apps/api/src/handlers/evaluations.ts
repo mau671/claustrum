@@ -45,8 +45,14 @@ import { toIsoString } from "../lib/date";
 import { verifyTurnstileToken } from "../lib/security";
 import { Database, type SqlClient } from "../services/Database";
 import { Storage, type StorageService } from "../services/Storage";
-import { resolveCourseCodes, resolveProfessor, resolveTermId } from "./referenceSupport";
-import { mapTransaction, runBatch } from "./writeSupport";
+import {
+  resolveCourseCodes,
+  resolveProfessor,
+  resolveTermId,
+  universityIdForCourse,
+  universityIdForTerm,
+} from "./referenceSupport";
+import { mapTransaction, resolveUniversityIdBySlug, runBatch } from "./writeSupport";
 
 interface EvaluationDbRow {
   readonly id: number | string;
@@ -66,6 +72,7 @@ interface EvaluationDbRow {
   readonly answer_file_key: string | null;
   readonly status: string;
   readonly created_at: unknown;
+  readonly term_university_id?: number | string | null;
   readonly term_year: number | string | null;
   readonly term_modality: string | null;
   readonly term_modality_name: string | null;
@@ -238,6 +245,7 @@ function toEvaluationTerm(r: EvaluationDbRow): TermSummary | null {
   }
   return {
     id: Number(r.term_id),
+    universityId: Number(r.term_university_id ?? 0),
     year: Number(r.term_year),
     modality: r.term_modality,
     modalityName: r.term_modality_name,
@@ -447,6 +455,38 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
 
         const payload = validation.data;
 
+        // Same-tenant cross-validation: course, term and professor must all
+        // belong to the same university (400 naming the offending field).
+        const courseUniversityId = yield* universityIdForCourse(sql, payload.courseId).pipe(
+          Effect.orDie,
+        );
+        if (courseUniversityId === null) {
+          return yield* new BadRequestError({ error: "El curso indicado no existe" });
+        }
+        if (payload.termId !== null) {
+          const termUniversityId = yield* universityIdForTerm(sql, payload.termId).pipe(
+            Effect.orDie,
+          );
+          if (termUniversityId !== courseUniversityId) {
+            return yield* new BadRequestError({
+              error: "El periodo indicado no pertenece a la universidad del curso",
+            });
+          }
+        }
+        if (payload.professorId !== null) {
+          const professor = yield* mapTransaction(
+            resolveProfessor(sql, {
+              professorId: payload.professorId,
+            }),
+            "professorId",
+          );
+          if (professor.universityId !== courseUniversityId) {
+            return yield* new BadRequestError({
+              error: "El profesor indicado no pertenece a la universidad del curso",
+            });
+          }
+        }
+
         if (!apiKey) {
           const rawToken = formData.get("turnstileToken");
           const turnstileToken = typeof rawToken === "string" ? rawToken.trim() : "";
@@ -633,6 +673,10 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
     const importEvaluations = (webReq: Request) =>
       Effect.gen(function* () {
         yield* requireApiKeyWrite("evaluations");
+        const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
+        const claimUniversityId = apiKey?.university
+          ? yield* mapTransaction(resolveUniversityIdBySlug(sql, apiKey.university), "university")
+          : null;
 
         const body = yield* Effect.tryPromise({
           try: () => webReq.json(),
@@ -761,29 +805,42 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
             }
           }
 
+          const hasProfessorId = item.professorId !== undefined && item.professorId !== null;
+          const hasProfessorName =
+            typeof item.professorName === "string" && item.professorName.trim() !== "";
+          // An explicit professor id anchors the item's university; otherwise
+          // the API-key claim scopes every code/name resolution.
+          const resolvedProfessor =
+            hasProfessorId || hasProfessorName
+              ? yield* mapTransaction(
+                  resolveProfessor(
+                    sql,
+                    {
+                      professorId: hasProfessorId ? Number(item.professorId) : undefined,
+                      professorName: hasProfessorName
+                        ? (item.professorName ?? undefined)
+                        : undefined,
+                    },
+                    claimUniversityId,
+                  ),
+                  `${basePath}.professor`,
+                )
+              : null;
+          const professorId = resolvedProfessor?.id ?? null;
+          const itemUniversityId = resolvedProfessor?.universityId ?? claimUniversityId;
+
           const courses = yield* mapTransaction(
-            resolveCourseCodes(sql, [item.courseCode]),
+            resolveCourseCodes(sql, [item.courseCode], itemUniversityId),
             `${basePath}.courseCode`,
           );
           const courseId = courses[0].id;
 
           const termId = item.term
-            ? yield* mapTransaction(resolveTermId(sql, item.term), `${basePath}.term`)
+            ? yield* mapTransaction(
+                resolveTermId(sql, item.term, itemUniversityId),
+                `${basePath}.term`,
+              )
             : null;
-
-          const hasProfessorId = item.professorId !== undefined && item.professorId !== null;
-          const hasProfessorName =
-            typeof item.professorName === "string" && item.professorName.trim() !== "";
-          const professorId =
-            hasProfessorId || hasProfessorName
-              ? (yield* mapTransaction(
-                  resolveProfessor(sql, {
-                    professorId: hasProfessorId ? Number(item.professorId) : undefined,
-                    professorName: hasProfessorName ? (item.professorName ?? undefined) : undefined,
-                  }),
-                  `${basePath}.professor`,
-                )).id
-              : null;
 
           prepared.push({
             courseId,
@@ -880,13 +937,14 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
       .handle("list", ({ query }) =>
         Effect.gen(function* () {
           const studyPlanId = query.studyPlanId ?? null;
+          const universityId = yield* universityIdForCourse(sql, query.courseId).pipe(Effect.orDie);
 
           const rows = yield* sql<EvaluationDbRow>`
               WITH target_courses AS (
                 SELECT ${query.courseId}::bigint AS course_id
                 UNION
                 SELECT rel.course_id
-                FROM public.get_course_detail_related_courses(${studyPlanId}::bigint, ${query.courseId}::bigint) rel
+                FROM public.get_course_detail_related_courses(${studyPlanId}::bigint, ${query.courseId}::bigint, 100, 0, ${universityId}::bigint) rel
                 WHERE ${studyPlanId}::bigint IS NOT NULL
               )
               SELECT
@@ -907,6 +965,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,
@@ -946,6 +1005,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           const term = (query.q?.trim() ?? "").slice(0, 100);
           const pattern = term.length > 0 ? `%${term}%` : null;
           const type = query.type ?? null;
+          const universityId = query.universityId ?? null;
           const limit = Math.min(Math.max(query.limit ?? 25, 1), 50);
           const offset = Math.max(query.offset ?? 0, 0);
 
@@ -968,6 +1028,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,
@@ -984,6 +1045,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               LEFT JOIN public.professor p ON p.id = e.professor_id
               WHERE e.status = 'approved'
                 AND e.is_active = TRUE
+                AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})
                 AND (${pattern}::text IS NULL OR
                      c.code ILIKE ${pattern} OR
                      c.name ILIKE ${pattern} OR
@@ -1019,6 +1081,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               .map((value) => value.trim())
               .filter(Boolean)
               .slice(0, 20) ?? [];
+          const universityId = query.universityId ?? null;
 
           const rows = yield* sql<{
             course_id: number | string;
@@ -1038,6 +1101,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                      p.full_name ILIKE ${pattern} OR
                      e.name ILIKE ${pattern})
                 AND (${types.length}::int = 0 OR e.type::TEXT = ANY(${types}::text[]))
+                AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})
               GROUP BY e.course_id, c.code, c.name
               ORDER BY c.code
             `.pipe(
@@ -1068,9 +1132,11 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               .map((value) => value.trim())
               .filter(Boolean)
               .slice(0, 20) ?? [];
+          const universityId = query.universityId ?? null;
 
           const rows = yield* sql<{
             term_id: number | string | null;
+            term_university_id: number | string | null;
             term_year: number | string | null;
             term_modality: string | null;
             term_modality_name: string | null;
@@ -1080,6 +1146,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           }>`
               SELECT
                 e.term_id,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,
@@ -1100,7 +1167,8 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                      p.full_name ILIKE ${pattern} OR
                      e.name ILIKE ${pattern})
                 AND (${types.length}::int = 0 OR e.type::TEXT = ANY(${types}::text[]))
-              GROUP BY e.term_id, at.year, at.period_number, am.code, am.name, am.periods_per_year
+                AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})
+              GROUP BY e.term_id, at.year, at.period_number, am.code, am.name, am.periods_per_year, am.university_id
               ORDER BY at.year DESC NULLS LAST, at.period_number DESC NULLS LAST, e.term_id DESC NULLS LAST
             `.pipe(
             Effect.mapError(
@@ -1122,6 +1190,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               r.term_period_number !== null
                 ? {
                     id: Number(r.term_id),
+                    universityId: Number(r.term_university_id ?? 0),
                     year: Number(r.term_year),
                     modality: r.term_modality,
                     modalityName: r.term_modality_name,
@@ -1144,6 +1213,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
               .map((value) => value.trim())
               .filter(Boolean)
               .slice(0, 20) ?? [];
+          const universityId = query.universityId ?? null;
           const noTerm = params.termId === "none";
           const termId = noTerm ? null : Number(params.termId);
 
@@ -1166,6 +1236,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 e.answer_file_key,
                 e.status::TEXT,
                 e.created_at,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,
@@ -1189,6 +1260,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                      p.full_name ILIKE ${pattern} OR
                      e.name ILIKE ${pattern})
                 AND (${types.length}::int = 0 OR e.type::TEXT = ANY(${types}::text[]))
+                AND (${universityId}::bigint IS NULL OR c.university_id = ${universityId})
               ORDER BY e.type, e.number NULLS LAST, at.year DESC NULLS LAST, e.created_at DESC
             `.pipe(
             Effect.mapError(
@@ -1255,6 +1327,7 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                 c.code AS course_code,
                 c.name AS course_name,
                 e.term_id,
+                am.university_id AS term_university_id,
                 at.year AS term_year,
                 am.code AS term_modality,
                 am.name AS term_modality_name,

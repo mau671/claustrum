@@ -27,6 +27,7 @@ export type ScheduleCourseOffering = typeof ScheduleCourseOffering.Type;
 export class ScheduleCoursesQuery extends Schema.Class<ScheduleCoursesQuery>(
   "ScheduleCoursesQuery",
 )({
+  universityId: Schema.optional(Schema.Number),
   termId: Schema.Number,
   campusId: Schema.Number,
   careerId: Schema.optional(Schema.Number),
@@ -47,7 +48,7 @@ export type SavedSchedule = typeof SavedSchedule.Type;
 export class GroupLookup extends Schema.Class<GroupLookup>("GroupLookup")({
   courseCode: Schema.String,
   campusId: Schema.optional(Schema.NullOr(Schema.Number)),
-  groupCode: Schema.String,
+  groupNumber: Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))),
 }) {}
 
 export class SaveSchedulePayload extends Schema.Class<SaveSchedulePayload>("SaveSchedulePayload")({
@@ -67,7 +68,8 @@ export const SavedScheduleItem = Schema.Struct({
   course_offering_group_id: Schema.Number,
   course_code: Schema.String,
   campus_id: Schema.NullOr(Schema.Number),
-  group_code: Schema.String,
+  group_number: Schema.Number,
+  groupNumber: Schema.Number,
 });
 export type SavedScheduleItem = typeof SavedScheduleItem.Type;
 

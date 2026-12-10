@@ -1,35 +1,53 @@
-"""Diff-and-apply publisher for the canonical ITCR snapshot."""
+"""Diff-and-apply publisher for a canonical per-university snapshot.
+
+All reads and writes go under ``/universities/<slug>``. Guarantees preserved
+from the ITCR publisher: incomplete coverage never deletes, the per-scope
+delete guardrail (50 absolute / 5% ratio) defers deletes without aborting
+other scopes, courses and professors are never auto-deleted, scopes are
+isolated by ``(university, campus, unit, term)``, writes are batched, and
+poison items are isolated one by one instead of aborting their batch.
+"""
 
 from __future__ import annotations
 
 import inspect
+import os
 from dataclasses import dataclass, field
 from typing import Any
 
-from src.publisher.client import ApiClient
-from src.publisher.client import ApiError
-from src.publisher.diff import CollectionDiff
-from src.publisher.diff import active_counts
-from src.publisher.diff import campus_key
-from src.publisher.diff import collection_diff
-from src.publisher.diff import course_key
-from src.publisher.diff import coverage_is_complete
-from src.publisher.diff import coverage_key
-from src.publisher.diff import group_key
-from src.publisher.diff import is_active
-from src.publisher.diff import meeting_payload
-from src.publisher.diff import nested_diff
-from src.publisher.diff import offering_key
-from src.publisher.diff import offering_term_key
-from src.publisher.diff import pick
-from src.publisher.diff import professor_key
-from src.publisher.diff import unit_key
-from src.shared.text import normalize_text
+from claustrum_publisher.client import ApiClient
+from claustrum_publisher.client import ApiError
+from claustrum_publisher.client import normalize_university_slug
+from claustrum_publisher.diff import CollectionDiff
+from claustrum_publisher.diff import active_counts
+from claustrum_publisher.diff import campus_key
+from claustrum_publisher.diff import collection_diff
+from claustrum_publisher.diff import course_key
+from claustrum_publisher.diff import coverage_is_complete
+from claustrum_publisher.diff import coverage_key
+from claustrum_publisher.diff import external_plan_id
+from claustrum_publisher.diff import group_key
+from claustrum_publisher.diff import is_active
+from claustrum_publisher.diff import meeting_payload
+from claustrum_publisher.diff import modality_key
+from claustrum_publisher.diff import nested_diff
+from claustrum_publisher.diff import offering_key
+from claustrum_publisher.diff import offering_term_key
+from claustrum_publisher.diff import pick
+from claustrum_publisher.diff import professor_key
+from claustrum_publisher.diff import unit_key
+from claustrum_publisher.text import canonical_group_code
+from claustrum_publisher.text import normalize_text
 
 MAX_DELETES_ABSOLUTE = 50
 MAX_DELETE_RATIO = 0.05
 CATALOG_INCLUDE_RELATION_LIMIT = 1000
 NESTED_BATCH_SIZE = 20
+
+
+def _plain_code(row: dict[str, Any], *names: str) -> str:
+    """Unscoped business code from a row (nested replacement sets)."""
+    return normalize_text(pick(row, *names))
 
 
 def _safe_item_label(item: Any) -> Any:
@@ -45,7 +63,7 @@ def _safe_item_label(item: Any) -> Any:
                 return str(value)
         label = {
             k: item[k]
-            for k in ("code", "groupCode", "externalPlanId", "id", "number", "fullName")
+            for k in ("code", "groupNumber", "externalPlanId", "id", "number", "fullName")
             if k in item
         }
         return label or repr(item)[:200]
@@ -70,26 +88,76 @@ _DIAGNOSTIC_KEYS = (
 )
 
 
-def _scope_from_string(text: str) -> tuple[str, str, int, str, int] | None:
+# Scope key: (university, campus, unit, year, modality, period).
+ScopeKey = tuple[str, str, str, int, str, int]
+
+
+def _scope_from_string(text: str, university: str = "") -> ScopeKey | None:
+    slug = str(university or "").strip().lower()
     for sep in ("|", "/"):
         if sep in text:
             parts = text.split(sep)
+            if len(parts) == 6:
+                try:
+                    return (
+                        parts[0].strip().lower(),
+                        parts[1],
+                        parts[2],
+                        int(parts[3]),
+                        parts[4],
+                        int(parts[5]),
+                    )
+                except ValueError:
+                    return None
             if len(parts) == 5:
                 try:
-                    return (parts[0], parts[1], int(parts[2]), parts[3], int(parts[4]))
+                    return (
+                        slug,
+                        parts[0],
+                        parts[1],
+                        int(parts[2]),
+                        parts[3],
+                        int(parts[4]),
+                    )
                 except ValueError:
                     return None
             if len(parts) == 3 and "_" in parts[2]:
                 bits = parts[2].split("_")
                 if len(bits) == 3:
                     try:
-                        return (parts[0], parts[1], int(bits[0]), bits[1], int(bits[2]))
+                        return (
+                            slug,
+                            parts[0],
+                            parts[1],
+                            int(bits[0]),
+                            bits[1],
+                            int(bits[2]),
+                        )
                     except ValueError:
                         return None
     parts = text.split("_")
+    if len(parts) == 6:
+        try:
+            return (
+                parts[0].strip().lower(),
+                parts[1],
+                parts[2],
+                int(parts[3]),
+                parts[4],
+                int(parts[5]),
+            )
+        except ValueError:
+            return None
     if len(parts) == 5:
         try:
-            return (parts[0], parts[1], int(parts[2]), parts[3], int(parts[4]))
+            return (
+                slug,
+                parts[0],
+                parts[1],
+                int(parts[2]),
+                parts[3],
+                int(parts[4]),
+            )
         except ValueError:
             return None
     return None
@@ -110,13 +178,17 @@ def _diagnostic_counts(value: Any) -> dict[str, int]:
 
 
 def _collect_diagnostic_scopes_from_entries(
-    entries: Any, dirty: dict[tuple[str, str, int, str, int], dict[str, int]]
+    entries: Any,
+    dirty: dict[ScopeKey, dict[str, int]],
+    university: str = "",
 ) -> None:
     if isinstance(entries, dict):
         # Mapping scope-string -> counts, or a single entry, or by_scope/scopes.
         for container_key in ("by_scope", "byScope", "scopes", "entries"):
             if container_key in entries:
-                _collect_diagnostic_scopes_from_entries(entries[container_key], dirty)
+                _collect_diagnostic_scopes_from_entries(
+                    entries[container_key], dirty, university
+                )
                 return
         for key, value in entries.items():
             counts = _diagnostic_counts(value)
@@ -124,11 +196,11 @@ def _collect_diagnostic_scopes_from_entries(
                 continue
             if isinstance(value, dict) and ("campus" in value or "unit" in value):
                 try:
-                    scope = coverage_key(value)
+                    scope = coverage_key(value, university or None)
                 except Exception:  # noqa: BLE001 - malformed diagnostic entry
                     continue
             else:
-                scope = _scope_from_string(str(key))
+                scope = _scope_from_string(str(key), university)
                 if scope is None:
                     continue
             existing = dirty.setdefault(scope, {})
@@ -143,7 +215,7 @@ def _collect_diagnostic_scopes_from_entries(
             if not counts:
                 continue
             try:
-                scope = coverage_key(entry)
+                scope = coverage_key(entry, university or None)
             except Exception:  # noqa: BLE001 - malformed diagnostic entry
                 continue
             existing = dirty.setdefault(scope, {})
@@ -152,14 +224,17 @@ def _collect_diagnostic_scopes_from_entries(
 
 
 def _extract_offering_diagnostics(
-    snapshot: dict[str, Any], coverage: list[dict[str, Any]]
-) -> dict[tuple[str, str, int, str, int], dict[str, int]]:
+    snapshot: dict[str, Any],
+    coverage: list[dict[str, Any]],
+    university: str = "",
+) -> dict[ScopeKey, dict[str, int]]:
     """Return {scope: counts} for scopes with row-level diagnostics."""
-    dirty: dict[tuple[str, str, int, str, int], dict[str, int]] = {}
+    dirty: dict[ScopeKey, dict[str, int]] = {}
+    slug = str(university or "").strip().lower()
 
     def add_from(entries: Any) -> None:
-        collected: dict[tuple[str, str, int, str, int], dict[str, int]] = {}
-        _collect_diagnostic_scopes_from_entries(entries, collected)
+        collected: dict[ScopeKey, dict[str, int]] = {}
+        _collect_diagnostic_scopes_from_entries(entries, collected, slug)
         for scope, counts in collected.items():
             existing = dirty.setdefault(scope, {})
             for name, count in counts.items():
@@ -176,7 +251,7 @@ def _extract_offering_diagnostics(
         counts = _diagnostic_counts(entry)
         if counts:
             try:
-                dirty.setdefault(coverage_key(entry), counts)
+                dirty.setdefault(coverage_key(entry, slug or None), counts)
             except Exception:  # noqa: BLE001
                 continue
     global_dirty = False
@@ -190,20 +265,36 @@ def _extract_offering_diagnostics(
     if global_dirty:
         for entry in coverage:
             try:
-                dirty.setdefault(coverage_key(entry), {"global_dirty": 1})
+                dirty.setdefault(
+                    coverage_key(entry, slug or None), {"global_dirty": 1}
+                )
             except Exception:  # noqa: BLE001
                 continue
     return dirty
 
 
-def _scope_dict(scope: Any) -> dict[str, Any]:
-    """Normalise a scope (tuple/dict/row/entry) to {campus, unit, term}."""
+def _scope_of_offering_key(key: tuple[Any, ...]) -> ScopeKey:
+    """(university, campus, unit, year, modality, period) from an offering key."""
+    if len(key) == 7:
+        return (key[0], key[2], key[3], key[4], key[5], key[6])
+    if len(key) == 6:
+        return ("", key[1], key[2], key[3], key[4], key[5])
+    msg = f"Unexpected offering key shape: {key!r}"
+    raise ValueError(msg)
+
+
+def _scope_dict(scope: Any, university: str = "") -> dict[str, Any]:
+    """Normalise a scope (tuple/dict/row/entry) to {university, campus, unit, term}."""
+    slug = str(university or "").strip().lower()
     if scope is None:
-        return {}
+        return {"university": slug} if slug else {}
     if isinstance(scope, dict):
         if "campus" in scope or "unit" in scope:
             term = scope.get("term")
             payload: dict[str, Any] = {}
+            scope_slug = scope.get("university") or slug
+            if scope_slug:
+                payload["university"] = scope_slug
             if scope.get("campus") is not None:
                 payload["campus"] = scope.get("campus")
             if scope.get("unit") is not None:
@@ -220,17 +311,43 @@ def _scope_dict(scope: Any) -> dict[str, Any]:
                 if scope.get(extra) is not None:
                     payload[extra] = scope[extra]
             return payload
-        return dict(scope)
+        payload = dict(scope)
+        if slug and "university" not in payload:
+            payload["university"] = slug
+        return payload
     if isinstance(scope, (list, tuple)):
         items = list(scope)
-        if len(items) == 5:
+        if len(items) == 6:
             return {
-                "campus": items[0],
-                "unit": items[1],
-                "term": {"year": items[2], "modality": items[3], "period": items[4]},
+                "university": items[0],
+                "campus": items[1],
+                "unit": items[2],
+                "term": {"year": items[3], "modality": items[4], "period": items[5]},
             }
-        return {"scope": items}
-    return {"scope": scope}
+        if len(items) == 5:
+            payload = {}
+            if slug:
+                payload["university"] = slug
+            payload.update(
+                {
+                    "campus": items[0],
+                    "unit": items[1],
+                    "term": {
+                        "year": items[2],
+                        "modality": items[3],
+                        "period": items[4],
+                    },
+                }
+            )
+            return payload
+        result: dict[str, Any] = {"scope": items}
+        if slug:
+            result["university"] = slug
+        return result
+    result = {"scope": scope}
+    if slug:
+        result["university"] = slug
+    return result
 
 
 @dataclass
@@ -262,6 +379,7 @@ class PublishReport:
     catalog_complete: bool = True
     catalog_gaps: list[dict[str, Any]] = field(default_factory=list)
     offering_diagnostics: dict[str, Any] = field(default_factory=dict)
+    university: str = ""
 
     def stats(self, resource: str) -> ResourceStats:
         return self.resources.setdefault(resource, ResourceStats())
@@ -303,31 +421,77 @@ class DeleteGuardrailError(PublisherAbort):
     """Raised when the computed delete diff exceeds the safe threshold."""
 
 
+class UniversityMismatchError(PublisherAbort):
+    """Raised when ``snapshot.university`` differs from the client's slug."""
+
+
 class Publisher:
     def __init__(
         self,
         client: ApiClient,
         *,
+        university: str | None = None,
         dry_run: bool = False,
         force_deletes: bool = False,
         allow_deletes: bool = False,
     ) -> None:
         self.client = client
+        # Slug resolution: explicit argument, then the client's university,
+        # then CLAUSTRUM_UNIVERSITY. There is no legacy unscoped mode.
+        raw_slug = (
+            university
+            or getattr(client, "university", None)
+            or os.environ.get("CLAUSTRUM_UNIVERSITY", "")
+        )
+        if not str(raw_slug).strip():
+            msg = (
+                "A university slug is required to publish: pass "
+                "university=, configure the ApiClient, or set "
+                "CLAUSTRUM_UNIVERSITY"
+            )
+            raise ValueError(msg)
+        self.university = normalize_university_slug(raw_slug)
+        self._base_path = f"/universities/{self.university}"
         self.dry_run = dry_run
         # Escape hatch: bypasses the per-scope delete guardrail and the
         # row-diagnostic delete suppression. It never authorizes deletes in
         # an incomplete or unknown coverage scope.
         self.force_deletes = bool(force_deletes or allow_deletes)
         self.allow_deletes = self.force_deletes
-        self.report = PublishReport(dry_run=dry_run)
+        self.report = PublishReport(dry_run=dry_run, university=self.university)
         self._unit_campuses: dict[str, list[dict[str, Any]]] = {}
         self._failed_units: set[str] = set()
         self._failed_course_codes: set[str] = set()
         self._catalog: dict[str, Any] = {}
 
+    @property
+    def base_path(self) -> str:
+        """Slug-scoped API prefix, e.g. ``/universities/itcr``."""
+        return self._base_path
+
+    def _validate_snapshot_university(self, snapshot: dict[str, Any]) -> None:
+        raw = snapshot.get("university")
+        slug = str(raw).strip().lower() if raw is not None else ""
+        if slug != self.university:
+            msg = (
+                f"Snapshot university {raw!r} does not match the publisher "
+                f"university {self.university!r}; refusing to publish"
+            )
+            raise UniversityMismatchError(msg, self.report)
+
     # ------------------------------------------------------------------
     # Diagnostics helpers
     # ------------------------------------------------------------------
+    def _resource_from_path(self, path: str) -> str:
+        relative = str(path).strip("/")
+        prefix = f"universities/{self.university}"
+        if relative.startswith(f"{prefix}/"):
+            relative = relative[len(prefix) + 1 :]
+        elif relative.startswith("universities/"):
+            parts = relative.split("/")
+            relative = "/".join(parts[2:])
+        return relative.split("/")[0] if relative else relative
+
     def _record_failed_write(
         self,
         path: str,
@@ -340,9 +504,11 @@ class Publisher:
         reason: str | None = None,
         method: str | None = None,
     ) -> dict[str, Any]:
+        if scope is not None and isinstance(scope, (dict, list, tuple)):
+            scope = _scope_dict(scope, self.university)
         entry: dict[str, Any] = {
             "path": path,
-            "resource": resource or path.strip("/").split("/")[0],
+            "resource": resource or self._resource_from_path(path),
             "method": method,
             "scope": scope,
             "item": _safe_item_label(item),
@@ -366,11 +532,20 @@ class Publisher:
         **details: Any,
     ) -> dict[str, Any]:
         """Record a blocked scope once per (scope, reason)."""
-        payload = _scope_dict(scope)
+        payload = _scope_dict(scope, self.university)
+        payload.setdefault("university", self.university)
 
         def entry_scope(entry: dict[str, Any]) -> dict[str, Any]:
             result: dict[str, Any] = {}
-            for key in ("campus", "unit", "term", "externalPlanId", "resource", "scope"):
+            for key in (
+                "university",
+                "campus",
+                "unit",
+                "term",
+                "externalPlanId",
+                "resource",
+                "scope",
+            ):
                 if entry.get(key) is not None:
                     result[key] = entry[key]
             return result
@@ -469,6 +644,7 @@ class Publisher:
         return self.report
 
     def publish_catalog(self, snapshot: dict[str, Any]) -> PublishReport:
+        self._validate_snapshot_university(snapshot)
         relations = snapshot["catalog"]["unitCampuses"]
         self._catalog = self._parse_catalog_coverage(snapshot)
         self.report.catalog_coverage = self._catalog.get("raw") or {}
@@ -476,10 +652,13 @@ class Publisher:
         self.report.catalog_gaps = list(self._catalog.get("gaps") or [])
         self._failed_units = set()
         self._failed_course_codes = set()
-        # Publish order: campuses -> units -> terms -> courses ->
-        # unitCampuses -> plans/children. Offerings run after the catalog.
+        # Publish order: campuses -> units -> modalities -> terms -> courses
+        # -> unitCampuses -> plans/children. Modalities go before terms and
+        # plans because both resolve/create against the modality code.
+        # Offerings run after the catalog.
         self._publish_campuses(snapshot["registry"]["campuses"])
         self._publish_academic_units(relations)
+        self._publish_modalities((snapshot.get("registry") or {}).get("modalities") or [])
         self._publish_terms(snapshot["terms"])
         self._publish_courses(snapshot["catalog"]["courses"])
         self._publish_unit_campuses(relations)
@@ -487,15 +666,17 @@ class Publisher:
         return self.report
 
     def publish_offering(self, snapshot: dict[str, Any]) -> PublishReport:
+        self._validate_snapshot_university(snapshot)
         coverage = snapshot.get("coverage", [])
         gaps = [entry for entry in coverage if not coverage_is_complete(entry)]
         self.report.coverage_gaps = gaps
         self.report.incomplete_scopes = [
-            {**_scope_dict(entry), "reason": "incomplete_coverage"} for entry in gaps
+            {**_scope_dict(entry, self.university), "reason": "incomplete_coverage"}
+            for entry in gaps
         ]
         # Incomplete scopes are skipped/recorded inside _publish_offerings;
         # they no longer abort unrelated complete scopes.
-        diagnostics = _extract_offering_diagnostics(snapshot, coverage)
+        diagnostics = _extract_offering_diagnostics(snapshot, coverage, self.university)
         if diagnostics:
             self.report.offering_diagnostics = {
                 "|".join(str(part) for part in scope): counts
@@ -590,8 +771,13 @@ class Publisher:
             elif entry:
                 gaps.append({"kind": "study_plan_listing", "value": str(entry)})
 
-        failed_plan_keys: set[tuple[str, int]] = set()
-        failed_plan_ids: set[int] = set()
+        failed_plan_keys: set[tuple[str, str]] = set()
+        failed_plan_ids: set[str] = set()
+
+        def _plan_id_str(raw_id: Any) -> str | None:
+            if raw_id is None or str(raw_id).strip() == "":
+                return None
+            return str(raw_id).strip()
 
         def add_failed_plan(entry: Any) -> None:
             if isinstance(entry, dict):
@@ -599,21 +785,17 @@ class Publisher:
                 raw_id = pick(
                     entry, "externalPlanId", "external_plan_id", "planId", "id", "key"
                 )
-                try:
-                    plan_id = int(raw_id) if raw_id is not None else None
-                except (TypeError, ValueError):
-                    plan_id = None
+                plan_id = _plan_id_str(raw_id)
                 if plan_id is not None:
                     failed_plan_ids.add(plan_id)
                     if unit:
                         failed_plan_keys.add((unit, plan_id))
                 gaps.append({"kind": "plan_draw", **entry})
             elif entry is not None:
-                try:
-                    failed_plan_ids.add(int(entry))
-                except (TypeError, ValueError):
-                    pass
-                gaps.append({"kind": "plan_draw", "externalPlanId": entry})
+                plan_id = _plan_id_str(entry)
+                if plan_id is not None:
+                    failed_plan_ids.add(plan_id)
+                gaps.append({"kind": "plan_draw", "externalPlanId": _plan_id_str(entry)})
 
         for entry in entries("failed_plan_draws", "plan_draw_failures", "failed_plans"):
             add_failed_plan(entry)
@@ -665,11 +847,10 @@ class Publisher:
                 failed_unit_campuses.add(campus)
             raw_id = pick(entry, "externalPlanId", "external_plan_id", "planId", "id")
             if raw_id is not None and "plan" in kind:
-                try:
-                    failed_plan_ids.add(int(raw_id))
-                except (TypeError, ValueError):
-                    pass
-        desired_plan_ids: set[int] = set()
+                plan_id = _plan_id_str(raw_id)
+                if plan_id is not None:
+                    failed_plan_ids.add(plan_id)
+        desired_plan_ids: set[str] = set()
         catalog = snapshot.get("catalog")
         if isinstance(catalog, dict):
             for plan in catalog.get("plans") or []:
@@ -678,10 +859,9 @@ class Publisher:
                 raw_id = pick(
                     plan, "externalPlanId", "external_plan_id", "planId", "id", "key"
                 )
-                try:
-                    desired_plan_ids.add(int(raw_id))
-                except (TypeError, ValueError):
-                    continue
+                plan_id = _plan_id_str(raw_id)
+                if plan_id is not None:
+                    desired_plan_ids.add(plan_id)
 
         relevant_gaps = []
         for entry in gaps:
@@ -689,10 +869,7 @@ class Publisher:
                 raw_id = pick(
                     entry, "externalPlanId", "external_plan_id", "planId", "id", "key"
                 )
-                try:
-                    plan_id = int(raw_id) if raw_id is not None else None
-                except (TypeError, ValueError):
-                    plan_id = None
+                plan_id = _plan_id_str(raw_id)
                 if plan_id is not None and plan_id not in desired_plan_ids:
                     continue
             relevant_gaps.append(entry)
@@ -741,7 +918,7 @@ class Publisher:
             return True
         return False
 
-    def _plan_campuses_incomplete(self, unit: str, external_id: int) -> bool:
+    def _plan_campuses_incomplete(self, unit: str, external_id: str) -> bool:
         if not self._catalog.get("present"):
             return False
         if not self._plan_draw_fetched(unit, external_id):
@@ -757,7 +934,7 @@ class Publisher:
             return True
         return False
 
-    def _plan_draw_fetched(self, unit: str, external_id: int) -> bool:
+    def _plan_draw_fetched(self, unit: str, external_id: str) -> bool:
         if not self._catalog.get("present"):
             return True
         if (unit, external_id) in (self._catalog.get("failed_plan_keys") or set()):
@@ -796,7 +973,7 @@ class Publisher:
     ) -> CollectionDiff:
         existing = self._get_inactive(
             path,
-            {"all": "true"} if path == "/campuses" else None,
+            {"all": "true"} if path == f"{self._base_path}/campuses" else None,
         )
         diff = collection_diff(
             desired,
@@ -827,12 +1004,38 @@ class Publisher:
     def _publish_campuses(self, campuses: list[dict[str, Any]]) -> None:
         self._publish_flat(
             "campuses",
-            "/campuses",
+            f"{self._base_path}/campuses",
             campuses,
-            key_fn=campus_key,
+            key_fn=lambda row: campus_key(row, self.university),
             fields={"code": ("code",), "name": ("name",)},
-            update_path=lambda row: f"/campuses/{row['code']}",
+            update_path=lambda row: f"{self._base_path}/campuses/{row['code']}",
             update_payload=lambda row: {"name": row["name"]},
+        )
+
+    @staticmethod
+    def _modality_payload(row: dict[str, Any]) -> dict[str, Any]:
+        code = normalize_text(pick(row, "code", "modality", "modalityCode"))
+        name = normalize_text(pick(row, "name", "modalityName")) or code
+        periods = int(pick(row, "periodsPerYear", "periods_per_year", "periods", default=0) or 0)
+        return {"code": code, "name": name, "periodsPerYear": periods}
+
+    @staticmethod
+    def _modality_patch(row: dict[str, Any]) -> dict[str, Any]:
+        return {"name": row["name"], "periodsPerYear": row["periodsPerYear"]}
+
+    def _publish_modalities(self, modalities: list[dict[str, Any]]) -> None:
+        desired = [self._modality_payload(row) for row in modalities if normalize_text(pick(row, "code", "modality", "modalityCode"))]
+        self._publish_flat(
+            "modalities",
+            f"{self._base_path}/modalities",
+            desired,
+            key_fn=lambda row: modality_key(row, self.university),
+            fields={
+                "name": ("name", "modalityName"),
+                "periodsPerYear": ("periodsPerYear", "periods_per_year", "periods"),
+            },
+            update_path=lambda row: f"{self._base_path}/modalities/{row['code']}",
+            update_payload=self._modality_patch,
         )
 
     def _publish_academic_units(self, relations: list[dict[str, Any]]) -> None:
@@ -845,14 +1048,16 @@ class Publisher:
         desired = [
             {"code": code, "name": name} for code, name in sorted(units.items())
         ]
-        existing = self._get_inactive("/academicunits", {"include": "campuses"})
+        units_path = f"{self._base_path}/academicunits"
+        existing = self._get_inactive(units_path, {"include": "campuses"})
         self._unit_campuses = {
-            unit_key(row): row.get("campuses") or [] for row in existing
+            _plain_code(row, "code", "unit", "unitCode", "unit_code"): row.get("campuses") or []
+            for row in existing
         }
         diff = collection_diff(
             desired,
             existing,
-            key_fn=unit_key,
+            key_fn=lambda row: unit_key(row, self.university),
             fields={"code": ("code",), "name": ("name",)},
             allow_delete=False,
         )
@@ -864,7 +1069,7 @@ class Publisher:
         if not self.dry_run:
             if diff.inserted or diff.restored:
                 _, failed = self._post_batches_isolated(
-                    "/academicunits",
+                    units_path,
                     diff.inserted + diff.restored,
                     resource="academicUnits",
                 )
@@ -874,17 +1079,18 @@ class Publisher:
             for item in diff.updated:
                 row = item["payload"]
                 if not self._patch_one(
-                    f"/academicunits/{row['code']}", {"name": row["name"]},
+                    f"{units_path}/{row['code']}", {"name": row["name"]},
                     resource="academicUnits", item=row,
                 ):
                     self._failed_units.add(normalize_text(row["code"]))
 
     def _publish_courses(self, courses: list[dict[str, Any]]) -> None:
-        existing = self._get_inactive("/courses")
+        courses_path = f"{self._base_path}/courses"
+        existing = self._get_inactive(courses_path)
         diff = collection_diff(
             courses,
             existing,
-            key_fn=course_key,
+            key_fn=lambda row: course_key(row, self.university),
             fields={"code": ("code",), "name": ("name",)},
             allow_delete=False,
         )
@@ -896,7 +1102,7 @@ class Publisher:
         if not self.dry_run:
             if diff.inserted or diff.restored:
                 _, failed = self._post_batches_isolated(
-                    "/courses", diff.inserted + diff.restored, resource="courses"
+                    courses_path, diff.inserted + diff.restored, resource="courses"
                 )
                 self._failed_course_codes.update(
                     normalize_text(row.get("code", "")) for row in failed
@@ -913,25 +1119,26 @@ class Publisher:
                 ]
                 try:
                     if hasattr(self.client, "patch_batches"):
-                        self.client.patch_batches("/courses", payloads)
+                        self.client.patch_batches(courses_path, payloads)
                     else:
                         for payload in payloads:
-                            self.client.patch("/courses", payload)
+                            self.client.patch(courses_path, payload)
                 except ApiError:
                     for payload in payloads:
                         if not self._patch_one(
-                            "/courses", payload, resource="courses", item=payload
+                            courses_path, payload, resource="courses", item=payload
                         ):
                             self._failed_course_codes.add(
                                 normalize_text(payload.get("code", ""))
                             )
                 except Exception as exc:  # noqa: BLE001 - isolate course updates
                     self._record_failed_write(
-                        "/courses", resource="courses", item=payloads, error=exc,
+                        courses_path, resource="courses", item=payloads, error=exc,
                         method="PATCH",
                     )
         self.report.pending_course_removals = sorted(
-            course_key(row) for row in diff.not_seen
+            _plain_code(row, "code", "course", "courseCode", "course_code")
+            for row in diff.not_seen
         )
 
     def _publish_unit_campuses(self, relations: list[dict[str, Any]]) -> None:
@@ -942,7 +1149,7 @@ class Publisher:
             )
         stats = self.report.stats("unitCampuses")
         for unit, desired in sorted(by_unit.items()):
-            path = f"/academicunits/{unit}/campuses"
+            path = f"{self._base_path}/academicunits/{unit}/campuses"
             scope = {"unit": unit}
             if unit in self._failed_units:
                 self._record_failed_write(
@@ -956,7 +1163,11 @@ class Publisher:
                     existing = self._unit_campuses[unit]
                 else:
                     existing = self._get_inactive(path, allow_missing=True)
-                current = {campus_key(row) for row in existing if is_active(row)}
+                current = {
+                    _plain_code(row, "code", "campus", "campusCode", "campus_code")
+                    for row in existing
+                    if is_active(row)
+                }
                 self._replace_codes(
                     stats, path, desired, current,
                     union=self._unit_campuses_incomplete(unit),
@@ -1036,7 +1247,7 @@ class Publisher:
             by_unit.setdefault(normalize_text(plan["unit"]), []).append(plan)
 
         for unit, unit_plans in sorted(by_unit.items()):
-            plans_path = f"/academicunits/{unit}/studyplans"
+            plans_path = f"{self._base_path}/academicunits/{unit}/studyplans"
             scope = {"unit": unit}
             if unit in self._failed_units:
                 self._record_failed_write(
@@ -1099,19 +1310,15 @@ class Publisher:
                     )
                     continue
             existing_by_id = {
-                int(pick(row, "externalPlanId", "external_plan_id", "externalPlanID")): row
-                for row in existing_plans
+                external_plan_id(row): row for row in existing_plans
             }
             plan_diff = collection_diff(
                 unit_plans,
                 existing_plans,
-                key_fn=lambda row: int(
-                    pick(
-                        row,
-                        "externalPlanId",
-                        "external_plan_id",
-                        "externalPlanID",
-                    )
+                key_fn=lambda row, _unit=unit: (
+                    self.university,
+                    _unit,
+                    external_plan_id(row),
                 ),
                 fields={
                     "name": ("name",),
@@ -1125,31 +1332,45 @@ class Publisher:
             stats.restored += len(plan_diff.restored)
             stats.updated += len(plan_diff.updated)
             stats.unchanged += plan_diff.unchanged
-            failed_plan_ids: set[int] = set()
+            failed_plan_ids: set[str] = set()
+            # Modality is required to create a study plan (no server
+            # default): rows without one are never sent and are recorded.
+            creatable: list[dict[str, Any]] = []
+            for row in plan_diff.inserted + plan_diff.restored:
+                if not normalize_text(row.get("modality")):
+                    plan_id = external_plan_id(row)
+                    failed_plan_ids.add(plan_id)
+                    self._record_failed_write(
+                        plans_path, resource="studyPlans",
+                        scope={**scope, "externalPlanId": plan_id}, item=row,
+                        reason=(
+                            "missing_modality: modality is required to "
+                            "create a study plan"
+                        ),
+                        method="POST",
+                    )
+                else:
+                    creatable.append(row)
             if not self.dry_run:
-                if plan_diff.inserted or plan_diff.restored:
+                if creatable:
                     _, failed = self._post_batches_isolated(
                         plans_path,
-                        [
-                            self._plan_payload(row)
-                            for row in plan_diff.inserted + plan_diff.restored
-                        ],
+                        [self._plan_payload(row) for row in creatable],
                         resource="studyPlans", scope=scope,
                     )
-                    failed_plan_ids.update(
-                        int(row["externalPlanId"]) for row in failed
-                    )
+                    failed_plan_ids.update(external_plan_id(row) for row in failed)
                 for item in plan_diff.updated:
                     row = item["payload"]
+                    plan_id = external_plan_id(row)
                     if not self._patch_one(
-                        f"{plans_path}/{row['externalPlanId']}",
+                        f"{plans_path}/{plan_id}",
                         self._plan_patch(row),
                         resource="studyPlans", scope=scope, item=row,
                     ):
-                        failed_plan_ids.add(int(row["externalPlanId"]))
+                        failed_plan_ids.add(plan_id)
 
             for plan in unit_plans:
-                external_id = int(plan["externalPlanId"])
+                external_id = external_plan_id(plan)
                 if external_id in failed_plan_ids:
                     self._record_failed_write(
                         f"{plans_path}/{external_id}",
@@ -1182,7 +1403,7 @@ class Publisher:
         self,
         plan: dict[str, Any],
         plans_path: str,
-        external_id: int,
+        external_id: str,
         existing_plan: dict[str, Any] | None = None,
     ) -> None:
         plan_path = f"{plans_path}/{external_id}"
@@ -1200,7 +1421,9 @@ class Publisher:
             else:
                 existing_campuses = self._get_inactive(campus_path, allow_missing=True)
             current_campuses = {
-                campus_key(row) for row in existing_campuses if is_active(row)
+                _plain_code(row, "code", "campus", "campusCode", "campus_code")
+                for row in existing_campuses
+                if is_active(row)
             }
             self._replace_codes(
                 self.report.stats("studyPlanCampuses"),
@@ -1443,15 +1666,15 @@ class Publisher:
 
     @staticmethod
     def _plan_payload(plan: dict[str, Any]) -> dict[str, Any]:
-        payload = {
-            "externalPlanId": plan["externalPlanId"],
+        # Create payload: externalPlanId is a string and modality is
+        # required (the caller refuses to build payloads without one).
+        return {
+            "externalPlanId": str(plan["externalPlanId"]).strip(),
             "name": plan["name"],
+            "modality": plan.get("modality"),
             "academicDegree": plan["academicDegree"],
             "firstLevelNumber": plan["firstLevel"],
         }
-        if plan.get("modality"):
-            payload["modality"] = plan["modality"]
-        return payload
 
     @staticmethod
     def _plan_patch(plan: dict[str, Any]) -> dict[str, Any]:
@@ -1465,10 +1688,12 @@ class Publisher:
         return payload
 
     def _publish_terms(self, terms: list[dict[str, Any]]) -> None:
-        existing = self._get_inactive("/terms")
-        existing_by_key: dict[tuple[int, str, int], bool] = {}
+        terms_path = f"{self._base_path}/terms"
+        existing = self._get_inactive(terms_path)
+        existing_by_key: dict[tuple[str, int, str, int], bool] = {}
         for row in existing:
             key = (
+                self.university,
                 int(pick(row, "year")),
                 normalize_text(pick(row, "modality", "modalityCode")),
                 int(pick(row, "period", "periodNumber")),
@@ -1479,6 +1704,7 @@ class Publisher:
         to_create: list[dict[str, Any]] = []
         for term in terms:
             key = (
+                self.university,
                 int(term["year"]),
                 normalize_text(term["modality"]),
                 int(term["period"]),
@@ -1492,7 +1718,7 @@ class Publisher:
             else:
                 stats.unchanged += 1
         if to_create and not self.dry_run:
-            self._post_batches_isolated("/terms", to_create, resource="terms")
+            self._post_batches_isolated(terms_path, to_create, resource="terms")
 
     @staticmethod
     def _term_payload(term: dict[str, Any]) -> dict[str, Any]:
@@ -1509,6 +1735,7 @@ class Publisher:
         *,
         pending_offerings: list[dict[str, Any]] | None = None,
     ) -> None:
+        slug = self.university
         desired_names = sorted(
             {
                 normalize_text(professor["fullName"])
@@ -1518,15 +1745,16 @@ class Publisher:
                 if professor.get("fullName")
             }
         )
-        known_names = {
-            professor_key(professor)
+        desired_keys = {(slug, name) for name in desired_names}
+        known_keys = {
+            professor_key(professor, slug)
             for offering in existing_offerings
             for group in offering.get("groups") or []
             for professor in group.get("professors") or []
             if professor_key(professor)
         }
-        active_names = {
-            professor_key(professor)
+        active_keys = {
+            professor_key(professor, slug)
             for offering in existing_offerings
             if is_active(offering)
             for group in offering.get("groups") or []
@@ -1536,49 +1764,50 @@ class Publisher:
             and is_active(professor)
             and professor.get("linkActive") is not False
         }
-        missing = [name for name in desired_names if name not in known_names]
+        missing = [name for name in desired_names if (slug, name) not in known_keys]
         restored = [
             name
             for name in desired_names
-            if name in known_names and name not in active_names
+            if (slug, name) in known_keys and (slug, name) not in active_keys
         ]
 
         stats = self.report.stats("professors")
         stats.inserted += len(missing)
         stats.restored += len(restored)
-        stats.unchanged += len(set(desired_names) & active_names)
+        stats.unchanged += len(desired_keys & active_keys)
         pending_source = pending_offerings if pending_offerings is not None else offerings
-        pending_names = {
-            normalize_text(professor["fullName"])
+        pending_keys = {
+            (slug, normalize_text(professor["fullName"]))
             for offering in pending_source
             for group in offering.get("groups") or []
             for professor in group.get("professors") or []
             if professor.get("fullName")
         }
         self.report.pending_professor_removals = sorted(
-            active_names - pending_names
+            key[1] for key in active_keys - pending_keys
         )
         to_create = missing + restored
         if not to_create or self.dry_run:
             return
 
         payload = [{"fullName": name} for name in to_create]
+        professors_path = f"{self._base_path}/professors"
         try:
-            self._call_post_batches("/professors", payload, batch_size=200)
+            self._call_post_batches(professors_path, payload, batch_size=200)
         except ApiError:
             for item in payload:
                 try:
-                    self.client.post("/professors", item)
+                    self.client.post(professors_path, item)
                 except ApiError as inner:
                     if inner.status in {400, 409} and "ya existe" in inner.body.lower():
                         continue
                     self._record_failed_write(
-                        "/professors", resource="professors", item=item,
+                        professors_path, resource="professors", item=item,
                         error=inner, method="POST",
                     )
                 except Exception as exc:  # noqa: BLE001 - isolate poison professor
                     self._record_failed_write(
-                        "/professors", resource="professors", item=item,
+                        professors_path, resource="professors", item=item,
                         error=exc, method="POST",
                     )
 
@@ -1591,7 +1820,7 @@ class Publisher:
         for year in years:
             for page in range(100):
                 batch = self.client.get_list(
-                    "/offerings",
+                    f"{self._base_path}/offerings",
                     {
                         "includeInactive": "true",
                         "include": "groups",
@@ -1613,16 +1842,20 @@ class Publisher:
         snapshot: dict[str, Any] | None = None,
     ) -> None:
         coverage_by_scope = {
-            coverage_key(entry): coverage_is_complete(entry) for entry in coverage
+            coverage_key(entry, self.university): coverage_is_complete(entry)
+            for entry in coverage
         }
         gaps = [entry for entry in coverage if not coverage_is_complete(entry)]
         self.report.coverage_gaps = gaps
         if gaps:
             self.report.incomplete_scopes = [
-                {**_scope_dict(entry), "reason": "incomplete_coverage"} for entry in gaps
+                {**_scope_dict(entry, self.university), "reason": "incomplete_coverage"}
+                for entry in gaps
             ]
         dirty_scopes = (
-            _extract_offering_diagnostics(snapshot, coverage) if snapshot else {}
+            _extract_offering_diagnostics(snapshot, coverage, self.university)
+            if snapshot
+            else {}
         )
         if dirty_scopes and not self.report.offering_diagnostics:
             self.report.offering_diagnostics = {
@@ -1630,21 +1863,22 @@ class Publisher:
                 for scope, counts in dirty_scopes.items()
             }
 
-        # Partition desired offerings by (campus, unit, term) coverage.
-        # Explicitly incomplete scopes are skipped entirely. Unknown scopes
-        # (no coverage entry) get non-delete writes only. Dirty complete
-        # scopes (row diagnostics) also get non-delete writes only.
+        # Partition desired offerings by (university, campus, unit, term)
+        # coverage. Explicitly incomplete scopes are skipped entirely.
+        # Unknown scopes (no coverage entry) get non-delete writes only.
+        # Dirty complete scopes (row diagnostics) also get non-delete
+        # writes only.
         active_offerings: list[dict[str, Any]] = []
-        skipped_scope_keys: set[tuple[str, str, int, str, int]] = set()
+        skipped_scope_keys: set[ScopeKey] = set()
         for row in offerings:
-            scope = offering_term_key(row)
+            scope = offering_term_key(row, self.university)
             if scope in coverage_by_scope and not coverage_by_scope[scope]:
                 skipped_scope_keys.add(scope)
                 self._block_scope(scope, "incomplete_coverage")
                 continue
             active_offerings.append(row)
         for scope in skipped_scope_keys:
-            entry = {**_scope_dict(scope), "reason": "incomplete_coverage"}
+            entry = {**_scope_dict(scope, self.university), "reason": "incomplete_coverage"}
             if entry not in self.report.skipped_scopes:
                 self.report.skipped_scopes.append(entry)
 
@@ -1652,7 +1886,7 @@ class Publisher:
         offering_diff = collection_diff(
             active_offerings,
             existing,
-            key_fn=offering_key,
+            key_fn=lambda row: offering_key(row, self.university),
             fields={
                 "credits": ("credits", "creditsSnapshot", "credits_snapshot"),
                 "weeklyHours": (
@@ -1666,16 +1900,20 @@ class Publisher:
             allow_delete=True,
         )
 
-        desired_by_key = {offering_key(row): row for row in active_offerings}
-        existing_by_key = {offering_key(row): row for row in existing}
+        desired_by_key = {
+            offering_key(row, self.university): row for row in active_offerings
+        }
+        existing_by_key = {
+            offering_key(row, self.university): row for row in existing
+        }
 
-        def scope_of_key(key: tuple[str, str, str, int, str, int]) -> tuple[str, str, int, str, int]:
-            return (key[1], key[2], key[3], key[4], key[5])
+        def scope_of_key(key: tuple[Any, ...]) -> ScopeKey:
+            return _scope_of_offering_key(key)
 
         # Per-scope delete counts: offering deletes + nested deletes.
-        deletes_by_scope: dict[tuple[str, str, int, str, int], int] = {}
+        deletes_by_scope: dict[ScopeKey, int] = {}
         for row in offering_diff.deleted:
-            scope = offering_term_key(row)
+            scope = offering_term_key(row, self.university)
             deletes_by_scope[scope] = deletes_by_scope.get(scope, 0) + 1
         for key, desired in desired_by_key.items():
             current = existing_by_key.get(key)
@@ -1686,19 +1924,19 @@ class Publisher:
                 scope = scope_of_key(key)
                 deletes_by_scope[scope] = deletes_by_scope.get(scope, 0) + plan.delete_count
 
-        active_by_scope: dict[tuple[str, str, int, str, int], int] = {}
+        active_by_scope: dict[ScopeKey, int] = {}
         for row in existing:
-            scope = offering_term_key(row)
+            scope = offering_term_key(row, self.university)
             active_by_scope[scope] = active_by_scope.get(scope, 0) + active_counts([row])
 
         # Decide delete authorization per scope.
-        authorized_scopes: set[tuple[str, str, int, str, int]] = set()
+        authorized_scopes: set[ScopeKey] = set()
         touched_scopes = set(deletes_by_scope)
         touched_scopes.update(
-            offering_term_key(row) for row in active_offerings
+            offering_term_key(row, self.university) for row in active_offerings
         )
         touched_scopes.update(
-            offering_term_key(row) for row in existing if is_active(row)
+            offering_term_key(row, self.university) for row in existing if is_active(row)
         )
         for scope in sorted(touched_scopes):
             if scope in skipped_scope_keys:
@@ -1742,10 +1980,10 @@ class Publisher:
 
         deletable = [
             row for row in offering_diff.deleted
-            if offering_term_key(row) in authorized_scopes
+            if offering_term_key(row, self.university) in authorized_scopes
         ]
         for row in offering_diff.deleted:
-            scope = offering_term_key(row)
+            scope = offering_term_key(row, self.university)
             if scope not in authorized_scopes and scope not in skipped_scope_keys:
                 # _block_scope already recorded dirty/unknown/guardrail;
                 # incomplete scopes are recorded as skipped above.
@@ -1753,7 +1991,9 @@ class Publisher:
                     self._block_scope(scope, "incomplete_coverage")
         if gaps:
             for entry in gaps:
-                self._block_scope(coverage_key(entry), "incomplete_coverage")
+                self._block_scope(
+                    coverage_key(entry, self.university), "incomplete_coverage"
+                )
 
         stats = self.report.stats("offerings")
         stats.inserted += len(offering_diff.inserted)
@@ -1782,7 +2022,7 @@ class Publisher:
             ]
             restored_payloads = []
             for row in offering_diff.restored:
-                key = offering_key(row)
+                key = offering_key(row, self.university)
                 current = existing_by_key.get(key)
                 has_active_groups = bool(
                     current
@@ -1800,17 +2040,17 @@ class Publisher:
             )
         for item in offering_diff.updated:
             desired_row = item["payload"]
-            key = offering_key(desired_row)
-            path = f"/offerings/{item['id']}"
+            key = offering_key(desired_row, self.university)
+            path = f"{self._base_path}/offerings/{item['id']}"
             if not self._patch_one(
                 path, self._offering_update_payload(desired_row),
-                resource="offerings", scope=_scope_dict(key[1:]), item=desired_row,
+                resource="offerings", scope=_scope_dict(scope_of_key(key), self.university), item=desired_row,
             ):
                 failed_offering_keys.add(key)
         for row in deletable:
             self._delete_one(
-                f"/offerings/{row['id']}", resource="offerings",
-                scope=_scope_dict(offering_term_key(row)), item=row,
+                f"{self._base_path}/offerings/{row['id']}", resource="offerings",
+                scope=_scope_dict(offering_term_key(row, self.university), self.university), item=row,
             )
 
         self._apply_offering_children(
@@ -1832,14 +2072,15 @@ class Publisher:
         recorded in ``failed_writes`` and their children are skipped by the
         caller. Returns the set of failed offering keys.
         """
+        offerings_path = f"{self._base_path}/offerings"
         failed: set[Any] = set()
         payload_by_key: dict[Any, dict[str, Any]] = {}
         for payload in payloads:
             try:
-                payload_by_key[offering_key(payload)] = payload
+                payload_by_key[offering_key(payload, self.university)] = payload
             except Exception:  # noqa: BLE001 - malformed payload
                 self._record_failed_write(
-                    "/offerings", resource="offerings", item=payload,
+                    offerings_path, resource="offerings", item=payload,
                     reason="invalid_response: malformed offering payload",
                     method="POST",
                 )
@@ -1853,9 +2094,9 @@ class Publisher:
                 rows = [rows]
             if not isinstance(rows, list):
                 for payload in payload_by_key.values():
-                    failed.add(offering_key(payload))
+                    failed.add(offering_key(payload, self.university))
                     self._record_failed_write(
-                        "/offerings", resource="offerings", item=payload,
+                        offerings_path, resource="offerings", item=payload,
                         reason="invalid_response: unexpected batch response",
                         method="POST",
                     )
@@ -1863,18 +2104,18 @@ class Publisher:
             for row in rows:
                 if not isinstance(row, dict) or row.get("id") is None:
                     self._record_failed_write(
-                        "/offerings", resource="offerings", item=row,
+                        offerings_path, resource="offerings", item=row,
                         reason="invalid_response: offering row without id",
                         method="POST",
                     )
                     continue
                 try:
-                    key = offering_key(row)
+                    key = offering_key(row, self.university)
                     current_by_key[key] = row
                     fresh_keys.add(key)
                 except Exception as exc:  # noqa: BLE001
                     self._record_failed_write(
-                        "/offerings", resource="offerings", item=row,
+                        offerings_path, resource="offerings", item=row,
                         error=exc, method="POST",
                     )
 
@@ -1884,18 +2125,18 @@ class Publisher:
             chunk_payloads = [payload for _key, payload in chunk]
             try:
                 responses = self._call_post_batches(
-                    "/offerings",
+                    offerings_path,
                     chunk_payloads,
                     batch_size=NESTED_BATCH_SIZE,
                 )
             except Exception:  # noqa: BLE001 - isolate this chunk only
                 for key, payload in chunk:
                     try:
-                        response = self.client.post("/offerings", payload)
+                        response = self.client.post(offerings_path, payload)
                     except Exception as exc:  # noqa: BLE001 - poison isolation
                         failed.add(key)
                         self._record_failed_write(
-                            "/offerings", resource="offerings", item=payload,
+                            offerings_path, resource="offerings", item=payload,
                             error=exc, method="POST",
                         )
                         continue
@@ -1910,9 +2151,9 @@ class Publisher:
             if key not in fresh_keys:
                 failed.add(key)
                 self._record_failed_write(
-                    "/offerings", resource="offerings", item=payload,
+                    offerings_path, resource="offerings", item=payload,
                     reason=(
-                        "invalid_response: POST /offerings returned no valid "
+                        f"invalid_response: POST {offerings_path} returned no valid "
                         f"row for {key}"
                     ),
                     method="POST",
@@ -1923,23 +2164,39 @@ class Publisher:
     def _scope_payload(
         row: dict[str, Any], reason: str | None = None
     ) -> dict[str, Any]:
-        if isinstance(row, (list, tuple)) and len(row) == 5:
+        if isinstance(row, (list, tuple)) and len(row) in (5, 6):
             payload = _scope_dict(row)
         else:
             scope = offering_term_key(row)  # type: ignore[arg-type]
-            payload = {
-                "campus": scope[0],
-                "unit": scope[1],
-                "term": {"year": scope[2], "modality": scope[3], "period": scope[4]},
-            }
+            if len(scope) == 6:
+                payload = {
+                    "university": scope[0],
+                    "campus": scope[1],
+                    "unit": scope[2],
+                    "term": {
+                        "year": scope[3],
+                        "modality": scope[4],
+                        "period": scope[5],
+                    },
+                }
+            else:
+                payload = {
+                    "campus": scope[0],
+                    "unit": scope[1],
+                    "term": {
+                        "year": scope[2],
+                        "modality": scope[3],
+                        "period": scope[4],
+                    },
+                }
         if reason:
             payload["reason"] = reason
         return payload
 
     def _record_nested_stats(
         self,
-        desired_by_key: dict[tuple[str, str, str, int, str, int], dict[str, Any]],
-        existing_by_key: dict[tuple[str, str, str, int, str, int], dict[str, Any]],
+        desired_by_key: dict[tuple[Any, ...], dict[str, Any]],
+        existing_by_key: dict[tuple[Any, ...], dict[str, Any]],
         *,
         authorized_scopes: set[Any] | None = None,
     ) -> None:
@@ -1957,7 +2214,7 @@ class Publisher:
                     len(group["meetings"]) for group in desired["groups"]
                 )
                 continue
-            scope = (key[1], key[2], key[3], key[4], key[5])
+            scope = _scope_of_offering_key(key)
             suppress = authorized_scopes is not None and scope not in authorized_scopes
             self._record_nested_plan(
                 nested_diff(desired, current), suppress_deletes=suppress
@@ -1988,16 +2245,16 @@ class Publisher:
 
     def _apply_offering_children(
         self,
-        desired_by_key: dict[tuple[str, str, str, int, str, int], dict[str, Any]],
-        current_by_key: dict[tuple[str, str, str, int, str, Any], dict[str, Any]],
+        desired_by_key: dict[tuple[Any, ...], dict[str, Any]],
+        current_by_key: dict[tuple[Any, ...], dict[str, Any]],
         *,
         authorized_scopes: set[Any] | None = None,
         failed_offering_keys: set[Any] | None = None,
     ) -> None:
         failed_offering_keys = failed_offering_keys or set()
         for key, desired in desired_by_key.items():
-            scope = (key[1], key[2], key[3], key[4], key[5])
-            scope_payload = _scope_dict(scope)
+            scope = _scope_of_offering_key(key)
+            scope_payload = _scope_dict(scope, self.university)
             deletes_authorized = (
                 authorized_scopes is None or scope in authorized_scopes
             )
@@ -2010,7 +2267,7 @@ class Publisher:
             ):
                 if desired.get("groups"):
                     self._record_failed_write(
-                        f"/offerings/{key}/groups",
+                        f"{self._base_path}/offerings/{key}/groups",
                         resource="offeringGroups", scope=scope_payload,
                         item=str(key),
                         reason="parent_failed: offering not active/available",
@@ -2020,7 +2277,7 @@ class Publisher:
             offering_id = current.get("id")
             plan = nested_diff(desired, current)
             self._record_nested_plan(plan, suppress_deletes=not deletes_authorized)
-            groups_path = f"/offerings/{offering_id}/groups"
+            groups_path = f"{self._base_path}/offerings/{offering_id}/groups"
             desired_groups = {
                 group_key(group): group for group in desired["groups"]
             }
@@ -2030,11 +2287,11 @@ class Publisher:
             creates: list[dict[str, Any]] = []
             create_codes: list[Any] = []
             for group_payload in plan.group_inserts + plan.group_restores:
-                code = group_payload["code"]
+                code = group_payload["groupNumber"]
                 group = desired_groups.get(code, {})
                 creates.append(
                     {
-                        "groupCode": str(code),
+                        "groupNumber": canonical_group_code(code),
                         "groupType": group_payload["type"],
                         "capacity": group_payload["capacity"],
                         "professors": [
@@ -2053,17 +2310,18 @@ class Publisher:
                     groups_path, creates, batch_size=NESTED_BATCH_SIZE,
                     resource="offeringGroups", scope=scope_payload,
                 )
-                failed_payload_codes = {
-                    str(row.get("groupCode")) for row in failed_creates
+                failed_payload_numbers = {
+                    canonical_group_code(row.get("groupNumber"))
+                    for row in failed_creates
                 }
                 for code in create_codes:
-                    if str(code) in failed_payload_codes:
+                    if canonical_group_code(code) in failed_payload_numbers:
                         failed_group_codes.add(code)
                     else:
                         created_codes.add(code)
 
             for update in plan.group_updates:
-                code = update["code"]
+                code = update["groupNumber"]
                 if not self._patch_one(
                     f"{groups_path}/{code}",
                     {
@@ -2075,7 +2333,7 @@ class Publisher:
                     failed_group_codes.add(code)
             if deletes_authorized:
                 for delete in plan.group_deletes:
-                    code = delete["code"]
+                    code = delete["groupNumber"]
                     self._delete_one(
                         f"{groups_path}/{code}", resource="offeringGroups",
                         scope=scope_payload, item=code,
@@ -2179,7 +2437,7 @@ class Publisher:
         if include_groups:
             payload["groups"] = [
                 {
-                    "groupCode": str(group["code"]),
+                    "groupNumber": group_key(group),
                     "groupType": group["type"],
                     "capacity": group.get("capacity", 0),
                     "professors": [

@@ -10,6 +10,7 @@ import type {
 
 import { apiClient, ApiError } from "@/lib/api/client";
 import { getSession } from "@/lib/auth/client";
+import { sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
 
 export type { UserStudyPlanContext };
 
@@ -47,11 +48,7 @@ export async function getStudyPlansForAcademicUnit(
   academicUnitId: number,
 ): Promise<CatalogStudyPlan[]> {
   const plans = await apiClient<CatalogStudyPlan[]>(`/studyplans?academicUnitId=${academicUnitId}`);
-  return (plans ?? []).sort(
-    (a, b) =>
-      Number(b.external_plan_id ?? b.id) - Number(a.external_plan_id ?? a.id) ||
-      Number(b.id) - Number(a.id),
-  );
+  return sortStudyPlansByExternalIdDesc(plans ?? []);
 }
 
 export async function getUniversities(): Promise<CatalogUniversity[]> {
@@ -68,11 +65,7 @@ export async function getStudyPlans(academicUnitId?: number): Promise<CatalogStu
   const plans = await apiClient<CatalogStudyPlan[]>(
     academicUnitId ? `/studyplans?academicUnitId=${academicUnitId}` : "/studyplans",
   );
-  return (plans ?? []).sort(
-    (a, b) =>
-      Number(b.external_plan_id ?? b.id) - Number(a.external_plan_id ?? a.id) ||
-      Number(b.id) - Number(a.id),
-  );
+  return sortStudyPlansByExternalIdDesc(plans ?? []);
 }
 
 export async function getStudyPlanCourses(planId: number): Promise<StudyPlanCoursesResponse> {

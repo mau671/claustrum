@@ -1,5 +1,3 @@
-export const SCHEDULE_DEFAULT_UNIVERSITY_ID = 1;
-
 type SearchInput = Record<string, unknown>;
 
 export interface ScheduleSearch {
@@ -115,7 +113,7 @@ export function normalizeGroupsString(groups: string | undefined): string | unde
   return unique.length ? unique.join(",") : undefined;
 }
 
-export function hasLegacyPaddedGroupCodes(searchString: string): boolean {
+export function hasLegacyPaddedGroupNumbers(searchString: string): boolean {
   const params = new URLSearchParams(searchString);
 
   return ["groups", "g"].some((key) => {
@@ -146,10 +144,13 @@ export function parseScheduleSearch(search: SearchInput): ScheduleSearch {
   };
 }
 
-export function isMeaningfulScheduleSearch(search: ScheduleSearch): boolean {
+export function isMeaningfulScheduleSearch(
+  search: ScheduleSearch,
+  defaultUniversityId?: number | null,
+): boolean {
   return (
     search.view !== undefined ||
-    (search.university !== undefined && search.university !== SCHEDULE_DEFAULT_UNIVERSITY_ID) ||
+    (search.university !== undefined && search.university !== defaultUniversityId) ||
     search.campus !== undefined ||
     search.career !== undefined ||
     search.plan !== undefined ||
@@ -164,9 +165,13 @@ export function isMeaningfulScheduleSearch(search: ScheduleSearch): boolean {
 
 export function normalizeScheduleUniversityId(
   universityId: number | null | undefined,
+  defaultUniversityId?: number | null,
 ): number | undefined {
   if (universityId === undefined || universityId === null) return undefined;
-  return universityId === SCHEDULE_DEFAULT_UNIVERSITY_ID ? undefined : universityId;
+  if (defaultUniversityId !== undefined && defaultUniversityId !== null) {
+    return universityId === defaultUniversityId ? undefined : universityId;
+  }
+  return universityId;
 }
 
 export function hasLegacyScheduleSearchParams(searchString: string): boolean {
@@ -174,10 +179,13 @@ export function hasLegacyScheduleSearchParams(searchString: string): boolean {
   return LEGACY_SEARCH_KEYS.some((key) => params.has(key));
 }
 
-export function toScheduleUrlSearch(search: ScheduleSearch): ScheduleUrlSearch {
+export function toScheduleUrlSearch(
+  search: ScheduleSearch,
+  defaultUniversityId?: number | null,
+): ScheduleUrlSearch {
   return {
     v: search.view,
-    u: normalizeScheduleUniversityId(search.university),
+    u: normalizeScheduleUniversityId(search.university, defaultUniversityId),
     c: search.campus,
     r: search.career,
     p: search.plan,
@@ -209,9 +217,12 @@ const appendBoolean = (params: URLSearchParams, key: string, value: boolean | un
   }
 };
 
-export function buildScheduleShortSearchParams(search: ScheduleSearch): URLSearchParams {
+export function buildScheduleShortSearchParams(
+  search: ScheduleSearch,
+  defaultUniversityId?: number | null,
+): URLSearchParams {
   const params = new URLSearchParams();
-  const urlSearch = toScheduleUrlSearch(search);
+  const urlSearch = toScheduleUrlSearch(search, defaultUniversityId);
 
   appendString(params, "v", urlSearch.v);
   appendNumber(params, "u", urlSearch.u);
@@ -228,7 +239,11 @@ export function buildScheduleShortSearchParams(search: ScheduleSearch): URLSearc
   return params;
 }
 
-export function buildScheduleShortUrl(search: ScheduleSearch, origin: string): string {
-  const params = buildScheduleShortSearchParams(search).toString();
+export function buildScheduleShortUrl(
+  search: ScheduleSearch,
+  origin: string,
+  defaultUniversityId?: number | null,
+): string {
+  const params = buildScheduleShortSearchParams(search, defaultUniversityId).toString();
   return `${origin}/schedule${params ? `?${params}` : ""}`;
 }

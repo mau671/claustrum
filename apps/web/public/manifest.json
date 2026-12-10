@@ -1,7 +1,7 @@
 {
   "short_name": "Claustrum",
-  "name": "Claustrum - Horarios y progreso académico TEC",
-  "description": "Organiza horarios, cursos, evaluaciones y progreso académico del TEC en una plataforma hecha para estudiantes.",
+  "name": "Claustrum - Horarios y progreso académico",
+  "description": "Organiza horarios, cursos, evaluaciones y progreso académico en una plataforma hecha para estudiantes en Costa Rica.",
   "icons": [
     {
       "src": "/favicon.svg",

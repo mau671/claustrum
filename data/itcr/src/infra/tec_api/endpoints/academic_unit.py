@@ -12,7 +12,7 @@ from typing import Any
 import requests
 
 from src.infra.tec_api.client import APIClient
-from src.shared.text import normalize_group_code
+from claustrum_publisher.text import normalize_group_code
 
 __all__ = ["AcademicUnitClient", "normalize_group_code"]
 
@@ -327,7 +327,7 @@ class AcademicUnitClient(APIClient):
         self,
         codigo: str,
         materia: str,
-        grupo: str,
+        grupo: int | str,
         creditos: str,
         raw_horario: str,
         aula: str,

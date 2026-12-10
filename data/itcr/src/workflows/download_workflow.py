@@ -21,7 +21,7 @@ from src.infra.tec_api.endpoints.academic_period import AcademicPeriodClient
 from src.infra.tec_api.endpoints.academic_unit import AcademicUnitClient
 from src.infra.tec_api.endpoints.campus import CampusClient
 from src.infra.tec_api.endpoints.study_plan import StudyPlanClient
-from src.shared.text import normalize_text
+from claustrum_publisher.text import normalize_text
 
 DEFAULT_CONCURRENCY = 4
 SCHEDULE_ATTEMPTS = 3

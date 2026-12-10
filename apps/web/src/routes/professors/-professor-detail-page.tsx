@@ -197,7 +197,10 @@ export function ProfessorDetailPage() {
       router.history.back();
       return;
     }
-    void navigate({ to: "/professors" });
+    void navigate({
+      to: "/professors",
+      search: { university: search.university } as never,
+    });
   };
 
   const resetComposer = () => {

@@ -4,7 +4,9 @@ import { HttpApiBuilder } from "effect/http-api";
 import { ClaustrumApi } from "../api/index";
 import { requireReadInactive } from "../domain/Auth";
 import { CourseNotFound } from "../domain/Courses";
+import { BadRequestError } from "../domain/Users";
 import { Database } from "../services/Database";
+import { universityIdForCourse, universityIdForStudyPlan } from "./referenceSupport";
 import { loadTermSummaries } from "./termSupport";
 
 export const coursesHandlers = HttpApiBuilder.group(
@@ -36,37 +38,54 @@ export const coursesHandlers = HttpApiBuilder.group(
             const res = yield* sql
               .unsafe<{
                 id: string | number;
+                university_id: string | number;
+                university_slug: string;
                 code: string;
                 name: string;
                 is_active: boolean;
               }>(
-                `SELECT id, code, name, is_active FROM public.course
-                 WHERE id = ANY($1::bigint[])
-                   AND ($2::boolean IS TRUE OR is_active = TRUE)
-                 ORDER BY code ASC`,
+                `SELECT c.id, c.university_id, u.slug AS university_slug, c.code, c.name, c.is_active
+                 FROM public.course c
+                 JOIN public.university u ON u.id = c.university_id
+                 WHERE c.id = ANY($1::bigint[])
+                   AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+                 ORDER BY c.code ASC`,
                 [parsedIds, includeInactive],
               )
               .pipe(Effect.orDie);
 
             return res.map((row) => ({
               id: Number(row.id),
+              universityId: Number(row.university_id),
+              universitySlug: row.university_slug,
               code: row.code,
               name: row.name,
               active: Boolean(row.is_active),
             }));
           }
 
+          if (query.universityId === undefined) {
+            return yield* new BadRequestError({
+              error: "universityId es requerido para listar cursos",
+            });
+          }
+          const universityId = query.universityId;
+
           if (search !== "") {
             const res = yield* sql
               .unsafe<{
                 id: string | number;
+                university_id: string | number;
+                university_slug: string;
                 code: string;
                 name: string;
                 is_active: boolean;
               }>(
-                `SELECT c.id, c.code, c.name, c.is_active
+                `SELECT c.id, c.university_id, u.slug AS university_slug, c.code, c.name, c.is_active
                  FROM public.course c
-                 WHERE (
+                 JOIN public.university u ON u.id = c.university_id
+                 WHERE c.university_id = $4
+                   AND (
                    c.code ILIKE '%' || $1 || '%'
                    OR extensions.unaccent(c.name) ILIKE '%' || extensions.unaccent($1) || '%'
                  )
@@ -94,12 +113,14 @@ export const coursesHandlers = HttpApiBuilder.group(
                    END,
                    c.code ASC
                  LIMIT 50`,
-                [search, withOfferings, includeInactive],
+                [search, withOfferings, includeInactive, universityId],
               )
               .pipe(Effect.orDie);
 
             return res.map((row) => ({
               id: Number(row.id),
+              universityId: Number(row.university_id),
+              universitySlug: row.university_slug,
               code: row.code,
               name: row.name,
               active: Boolean(row.is_active),
@@ -109,13 +130,17 @@ export const coursesHandlers = HttpApiBuilder.group(
           const res = yield* sql
             .unsafe<{
               id: string | number;
+              university_id: string | number;
+              university_slug: string;
               code: string;
               name: string;
               is_active: boolean;
             }>(
-              `SELECT c.id, c.code, c.name, c.is_active
+              `SELECT c.id, c.university_id, u.slug AS university_slug, c.code, c.name, c.is_active
                FROM public.course c
-               WHERE ($2::boolean IS TRUE OR c.is_active = TRUE)
+               JOIN public.university u ON u.id = c.university_id
+               WHERE c.university_id = $3
+                 AND ($2::boolean IS TRUE OR c.is_active = TRUE)
                  AND (
                  $1::boolean = FALSE
                  OR EXISTS (
@@ -132,12 +157,14 @@ export const coursesHandlers = HttpApiBuilder.group(
                )
                ORDER BY c.code ASC
                LIMIT CASE WHEN $2::boolean IS TRUE THEN NULL ELSE 50 END`,
-              [withOfferings, includeInactive],
+              [withOfferings, includeInactive, universityId],
             )
             .pipe(Effect.orDie);
 
           return res.map((row) => ({
             id: Number(row.id),
+            universityId: Number(row.university_id),
+            universitySlug: row.university_slug,
             code: row.code,
             name: row.name,
             active: Boolean(row.is_active),
@@ -149,13 +176,21 @@ export const coursesHandlers = HttpApiBuilder.group(
           const res = yield* sql
             .unsafe<{
               id: string | number;
+              university_id: string | number;
+              university_slug: string;
               code: string;
               name: string;
               credits?: string | number | null;
               weekly_hours?: string | number | null;
               created_at: string;
               updated_at: string;
-            }>("SELECT * FROM public.course WHERE id = $1", [params.id])
+            }>(
+              `SELECT c.*, u.slug AS university_slug
+               FROM public.course c
+               JOIN public.university u ON u.id = c.university_id
+               WHERE c.id = $1`,
+              [params.id],
+            )
             .pipe(Effect.orDie);
 
           if (res.length === 0) {
@@ -165,6 +200,9 @@ export const coursesHandlers = HttpApiBuilder.group(
           const row = res[0];
           return {
             id: Number(row.id),
+            universityId: Number(row.university_id),
+            universitySlug: row.university_slug,
+            university_id: Number(row.university_id),
             code: row.code,
             name: row.name,
             credits: row.credits !== null && row.credits !== undefined ? Number(row.credits) : null,
@@ -179,9 +217,11 @@ export const coursesHandlers = HttpApiBuilder.group(
 
       getTerms: ({ params, query }) =>
         Effect.gen(function* () {
+          const universityId = yield* universityIdForCourse(sql, params.id).pipe(Effect.orDie);
           const res = yield* sql
             .unsafe<{
               id: string | number;
+              university_id?: string | number | null;
               year: string | number;
               modality: string;
               modality_name: string;
@@ -189,9 +229,9 @@ export const coursesHandlers = HttpApiBuilder.group(
               period: string | number;
               is_active?: boolean | null;
             }>(
-              `SELECT t.id, t.year, am.code AS modality, am.name AS modality_name,
+              `SELECT t.id, am.university_id, t.year, am.code AS modality, am.name AS modality_name,
                       am.periods_per_year, t.period_number AS period, base.is_active
-               FROM public.get_course_offering_terms($1, $2, $3, $4) t
+               FROM public.get_course_offering_terms($1, $2, $3, $4, $5) t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
                JOIN public.academic_term base ON base.id = t.id
                ORDER BY t.year DESC, t.period_number DESC, t.id DESC`,
@@ -200,12 +240,14 @@ export const coursesHandlers = HttpApiBuilder.group(
                 query.campusId ?? null,
                 query.academicUnitId ?? null,
                 query.studyPlanId ?? null,
+                universityId,
               ],
             )
             .pipe(Effect.orDie);
 
           return res.map((r) => ({
             id: Number(r.id),
+            universityId: Number(r.university_id ?? universityId ?? 0),
             year: Number(r.year),
             modality: r.modality,
             modalityName: r.modality_name,
@@ -217,6 +259,7 @@ export const coursesHandlers = HttpApiBuilder.group(
 
       getGroups: ({ params, query }) =>
         Effect.gen(function* () {
+          const universityId = yield* universityIdForCourse(sql, params.id).pipe(Effect.orDie);
           const res = yield* sql
             .unsafe<{
               academic_term_id: string | number;
@@ -224,19 +267,20 @@ export const coursesHandlers = HttpApiBuilder.group(
               source_course_code: string;
               source_course_name: string;
               group_id: string | number;
-              group_code: string;
+              group_number: string | number;
               group_type: string;
               capacity: string | number;
               campus_id?: string | number | null;
               campus_name?: string | null;
               professors?: ReadonlyArray<unknown>;
               meetings?: ReadonlyArray<unknown>;
-            }>("SELECT * FROM public.get_course_latest_term_groups($1, $2, $3, $4, $5)", [
+            }>("SELECT * FROM public.get_course_latest_term_groups($1, $2, $3, $4, $5, $6)", [
               params.id,
               query.campusId ?? null,
               query.academicUnitId ?? null,
               query.academicTermId ?? null,
               query.studyPlanId ?? null,
+              universityId,
             ])
             .pipe(Effect.orDie);
 
@@ -257,7 +301,7 @@ export const coursesHandlers = HttpApiBuilder.group(
               sourceCourseCode: r.source_course_code,
               sourceCourseName: r.source_course_name,
               groupId: Number(r.group_id),
-              groupCode: r.group_code,
+              groupNumber: Number(r.group_number),
               groupType: r.group_type,
               capacity: Number(r.capacity),
               campusId:
@@ -270,7 +314,7 @@ export const coursesHandlers = HttpApiBuilder.group(
               source_course_code: r.source_course_code,
               source_course_name: r.source_course_name,
               group_id: Number(r.group_id),
-              group_code: r.group_code,
+              group_number: Number(r.group_number),
               group_type: r.group_type,
               campus_id:
                 r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
@@ -326,6 +370,9 @@ export const coursesHandlers = HttpApiBuilder.group(
         Effect.gen(function* () {
           const limit = query.limit ?? 100;
           const offset = query.offset ?? 0;
+          const universityId =
+            (yield* universityIdForStudyPlan(sql, query.studyPlanId).pipe(Effect.orDie)) ??
+            (yield* universityIdForCourse(sql, params.id).pipe(Effect.orDie));
           const res = yield* sql
             .unsafe<{
               course_id: string | number;
@@ -337,11 +384,12 @@ export const coursesHandlers = HttpApiBuilder.group(
               is_placeholder?: boolean | null;
               has_offerings?: boolean | null;
               total_equivalents: string | number;
-            }>("SELECT * FROM public.get_course_detail_related_courses($1, $2, $3, $4)", [
+            }>("SELECT * FROM public.get_course_detail_related_courses($1, $2, $3, $4, $5)", [
               query.studyPlanId,
               params.id,
               limit,
               offset,
+              universityId,
             ])
             .pipe(Effect.orDie);
 

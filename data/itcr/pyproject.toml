@@ -4,7 +4,15 @@ version = "1.0.0"
 description = "ITCR data extraction and REST API publisher"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = ["requests>=2.31.0", "typer>=0.15.0", "beautifulsoup4>=4.12.0"]
+dependencies = [
+    "claustrum-publisher",
+    "requests>=2.31.0",
+    "typer>=0.15.0",
+    "beautifulsoup4>=4.12.0",
+]
+
+[tool.uv.sources]
+claustrum-publisher = { path = "../shared", editable = true }
 
 [project.scripts]
 itcr = "src.app.cli:app"

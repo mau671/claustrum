@@ -9,13 +9,14 @@ from typing import Any
 from src.domains.offering.models import OfferingDownloadReport
 from src.domains.registry import Registry
 from src.domains.registry import TermKey
-from src.shared.text import group_code_as_int
-from src.shared.text import integer_or_zero
-from src.shared.text import is_placeholder_professor_name
-from src.shared.text import normalize_classroom
-from src.shared.text import normalize_group_type
-from src.shared.text import normalize_text
-from src.shared.text import weekday_from_name
+from claustrum_publisher.text import group_code_as_int
+from claustrum_publisher.text import integer_or_zero
+from claustrum_publisher.text import is_placeholder_professor_name
+from claustrum_publisher.text import normalize_classroom
+from claustrum_publisher.text import normalize_group_type
+from claustrum_publisher.text import normalize_text
+from claustrum_publisher.text import weekday_from_name
+from src.university import UNIVERSITY
 
 
 def _load_json(path: Path) -> Any:
@@ -250,6 +251,7 @@ def process_offerings(
         coverage_by_key[key] = coverage_by_key.get(key, True) and outcome.complete
     coverage = [
         {
+            "university": UNIVERSITY,
             "term": term.as_dict(),
             "campus": campus,
             "unit": unit,
@@ -268,7 +270,7 @@ def process_offerings(
     ]
 
     diagnostics["by_scope"] = {
-        f"{campus}|{unit}|{term.year}|{term.modality}|{term.period}": dict(counts)
+        f"{UNIVERSITY}|{campus}|{unit}|{term.year}|{term.modality}|{term.period}": dict(counts)
         for (campus, unit, term), counts in sorted(
             by_scope.items(),
             key=lambda item: (item[0][0], item[0][1], item[0][2].year, item[0][2].modality, item[0][2].period),
@@ -276,6 +278,7 @@ def process_offerings(
     }
     diagnostics["scopes"] = [
         {
+            "university": UNIVERSITY,
             "campus": campus,
             "unit": unit,
             "term": term.as_dict(),

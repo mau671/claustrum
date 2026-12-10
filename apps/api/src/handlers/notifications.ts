@@ -7,11 +7,13 @@ import * as Option from "effect/Option";
 import { ClaustrumApi } from "../api/index";
 import { checkAuth, CurrentUser } from "../domain/Auth";
 import { NotFoundError, type NotificationItem } from "../domain/Notifications";
-import { Database } from "../services/Database";
+import { Database, type SqlClient } from "../services/Database";
+import { loadDefaultUniversityId } from "./usersSupport";
 
 interface NotificationDbRow {
   readonly id: string;
   readonly user_id: string | null;
+  readonly university_id: number | string | null;
   readonly title: string;
   readonly message: string;
   readonly link: string | null;
@@ -33,27 +35,50 @@ export const notificationsHandlers = HttpApiBuilder.group(
             const user = Option.getOrNull(userOption);
             const limit = query.limit ?? 50;
 
-            const rows = user?.id
-              ? yield* sql.unsafe<NotificationDbRow>(
-                  `SELECT id, user_id, title, message, link, is_read, created_at
-                   FROM public.notifications
-                   WHERE user_id = $1 OR user_id IS NULL
-                   ORDER BY created_at DESC
-                   LIMIT $2`,
-                  [user.id, limit],
-                )
-              : yield* sql.unsafe<NotificationDbRow>(
-                  `SELECT id, user_id, title, message, link, is_read, created_at
-                   FROM public.notifications
-                   WHERE user_id IS NULL
-                   ORDER BY created_at DESC
-                   LIMIT $1`,
-                  [limit],
-                );
+            if (user?.id) {
+              const defaultUniversityId = yield* loadDefaultUniversityId(
+                sql as unknown as SqlClient,
+                user.id,
+              ).pipe(Effect.orDie);
+              const rows = yield* sql.unsafe<NotificationDbRow>(
+                `SELECT id, user_id, university_id, title, message, link, is_read, created_at
+                 FROM public.notifications
+                 WHERE user_id = $1
+                    OR (
+                      user_id IS NULL
+                      AND (university_id IS NULL OR university_id = $2)
+                    )
+                 ORDER BY created_at DESC
+                 LIMIT $3`,
+                [user.id, defaultUniversityId, limit],
+              );
+              return rows.map((r): NotificationItem => ({
+                id: r.id,
+                user_id: r.user_id,
+                university_id: r.university_id === null ? null : Number(r.university_id),
+                universityId: r.university_id === null ? null : Number(r.university_id),
+                title: r.title,
+                message: r.message,
+                link: r.link,
+                is_read: Boolean(r.is_read),
+                created_at: r.created_at as string | Date,
+              }));
+            }
+
+            const rows = yield* sql.unsafe<NotificationDbRow>(
+              `SELECT id, user_id, university_id, title, message, link, is_read, created_at
+               FROM public.notifications
+               WHERE user_id IS NULL AND university_id IS NULL
+               ORDER BY created_at DESC
+               LIMIT $1`,
+              [limit],
+            );
 
             return rows.map((r): NotificationItem => ({
               id: r.id,
               user_id: r.user_id,
+              university_id: r.university_id === null ? null : Number(r.university_id),
+              universityId: r.university_id === null ? null : Number(r.university_id),
               title: r.title,
               message: r.message,
               link: r.link,

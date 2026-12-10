@@ -6,42 +6,77 @@ export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
+        let universities: Array<{ id: number }> = [];
+        try {
+          const data = await apiClient<Array<{ id: number }>>("/universities");
+          universities = data ?? [];
+        } catch {
+          universities = [];
+        }
+
         let allProfessors: { id: string | number }[] = [];
-        let offset = 0;
         const limit = 200;
+        const seenProfessorIds = new Set<string | number>();
+        for (const university of universities) {
+          let offset = 0;
+          while (true) {
+            try {
+              const data = await apiClient<Array<{ id: number }>>(
+                `/professors?universityId=${university.id}&limit=${limit}&offset=${offset}&onlyWithApprovedReviews=true`,
+              );
 
-        while (true) {
-          try {
-            const data = await apiClient<Array<{ id: number }>>(
-              `/professors?limit=${limit}&offset=${offset}&onlyWithApprovedReviews=true`,
-            );
+              if (!data || data.length === 0) {
+                break;
+              }
 
-            if (!data || data.length === 0) {
+              for (const professor of data) {
+                if (!seenProfessorIds.has(professor.id)) {
+                  seenProfessorIds.add(professor.id);
+                  allProfessors.push(professor);
+                }
+              }
+
+              if (data.length < limit) {
+                break;
+              }
+
+              offset += limit;
+            } catch {
               break;
             }
-
-            allProfessors = allProfessors.concat(data);
-
-            if (data.length < limit) {
-              break;
-            }
-
-            offset += limit;
-          } catch {
-            break;
           }
         }
 
         const baseUrl = "https://claustrum.maugp.com";
 
-        // Static routes
-        // Notice: `https://claustrum.maugp.com/` is omitted as it 301 redirects to `/schedule`
-        const urls = [
+        const urls: Array<{ loc: string; priority: number; changefreq: string }> = [
           { loc: `${baseUrl}/schedule`, priority: 1.0, changefreq: "weekly" },
           { loc: `${baseUrl}/curriculum`, priority: 0.9, changefreq: "weekly" },
           { loc: `${baseUrl}/professors`, priority: 0.9, changefreq: "weekly" },
+          { loc: `${baseUrl}/evaluations`, priority: 0.9, changefreq: "weekly" },
           { loc: `${baseUrl}/policies`, priority: 0.6, changefreq: "monthly" },
         ];
+
+        for (const university of universities) {
+          urls.push(
+            { loc: `${baseUrl}/schedule?u=${university.id}`, priority: 0.9, changefreq: "weekly" },
+            {
+              loc: `${baseUrl}/curriculum?u=${university.id}`,
+              priority: 0.8,
+              changefreq: "weekly",
+            },
+            {
+              loc: `${baseUrl}/professors?u=${university.id}`,
+              priority: 0.8,
+              changefreq: "weekly",
+            },
+            {
+              loc: `${baseUrl}/evaluations?u=${university.id}`,
+              priority: 0.8,
+              changefreq: "weekly",
+            },
+          );
+        }
 
         if (allProfessors.length > 0) {
           for (const professor of allProfessors) {

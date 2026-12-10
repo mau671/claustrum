@@ -15,6 +15,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { sortTermsLogical } from "@/lib/academic-terms";
 import { useActiveStudyPlan } from "@/lib/hooks/use-active-study-plan";
 import {
+  useAuthUser,
+  useProfileContext,
   useUniversities,
   useCampuses,
   useAcademicUnits,
@@ -24,14 +26,12 @@ import {
   useSuggestedAcademicTerm,
 } from "@/lib/hooks/use-queries";
 import { saveLocalStudyPlan } from "@/lib/store/local-study-plan";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 
 import {
-  CURRICULUM_DEFAULT_UNIVERSITY_ID,
   isMeaningfulCurriculumSearch,
   normalizeCurriculumUniversityId,
 } from "./-curriculum-search";
-
-const MAIN_CAMPUS_CODES = new Set(["AL", "CA", "LM", "SC", "SJ"]);
 
 function EmptyStateAlertIcon(props: { className?: string }) {
   return <Icon icon={Alert02Icon} {...props} />;
@@ -46,11 +46,23 @@ export function CurriculumPage() {
   const navigate = useNavigate({ from: "/curriculum/" });
   const isMobile = useIsMobile();
 
-  const selectedUniversityId = search.university ?? CURRICULUM_DEFAULT_UNIVERSITY_ID;
+  const { data: universities, isLoading: isLoadingUniversities } = useUniversities();
+  const { data: authUser } = useAuthUser();
+  const { data: profileContext } = useProfileContext(authUser?.id ?? null);
+  const { activePlan: userStudyPlan, isLoading: isProfileLoading } = useActiveStudyPlan(
+    search.university ?? null,
+  );
+  const defaultUniversityId = resolveDefaultUniversityId(profileContext, universities ?? [], {
+    email: authUser?.email ?? null,
+    fallbackToFirst: true,
+  });
+  const selectedUniversityId = search.university ?? defaultUniversityId;
+  const selectedUniversity =
+    (universities ?? []).find((item) => item.id === selectedUniversityId) ?? null;
   const selectedCampusId = search.campus ?? null;
   const selectedAcademicUnitId = search.career ?? null;
   const selectedPlanId = search.plan ?? null;
-  const hasMeaningfulSearch = isMeaningfulCurriculumSearch(search);
+  const hasMeaningfulSearch = isMeaningfulCurriculumSearch(search, defaultUniversityId);
   const [autoSelectRequested, setAutoSelectRequested] = useState(false);
   const shouldAutoSelectPlanRef = useRef(false);
   const lastAppliedPlanRef = useRef<typeof userStudyPlan | null>(null);
@@ -72,7 +84,6 @@ export function CurriculumPage() {
     [navigate, search],
   );
 
-  const { data: universities, isLoading: isLoadingUniversities } = useUniversities();
   const campusesQuery = useCampuses(selectedUniversityId);
   const academicUnitsQuery = useAcademicUnits(selectedCampusId);
   const plansQuery = useStudyPlans(selectedAcademicUnitId);
@@ -83,14 +94,13 @@ export function CurriculumPage() {
   const termsQuery = useAcademicTerms(selectedCampusId, selectedPlanId);
   const terms = useMemo(() => sortTermsLogical(termsQuery.data ?? []), [termsQuery.data]);
   const suggestedTermQuery = useSuggestedAcademicTerm(selectedPlanId, !!selectedPlanId);
-  const { activePlan: userStudyPlan, isLoading: isProfileLoading, authUser } = useActiveStudyPlan();
   const isAutoSelectingPlan =
     autoSelectRequested &&
     !!selectedAcademicUnitId &&
     !selectedPlanId &&
     (plansQuery.isFetching || (plansQuery.data?.length ?? 0) > 0);
   const isPendingFilters = isProfileLoading || isAutoSelectingPlan;
-  const userStudyPlanUniversityId = userStudyPlan?.universityId ?? CURRICULUM_DEFAULT_UNIVERSITY_ID;
+  const userStudyPlanUniversityId = userStudyPlan?.universityId ?? defaultUniversityId;
   const isUsingProfileDefaults =
     !hasMeaningfulSearch ||
     (!!userStudyPlan &&
@@ -104,8 +114,8 @@ export function CurriculumPage() {
   const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
 
   const mainCampuses = useMemo(
-    () => campuses.filter((c: CatalogCampus) => MAIN_CAMPUS_CODES.has(c.code)),
-    [campuses],
+    () => campuses.filter((c: CatalogCampus) => c.main || c.id === selectedCampusId),
+    [campuses, selectedCampusId],
   );
   const isAutoSelectingLatestPlan =
     autoSelectRequested && !!selectedAcademicUnitId && !selectedPlanId && plans.length > 0;
@@ -126,8 +136,11 @@ export function CurriculumPage() {
       void navigate({
         to: "/curriculum",
         search: {
-          university: normalizeCurriculumUniversityId(userStudyPlan.universityId),
-          u: normalizeCurriculumUniversityId(userStudyPlan.universityId),
+          university: normalizeCurriculumUniversityId(
+            userStudyPlan.universityId,
+            defaultUniversityId,
+          ),
+          u: normalizeCurriculumUniversityId(userStudyPlan.universityId, defaultUniversityId),
           campus: userStudyPlan.campusId ?? undefined,
           c: userStudyPlan.campusId ?? undefined,
           career: userStudyPlan.academicUnitId ?? undefined,
@@ -182,6 +195,7 @@ export function CurriculumPage() {
     search,
     hasMeaningfulSearch,
     userStudyPlanUniversityId,
+    defaultUniversityId,
   ]);
 
   const handleUniversityChange = useCallback(
@@ -192,13 +206,13 @@ export function CurriculumPage() {
         to: "/curriculum",
         search: (prev) => ({
           ...prev,
-          u: normalizeCurriculumUniversityId(id),
-          university: normalizeCurriculumUniversityId(id),
+          u: normalizeCurriculumUniversityId(id, defaultUniversityId),
+          university: normalizeCurriculumUniversityId(id, defaultUniversityId),
           filters: isMobile ? filtersOpen : undefined,
         }),
       });
     },
-    [navigate, filtersOpen, isMobile],
+    [navigate, filtersOpen, isMobile, defaultUniversityId],
   );
 
   const handleCampusChange = useCallback(
@@ -261,8 +275,7 @@ export function CurriculumPage() {
     }
 
     saveLocalStudyPlan({
-      universityId:
-        selectedUniversityId === CURRICULUM_DEFAULT_UNIVERSITY_ID ? null : selectedUniversityId,
+      universityId: selectedUniversityId,
       campusId: selectedCampusId,
       academicUnitId: selectedAcademicUnitId,
       studyPlanId: selectedPlanId,
@@ -284,8 +297,8 @@ export function CurriculumPage() {
 
     const newSearch: Record<string, unknown> = {
       ...search,
-      university: normalizeCurriculumUniversityId(userStudyPlan.universityId),
-      u: normalizeCurriculumUniversityId(userStudyPlan.universityId),
+      university: normalizeCurriculumUniversityId(userStudyPlan.universityId, defaultUniversityId),
+      u: normalizeCurriculumUniversityId(userStudyPlan.universityId, defaultUniversityId),
       campus: userStudyPlan.campusId ?? undefined,
       c: userStudyPlan.campusId ?? undefined,
       career: userStudyPlan.academicUnitId ?? undefined,
@@ -298,7 +311,7 @@ export function CurriculumPage() {
       to: "/curriculum",
       search: newSearch as never,
     });
-  }, [navigate, search, userStudyPlan]);
+  }, [navigate, search, userStudyPlan, defaultUniversityId]);
 
   useEffect(() => {
     if (!selectedCampusId) return;
@@ -387,11 +400,17 @@ export function CurriculumPage() {
       <div className="@container/main flex flex-1 flex-col gap-2">
         <div className="flex flex-1 flex-col gap-4 py-4 md:gap-6 md:py-6">
           <header className="sr-only">
-            <h1>Plan de estudios TEC</h1>
+            <h1>
+              Plan de estudios
+              {selectedUniversity
+                ? ` en ${selectedUniversity.short_name ?? selectedUniversity.name}`
+                : " en Costa Rica"}
+            </h1>
             <p>
-              Consulta planes de estudio del TEC por sede, carrera y plan. Revisa cursos,
-              requisitos, correquisitos, equivalencias y avance academico para entender mejor tu
-              malla curricular.
+              Consulta planes de estudio
+              {selectedUniversity ? ` en ${selectedUniversity.name}` : " en Costa Rica"} por sede,
+              carrera y plan. Revisa cursos, requisitos, correquisitos, equivalencias y avance
+              academico para entender mejor tu malla curricular.
             </p>
           </header>
 

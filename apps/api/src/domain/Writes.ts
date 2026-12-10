@@ -79,34 +79,51 @@ export class StudyPlansListQuery extends Schema.Class<StudyPlansListQuery>("Stud
   include: Schema.optional(Schema.Literals(["children"])),
 }) {}
 
+export class UniversitySlugParams extends Schema.Class<UniversitySlugParams>(
+  "UniversitySlugParams",
+)({
+  shortName: Schema.String,
+}) {}
+
 export class CodeParams extends Schema.Class<CodeParams>("CodeParams")({
+  shortName: Schema.String,
   code: Schema.String,
 }) {}
 
 export class CodeAndValueParams extends Schema.Class<CodeAndValueParams>("CodeAndValueParams")({
+  shortName: Schema.String,
   code: Schema.String,
   value: Schema.String,
 }) {}
 
 export class UnitPlanParams extends Schema.Class<UnitPlanParams>("UnitPlanParams")({
+  shortName: Schema.String,
   code: Schema.String,
-  externalPlanId: Schema.NumberFromString,
+  externalPlanId: Schema.String,
 }) {}
 
 export class UnitPlanLevelParams extends Schema.Class<UnitPlanLevelParams>("UnitPlanLevelParams")({
+  shortName: Schema.String,
   code: Schema.String,
-  externalPlanId: Schema.NumberFromString,
+  externalPlanId: Schema.String,
   levelNumber: Schema.NumberFromString,
 }) {}
 
 export class RoomParams extends Schema.Class<RoomParams>("RoomParams")({
+  shortName: Schema.String,
   code: Schema.String,
   building: Schema.String,
   number: Schema.NumberFromString,
 }) {}
 
 export class ProfessorParams extends Schema.Class<ProfessorParams>("ProfessorParams")({
+  shortName: Schema.String,
   id: Schema.String,
+}) {}
+
+export class ModalityCodeParams extends Schema.Class<ModalityCodeParams>("ModalityCodeParams")({
+  shortName: Schema.String,
+  code: Schema.String,
 }) {}
 
 // ---------------------------------------------------------------------------
@@ -124,14 +141,19 @@ export const CampusResponse = Schema.Struct({
   universityId: Schema.Number,
   code: Schema.String,
   name: Schema.String,
+  main: Schema.Boolean,
   active: Schema.Boolean,
 });
 export type CampusResponse = typeof CampusResponse.Type;
 
+// The university comes from the path slug (`/universities/:shortName/...`).
+// `universityId` is accepted only so a payload naming a DIFFERENT university
+// can be rejected with 400; it is never used as the source of truth.
 export const CampusCreate = Schema.Struct({
   code: Schema.String,
   name: Schema.String,
   universityId: Schema.optional(Schema.Number),
+  main: Schema.optional(Schema.Boolean),
 });
 export type CampusCreate = typeof CampusCreate.Type;
 
@@ -141,6 +163,7 @@ export type CampusCreateBatch = typeof CampusCreateBatch.Type;
 export const CampusPatch = Schema.Struct({
   name: Schema.optional(Schema.String),
   universityId: Schema.optional(Schema.Number),
+  main: Schema.optional(Schema.Boolean),
   active: Schema.optional(Schema.Boolean),
 });
 export type CampusPatch = typeof CampusPatch.Type;
@@ -152,6 +175,7 @@ export const CampusUpdate = Schema.Struct({
   code: Schema.String,
   name: Schema.optional(Schema.String),
   universityId: Schema.optional(Schema.Number),
+  main: Schema.optional(Schema.Boolean),
   active: Schema.optional(Schema.Boolean),
 });
 export type CampusUpdate = typeof CampusUpdate.Type;
@@ -174,7 +198,7 @@ export const RoomResponse = Schema.Struct({
 export type RoomResponse = typeof RoomResponse.Type;
 
 export const RoomCreate = Schema.Struct({
-  building: Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,5}$/)),
+  building: Schema.String.check(Schema.isPattern(/^[A-Z0-9 _./-]{1,20}$/)),
   number: Schema.Number,
 });
 export type RoomCreate = typeof RoomCreate.Type;
@@ -191,7 +215,7 @@ export const RoomPatchBatch = batch(RoomPatch);
 export type RoomPatchBatch = typeof RoomPatchBatch.Type;
 
 export const RoomUpdate = Schema.Struct({
-  building: Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,5}$/)),
+  building: Schema.String.check(Schema.isPattern(/^[A-Z0-9 _./-]{1,20}$/)),
   number: Schema.Number,
   active: Schema.optional(Schema.Boolean),
 });
@@ -215,6 +239,7 @@ export type AcademicUnitResponse = typeof AcademicUnitResponse.Type;
 export const AcademicUnitCreate = Schema.Struct({
   code: Schema.String,
   name: Schema.String,
+  // Path slug is the source of truth; a mismatched universityId is rejected (400).
   universityId: Schema.optional(Schema.Number),
 });
 export type AcademicUnitCreate = typeof AcademicUnitCreate.Type;
@@ -248,9 +273,10 @@ export type AcademicUnitUpdateBatch = typeof AcademicUnitUpdateBatch.Type;
 
 export const StudyPlanResponse = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
   academicUnitId: Schema.Number,
   academicUnitCode: Schema.String,
-  externalPlanId: Schema.Number,
+  externalPlanId: Schema.String,
   name: Schema.String,
   academicDegree: Schema.NullOr(Schema.String),
   modality: Schema.NullOr(Schema.String),
@@ -259,10 +285,10 @@ export const StudyPlanResponse = Schema.Struct({
 export type StudyPlanResponse = typeof StudyPlanResponse.Type;
 
 export const StudyPlanCreate = Schema.Struct({
-  externalPlanId: Schema.Number,
+  externalPlanId: Schema.String,
   name: Schema.String,
   academicDegree: Schema.optional(Schema.NullOr(Schema.String)),
-  modality: Schema.optional(Schema.String),
+  modality: Schema.String,
   firstLevelNumber: Schema.optional(Schema.Number),
 });
 export type StudyPlanCreate = typeof StudyPlanCreate.Type;
@@ -283,7 +309,7 @@ export const StudyPlanPatchBatch = batch(StudyPlanPatch);
 export type StudyPlanPatchBatch = typeof StudyPlanPatchBatch.Type;
 
 export const StudyPlanUpdate = Schema.Struct({
-  externalPlanId: Schema.Number,
+  externalPlanId: Schema.String,
   name: Schema.optional(Schema.String),
   academicDegree: Schema.optional(Schema.NullOr(Schema.String)),
   modality: Schema.optional(Schema.String),
@@ -364,6 +390,8 @@ export type LevelCourseResponse = typeof LevelCourseResponse.Type;
 
 export const CourseResponse = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
   code: Schema.String,
   name: Schema.String,
   defaultCredits: Schema.Number,
@@ -411,6 +439,8 @@ export type CourseUpdateBatch = typeof CourseUpdateBatch.Type;
 
 export const ProfessorResponse = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
+  universitySlug: Schema.String,
   fullName: Schema.String,
   active: Schema.Boolean,
   linkActive: Schema.optional(Schema.Boolean),
@@ -510,7 +540,7 @@ export const MeetingCreate = Schema.Struct({
 export type MeetingCreate = typeof MeetingCreate.Type;
 
 export const GroupCreate = Schema.Struct({
-  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
+  groupNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   groupType: Schema.String,
   capacity: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   professors: Schema.optional(Schema.Array(GroupProfessorRef).check(Schema.isMaxLength(200))),
@@ -557,13 +587,15 @@ export const OfferingPatchBatch = batch(OfferingPatch);
 export type OfferingPatchBatch = typeof OfferingPatchBatch.Type;
 
 export const OfferingIdParams = Schema.Struct({
+  shortName: Schema.String,
   id: Schema.NumberFromString,
 });
 export type OfferingIdParams = typeof OfferingIdParams.Type;
 
 export const GroupParams = Schema.Struct({
+  shortName: Schema.String,
   id: Schema.NumberFromString,
-  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
+  groupNumber: Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
 });
 export type GroupParams = typeof GroupParams.Type;
 
@@ -578,7 +610,7 @@ export const GroupPatchBatch = batch(GroupPatch);
 export type GroupPatchBatch = typeof GroupPatchBatch.Type;
 
 export const GroupUpdate = Schema.Struct({
-  groupCode: Schema.String.check(Schema.isPattern(/^\d{1,5}$/)),
+  groupNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   groupType: Schema.optional(Schema.String),
   capacity: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   active: Schema.optional(Schema.Boolean),
@@ -602,6 +634,7 @@ export const GroupCreateBatch = batch(GroupCreate);
 export type GroupCreateBatch = typeof GroupCreateBatch.Type;
 
 export const OfferingQuery = Schema.Struct({
+  universityId: Schema.NumberFromString,
   course: Schema.optional(Schema.String),
   campus: Schema.optional(Schema.String),
   unit: Schema.optional(Schema.String),
@@ -629,7 +662,7 @@ export type MeetingResponse = typeof MeetingResponse.Type;
 export const GroupResponse = Schema.Struct({
   id: Schema.Number,
   offeringId: Schema.Number,
-  groupCode: Schema.String,
+  groupNumber: Schema.Number,
   groupType: Schema.String,
   capacity: Schema.Number,
   active: Schema.Boolean,
@@ -640,6 +673,7 @@ export type GroupResponse = typeof GroupResponse.Type;
 
 export const OfferingResponse = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
   courseId: Schema.Number,
   courseCode: Schema.String,
   courseName: Schema.String,
@@ -663,6 +697,47 @@ export const OfferingResponse = Schema.Struct({
 export type OfferingResponse = typeof OfferingResponse.Type;
 
 // ---------------------------------------------------------------------------
+// Academic modalities (per-university catalog)
+// ---------------------------------------------------------------------------
+
+export const ModalityResponse = Schema.Struct({
+  id: Schema.Number,
+  universityId: Schema.Number,
+  code: Schema.String,
+  name: Schema.String,
+  periodsPerYear: Schema.Number,
+  active: Schema.Boolean,
+});
+export type ModalityResponse = typeof ModalityResponse.Type;
+export const ModalityCreateItem = Schema.Struct({
+  code: Schema.String,
+  name: Schema.String,
+  periodsPerYear: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+});
+export type ModalityCreateItem = typeof ModalityCreateItem.Type;
+export const ModalityCreate = ModalityCreateItem;
+export const ModalityCreateBatch = batch(ModalityCreateItem);
+export type ModalityCreateBatch = typeof ModalityCreateBatch.Type;
+export const ModalityUpdateItem = Schema.Struct({
+  code: Schema.String,
+  name: Schema.optional(Schema.String),
+  periodsPerYear: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  active: Schema.optional(Schema.Boolean),
+});
+export type ModalityUpdateItem = typeof ModalityUpdateItem.Type;
+export const ModalityUpdate = ModalityUpdateItem;
+export const ModalityUpdateBatch = batch(ModalityUpdateItem);
+export type ModalityUpdateBatch = typeof ModalityUpdateBatch.Type;
+export const ModalityPatch = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  periodsPerYear: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  active: Schema.optional(Schema.Boolean),
+});
+export type ModalityPatch = typeof ModalityPatch.Type;
+export const ModalityPatchBatch = batch(ModalityPatch);
+export type ModalityPatchBatch = typeof ModalityPatchBatch.Type;
+
+// ---------------------------------------------------------------------------
 // API keys
 // ---------------------------------------------------------------------------
 
@@ -682,6 +757,7 @@ export const ApiKeyItem = Schema.Struct({
   start: Schema.NullOr(Schema.String),
   enabled: Schema.Boolean,
   permissions: Schema.NullOr(Schema.Unknown),
+  university: Schema.NullOr(Schema.String),
   expiresAt: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   lastRequest: Schema.NullOr(Schema.String),
@@ -700,6 +776,7 @@ export type ApiKeyListResponse = typeof ApiKeyListResponse.Type;
 export const CreateApiKeyPayload = Schema.Struct({
   name: Schema.String,
   expiresIn: Schema.optional(Schema.Number),
+  university: Schema.optional(Schema.String),
   permissions: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 });
 export type CreateApiKeyPayload = typeof CreateApiKeyPayload.Type;
@@ -711,12 +788,14 @@ export const CreateApiKeyResponse = Schema.Struct({
   userId: Schema.String,
   expiresAt: Schema.NullOr(Schema.String),
   permissions: Schema.NullOr(Schema.Unknown),
+  university: Schema.NullOr(Schema.String),
 });
 export type CreateApiKeyResponse = typeof CreateApiKeyResponse.Type;
 
 export const UpdateApiKeyPayload = Schema.Struct({
   name: Schema.optional(Schema.String),
   enabled: Schema.optional(Schema.Boolean),
+  university: Schema.optional(Schema.NullOr(Schema.String)),
   permissions: Schema.optional(
     Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Schema.String))),
   ),

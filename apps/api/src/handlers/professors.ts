@@ -25,9 +25,25 @@ interface RawProfessorSearchRow {
 
 interface RawProfessorDetailRow {
   id: number | string;
+  university_id: number | string;
+  university_slug: string;
   full_name: string;
   academic_unit?: string | null;
 }
+
+const professorUniversityId = (
+  sql: SqlClient.SqlClient,
+  professorIdParam: string,
+): Effect.Effect<number | null, Error> =>
+  Effect.gen(function* () {
+    const profId = Number(professorIdParam);
+    if (!Number.isInteger(profId) || profId <= 0) return null;
+    const rows = yield* sql.unsafe<{ university_id: number | string }>(
+      "SELECT university_id FROM public.professor WHERE id = $1",
+      [profId],
+    );
+    return rows[0] ? Number(rows[0].university_id) : null;
+  });
 
 interface RawProfessorSummaryRow {
   professor_id?: string;
@@ -68,7 +84,8 @@ interface RawProfessorHistoryRow {
   course_code: string;
   course_name: string;
   group_id: number | string;
-  group_code: string | null;
+  group_number: number | string | null;
+  university_id?: number | string | null;
 }
 
 export const ProfessorsApiHandlers = HttpApiBuilder.group(
@@ -82,10 +99,16 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
       search: ({ query }) =>
         Effect.gen(function* () {
           const searchQuery = (query.query ?? query.search)?.trim() || null;
+          const slugRows = yield* sql
+            .unsafe<{ slug: string }>("SELECT slug FROM public.university WHERE id = $1", [
+              query.universityId,
+            ])
+            .pipe(Effect.orDie);
+          const universitySlug = slugRows[0]?.slug ?? "";
           const rows = yield* sql
             .unsafe<RawProfessorSearchRow>(
               `SELECT * FROM public.search_professor_review_stats(
-               $1, $2, $3, $4, $5, $6, $7, $8, $9
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
              )`,
               [
                 searchQuery,
@@ -99,12 +122,17 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
                   query.sortDesc === undefined,
                 query.limit ?? 25,
                 query.offset ?? 0,
+                query.universityId,
               ],
             )
             .pipe(Effect.orDie);
 
           return rows.map((r) => ({
             professor_id: String(r.professor_id),
+            universityId: query.universityId,
+            universitySlug,
+            university_id: query.universityId,
+            university_slug: universitySlug,
             professor_name: r.professor_name,
             approved_review_count: Number(r.approved_review_count),
             average_overall_score:
@@ -131,8 +159,9 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
           const rows = yield* sql
             .unsafe<RawProfessorDetailRow>(
-              `SELECT p.id, p.full_name, ps.academic_unit
+              `SELECT p.id, p.university_id, u.slug AS university_slug, p.full_name, ps.academic_unit
                FROM public.professor p
+               JOIN public.university u ON u.id = p.university_id
                LEFT JOIN public.professor_stats ps ON ps.professor_id = p.id
                WHERE p.id = $1
                  AND p.is_active = TRUE`,
@@ -147,6 +176,10 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           const row = rows[0];
           return {
             id: Number(row.id),
+            universityId: Number(row.university_id),
+            universitySlug: row.university_slug,
+            university_id: Number(row.university_id),
+            university_slug: row.university_slug,
             full_name: row.full_name,
             academic_unit: row.academic_unit ?? null,
           };
@@ -154,10 +187,11 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
       getSummary: ({ params }) =>
         Effect.gen(function* () {
+          const universityId = yield* professorUniversityId(sql, params.id).pipe(Effect.orDie);
           const rows = yield* sql
             .unsafe<RawProfessorSummaryRow>(
-              "SELECT * FROM public.get_professor_review_summary($1)",
-              [params.id],
+              "SELECT * FROM public.get_professor_review_summary($1, $2)",
+              [params.id, universityId],
             )
             .pipe(Effect.orDie);
 
@@ -188,6 +222,8 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           if (rows.length === 0) {
             return {
               professor_id: params.id,
+              universityId: universityId ?? undefined,
+              university_id: universityId ?? undefined,
               approved_review_count: 0,
               average_overall_score: null,
               average_ease_score: null,
@@ -203,6 +239,8 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
           const r = rows[0];
           return {
             professor_id: r.professor_id ?? params.id,
+            universityId: universityId ?? undefined,
+            university_id: universityId ?? undefined,
             approved_review_count: Number(r.approved_review_count ?? 0),
             average_overall_score:
               r.average_overall_score !== null ? Number(r.average_overall_score) : null,
@@ -222,10 +260,11 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
       getCourses: ({ params }) =>
         Effect.gen(function* () {
+          const universityId = yield* professorUniversityId(sql, params.id).pipe(Effect.orDie);
           const rows = yield* sql
             .unsafe<RawProfessorCourseRow>(
-              "SELECT * FROM public.get_professor_review_courses($1)",
-              [params.id],
+              "SELECT * FROM public.get_professor_review_courses($1, $2, $3)",
+              [params.id, 200, universityId],
             )
             .pipe(Effect.orDie);
 
@@ -238,20 +277,22 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
 
       getTerms: ({ params }) =>
         Effect.gen(function* () {
+          const universityId = yield* professorUniversityId(sql, params.id).pipe(Effect.orDie);
           const rows = yield* sql
-            .unsafe<RawProfessorTermRow>(
-              `SELECT t.id, t.year, am.code AS modality, am.name AS modality_name,
+            .unsafe<RawProfessorTermRow & { university_id?: string | number | null }>(
+              `SELECT t.id, am.university_id, t.year, am.code AS modality, am.name AS modality_name,
                       am.periods_per_year, t.period_number AS period, base.is_active
-               FROM public.get_professor_offering_terms($1) t
+               FROM public.get_professor_offering_terms($1, $2, $3) t
                JOIN public.academic_modality am ON am.id = t.academic_modality_id
                JOIN public.academic_term base ON base.id = t.id
                ORDER BY t.year DESC, t.period_number DESC, t.id DESC`,
-              [params.id],
+              [params.id, 200, universityId],
             )
             .pipe(Effect.orDie);
 
           return rows.map((r) => ({
             id: Number(r.id),
+            universityId: Number(r.university_id ?? universityId ?? 0),
             year: Number(r.year),
             modality: r.modality,
             modalityName: r.modality_name,
@@ -272,6 +313,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             .unsafe<RawProfessorHistoryRow>(
               `SELECT
                at.id AS term_id,
+               am.university_id,
                at.year,
                am.code AS modality,
                am.name AS modality_name,
@@ -281,7 +323,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
                c.code AS course_code,
                c.name AS course_name,
                cog.id AS group_id,
-               cog.group_code::text AS group_code
+               cog.group_number
              FROM public.course_offering_group_professor cogp
              JOIN public.course_offering_group cog ON cog.id = cogp.course_offering_group_id
              JOIN public.course_offering co ON co.id = cog.course_offering_id
@@ -291,7 +333,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
              WHERE cogp.professor_id = $1
                AND co.is_active = TRUE
                AND (cog.is_active IS NULL OR cog.is_active = TRUE)
-             ORDER BY at.year DESC, at.period_number DESC, at.id DESC, c.code ASC, cog.group_code ASC`,
+             ORDER BY at.year DESC, at.period_number DESC, at.id DESC, c.code ASC, cog.group_number ASC`,
               [profId],
             )
             .pipe(Effect.orDie);
@@ -301,6 +343,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             {
               term: {
                 id: number;
+                universityId: number;
                 year: number;
                 modality: string;
                 modalityName: string;
@@ -313,7 +356,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
                   id: number;
                   code: string;
                   name: string;
-                  groups: string[];
+                  groups: number[];
                 }
               >;
             }
@@ -326,6 +369,7 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
               termEntry = {
                 term: {
                   id: termId,
+                  universityId: Number(r.university_id ?? 0),
                   year: Number(r.year),
                   modality: r.modality,
                   modalityName: r.modality_name,
@@ -349,8 +393,11 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
               termEntry.courses.set(courseId, courseEntry);
             }
 
-            if (r.group_code && !courseEntry.groups.includes(r.group_code)) {
-              courseEntry.groups.push(r.group_code);
+            if (r.group_number !== null && r.group_number !== undefined) {
+              const groupNumber = Number(r.group_number);
+              if (!courseEntry.groups.includes(groupNumber)) {
+                courseEntry.groups.push(groupNumber);
+              }
             }
           }
 

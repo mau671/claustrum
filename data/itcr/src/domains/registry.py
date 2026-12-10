@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.shared.text import normalize_text
+from claustrum_publisher.text import normalize_text
 
 _CAMPUS_HTML_RE = re.compile(r"<span value='([^']+)'>([^<]+)</span>")
 

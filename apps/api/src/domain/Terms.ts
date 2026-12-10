@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 export const TermSummary = Schema.Struct({
   id: Schema.Number,
+  universityId: Schema.Number,
   year: Schema.Number,
   modality: Schema.String,
   modalityName: Schema.String,
@@ -18,9 +19,15 @@ export type AcademicTerm = typeof AcademicTerm.Type;
 
 export class SuggestedTermQuery extends Schema.Class<SuggestedTermQuery>("SuggestedTermQuery")({
   studyPlanId: Schema.optional(Schema.NumberFromString),
+  universityId: Schema.optional(Schema.NumberFromString),
+}) {}
+
+export class ActiveTermsQuery extends Schema.Class<ActiveTermsQuery>("ActiveTermsQuery")({
+  universityId: Schema.NumberFromString,
 }) {}
 
 export class TermsQuery extends Schema.Class<TermsQuery>("TermsQuery")({
+  universityId: Schema.NumberFromString,
   campusId: Schema.optional(Schema.NumberFromString),
   studyPlanId: Schema.optional(Schema.NumberFromString),
   includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
@@ -52,6 +59,7 @@ export const TermUpdateBatch = Schema.Union([TermUpdate, Schema.Array(TermUpdate
 export type TermUpdateBatch = typeof TermUpdateBatch.Type;
 
 export const TermPathParams = Schema.Struct({
+  shortName: Schema.String,
   year: Schema.NumberFromString,
   modality: Schema.String,
   period: Schema.NumberFromString,
@@ -104,6 +112,7 @@ export const TermEventUpdateBatch = Schema.Union([TermEventUpdate, Schema.Array(
 export type TermEventUpdateBatch = typeof TermEventUpdateBatch.Type;
 
 export const TermEventPathParams = Schema.Struct({
+  shortName: Schema.String,
   year: Schema.NumberFromString,
   modality: Schema.String,
   period: Schema.NumberFromString,

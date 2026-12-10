@@ -130,8 +130,7 @@ export const Route = createFileRoute("/og/professor/$professorId")({
                   </div>
                 ) : (
                   <p tw="text-2xl text-zinc-400 font-normal leading-relaxed m-0">
-                    Docente activo del Tecnológico de Costa Rica. Consulta materias, grupos y
-                    horarios en Claustrum.
+                    Docente activo en Costa Rica. Consulta materias, grupos y horarios en Claustrum.
                   </p>
                 )}
               </div>

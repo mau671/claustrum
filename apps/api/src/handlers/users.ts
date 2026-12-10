@@ -21,7 +21,9 @@ import {
   type UserSortBy,
 } from "../domain/Users";
 import { toIsoString } from "../lib/date";
-import { Database } from "../services/Database";
+import { resolveEntryYear, validateStudentId } from "../lib/student-id";
+import { Database, type SqlClient } from "../services/Database";
+import { loadAffiliations, loadIdentityConfig, upsertAffiliation } from "./usersSupport";
 
 interface ProfileRow {
   readonly user_study_plan_id?: number | string | null;
@@ -30,6 +32,8 @@ interface ProfileRow {
   readonly entry_year?: number | string | null;
   readonly study_plan_name?: string | null;
   readonly campus_name?: string | null;
+  readonly default_university_id?: number | string | null;
+  readonly main_university_slug?: string | null;
   readonly university_id?: number | string | null;
   readonly academic_unit_id?: number | string | null;
   readonly term_id?: number | string | null;
@@ -45,6 +49,7 @@ interface OnboardingStatusRow {
 interface AcademicProfileRow {
   readonly user_id: string;
   readonly carnet: string | null;
+  readonly default_university_id?: number | string | null;
   readonly university_id: number | string | null;
   readonly university_name: string | null;
   readonly campus_id: number | string | null;
@@ -70,6 +75,7 @@ interface UserFeedbackDbRow {
 interface UserNotificationDbRow {
   readonly id: string;
   readonly user_id: string | null;
+  readonly university_id: number | string | null;
   readonly title: string;
   readonly message: string;
   readonly link: string | null;
@@ -129,6 +135,20 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           const onboardingStatus = onboardingRows[0] ?? null;
           const profile = profileRows[0] ?? null;
 
+          const affiliations = yield* loadAffiliations(sql as unknown as SqlClient, user.id).pipe(
+            Effect.mapError(
+              (e) =>
+                new InternalServerError({
+                  error: `Database error: ${e.message}`,
+                }),
+            ),
+          );
+          const mainAffiliation = affiliations.find((a) => a.main) ?? null;
+          const defaultUniversityId =
+            profile?.default_university_id !== null && profile?.default_university_id !== undefined
+              ? Number(profile.default_university_id)
+              : (mainAffiliation?.universityId ?? null);
+
           const response: UserProfileResponse = {
             id: user.id,
             email: user.email,
@@ -139,6 +159,10 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
             user,
             onboardingStatus,
             profileContext: profile,
+            defaultUniversityId,
+            default_university_id: defaultUniversityId,
+            affiliations,
+            carnet: mainAffiliation?.carnet ?? profile?.carnet ?? null,
             ...(profile
               ? {
                   userStudyPlanId: Number(profile.user_study_plan_id),
@@ -176,43 +200,74 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           const userOption = yield* Effect.serviceOption(CurrentUser);
           const user = yield* checkAuth(Option.getOrNull(userOption));
 
+          const sqlClient = sql as unknown as SqlClient;
           yield* sql
             .withTransaction(
               Effect.gen(function* () {
-                if (payload.carnet) {
-                  yield* sql`
-                  UPDATE public."user" SET carnet = ${payload.carnet} WHERE id = ${user.id}
+                const planRows = yield* sql<{
+                  university_id: number | string;
+                  academic_unit_id: number | string;
+                }>`
+                  SELECT au.university_id, sp.academic_unit_id
+                  FROM public.study_plan sp
+                  JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+                  WHERE sp.id = ${payload.studyPlanId}
                 `;
+                if (planRows.length === 0) {
+                  return yield* new BadRequestError({
+                    error: "El plan de estudios indicado no existe",
+                  });
+                }
+                const universityId = Number(planRows[0].university_id);
+                if (payload.universityId !== undefined && payload.universityId !== universityId) {
+                  return yield* new BadRequestError({
+                    error: "La universidad indicada no corresponde al plan de estudios",
+                  });
+                }
+                const campusRows = yield* sql<{ university_id: number | string }>`
+                  SELECT university_id FROM public.campus WHERE id = ${payload.campusId}
+                `;
+                if (campusRows.length === 0) {
+                  return yield* new BadRequestError({
+                    error: "El campus indicado no existe",
+                  });
+                }
+                if (Number(campusRows[0].university_id) !== universityId) {
+                  return yield* new BadRequestError({
+                    error: "El campus indicado no pertenece a la universidad del plan de estudios",
+                  });
                 }
 
-                const activePlanRes = yield* sql<{ id: number }>`
-                SELECT id FROM public.user_study_plan WHERE user_id = ${user.id} AND is_active = true
-              `;
+                const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
+                let entryYear = payload.entryYear ?? null;
+                if (carnet) {
+                  const config = yield* loadIdentityConfig(sqlClient, universityId);
+                  const carnetError = validateStudentId(carnet, config);
+                  if (carnetError) {
+                    return yield* new BadRequestError({ error: carnetError });
+                  }
+                  entryYear = resolveEntryYear(entryYear, carnet, config);
+                }
 
-                if (activePlanRes.length > 0) {
-                  const entryYear = payload.entryYear ?? null;
-                  yield* sql`
-                  UPDATE public.user_study_plan
-                  SET study_plan_id = ${payload.studyPlanId},
-                      campus_id = ${payload.campusId},
-                      entry_year = COALESCE(${entryYear}, entry_year)
-                  WHERE id = ${activePlanRes[0].id}
-                `;
-                } else {
-                  const entryYear = payload.entryYear ?? new Date().getFullYear();
-                  yield* sql`
+                yield* upsertAffiliation(sqlClient, user.id, universityId, carnet);
+
+                yield* sql`
                   INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, entry_year, is_active)
-                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${entryYear}, true)
+                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${entryYear ?? new Date().getFullYear()}, true)
+                  ON CONFLICT (user_id, study_plan_id, campus_id)
+                  DO UPDATE SET
+                    entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
+                    is_active = TRUE
                 `;
-                }
               }),
             )
             .pipe(
-              Effect.mapError(
-                (e) =>
-                  new InternalServerError({
-                    error: `Failed to update study plan: ${e.message}`,
-                  }),
+              Effect.mapError((e) =>
+                e instanceof BadRequestError
+                  ? e
+                  : new InternalServerError({
+                      error: `Failed to update study plan: ${e.message}`,
+                    }),
               ),
             );
 
@@ -224,35 +279,75 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           const userOption = yield* Effect.serviceOption(CurrentUser);
           const user = yield* checkAuth(Option.getOrNull(userOption));
 
+          const sqlClient = sql as unknown as SqlClient;
           yield* sql
             .withTransaction(
               Effect.gen(function* () {
-                if (payload.carnet) {
-                  yield* sql`
-                  UPDATE public."user" SET carnet = ${payload.carnet} WHERE id = ${user.id}
+                if (payload.universityId === undefined || payload.universityId === null) {
+                  return yield* new BadRequestError({
+                    error: "La universidad es requerida para completar el onboarding",
+                  });
+                }
+                const planRows = yield* sql<{
+                  university_id: number | string;
+                  academic_unit_id: number | string;
+                }>`
+                  SELECT au.university_id, sp.academic_unit_id
+                  FROM public.study_plan sp
+                  JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+                  WHERE sp.id = ${payload.studyPlanId}
                 `;
+                if (planRows.length === 0) {
+                  return yield* new BadRequestError({
+                    error: "El plan de estudios indicado no existe",
+                  });
+                }
+                const universityId = Number(planRows[0].university_id);
+                if (universityId !== payload.universityId) {
+                  return yield* new BadRequestError({
+                    error: "La universidad indicada no corresponde al plan de estudios",
+                  });
+                }
+                if (Number(planRows[0].academic_unit_id) !== payload.academicUnitId) {
+                  return yield* new BadRequestError({
+                    error: "La unidad académica indicada no corresponde al plan de estudios",
+                  });
+                }
+                const campusRows = yield* sql<{ university_id: number | string }>`
+                  SELECT university_id FROM public.campus WHERE id = ${payload.campusId}
+                `;
+                if (campusRows.length === 0) {
+                  return yield* new BadRequestError({
+                    error: "El campus indicado no existe",
+                  });
+                }
+                if (Number(campusRows[0].university_id) !== universityId) {
+                  return yield* new BadRequestError({
+                    error: "El campus indicado no pertenece a la universidad del plan de estudios",
+                  });
                 }
 
-                const activePlanRes = yield* sql<{ id: number }>`
-                SELECT id FROM public.user_study_plan WHERE user_id = ${user.id} AND is_active = true
-              `;
+                const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
+                let entryYear = payload.entryYear ?? null;
+                if (carnet) {
+                  const config = yield* loadIdentityConfig(sqlClient, universityId);
+                  const carnetError = validateStudentId(carnet, config);
+                  if (carnetError) {
+                    return yield* new BadRequestError({ error: carnetError });
+                  }
+                  entryYear = resolveEntryYear(entryYear, carnet, config);
+                }
 
-                const entryYear = payload.entryYear ?? null;
-                if (activePlanRes.length > 0) {
-                  yield* sql`
-                  UPDATE public.user_study_plan
-                  SET study_plan_id = ${payload.studyPlanId},
-                      campus_id = ${payload.campusId},
-                      entry_year = COALESCE(${entryYear}, entry_year)
-                  WHERE id = ${activePlanRes[0].id}
-                `;
-                } else {
-                  const year = entryYear ?? new Date().getFullYear();
-                  yield* sql`
+                yield* upsertAffiliation(sqlClient, user.id, universityId, carnet);
+
+                yield* sql`
                   INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, entry_year, is_active)
-                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${year}, true)
+                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${entryYear ?? new Date().getFullYear()}, true)
+                  ON CONFLICT (user_id, study_plan_id, campus_id)
+                  DO UPDATE SET
+                    entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
+                    is_active = TRUE
                 `;
-                }
 
                 yield* sql`
                 UPDATE public."user" SET onboarding_completed_at = NOW() WHERE id = ${user.id}
@@ -260,11 +355,12 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
               }),
             )
             .pipe(
-              Effect.mapError(
-                (e) =>
-                  new InternalServerError({
-                    error: `Failed to submit onboarding: ${e.message}`,
-                  }),
+              Effect.mapError((e) =>
+                e instanceof BadRequestError
+                  ? e
+                  : new InternalServerError({
+                      error: `Failed to submit onboarding: ${e.message}`,
+                    }),
               ),
             );
 
@@ -671,12 +767,24 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
             ),
           );
 
+          const affiliations = yield* loadAffiliations(sql as unknown as SqlClient, params.id).pipe(
+            Effect.mapError(
+              (e) => new InternalServerError({ error: `Database error: ${e.message}` }),
+            ),
+          );
+          const mainAffiliation = affiliations.find((a) => a.main) ?? null;
+
           const r = rows[0];
           const toNumber = (value: number | string | null) =>
             value === null || value === undefined ? null : Number(value);
+          const defaultUniversityId =
+            toNumber(r?.default_university_id ?? null) ?? mainAffiliation?.universityId ?? null;
           const profile: UserAcademicProfile = {
             user_id: r?.user_id ?? params.id,
-            carnet: r?.carnet ?? null,
+            carnet: mainAffiliation?.carnet ?? r?.carnet ?? null,
+            default_university_id: defaultUniversityId,
+            defaultUniversityId,
+            affiliations,
             university_id: toNumber(r?.university_id ?? null),
             university_name: r?.university_name ?? null,
             campus_id: toNumber(r?.campus_id ?? null),
@@ -710,48 +818,92 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
             return yield* new NotFoundError({ error: "User not found" });
           }
 
+          const sqlClient = sql as unknown as SqlClient;
           yield* sql
             .withTransaction(
               Effect.gen(function* () {
-                if (payload.carnet !== undefined) {
+                let universityId = payload.universityId ?? null;
+                let entryYear = payload.entryYear ?? null;
+
+                if (payload.studyPlanId !== undefined && payload.campusId !== undefined) {
+                  const planRows = yield* sql<{
+                    university_id: number | string;
+                  }>`
+                    SELECT au.university_id
+                    FROM public.study_plan sp
+                    JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+                    WHERE sp.id = ${payload.studyPlanId}
+                  `;
+                  if (planRows.length === 0) {
+                    return yield* new BadRequestError({
+                      error: "El plan de estudios indicado no existe",
+                    });
+                  }
+                  const planUniversityId = Number(planRows[0].university_id);
+                  if (universityId !== null && universityId !== planUniversityId) {
+                    return yield* new BadRequestError({
+                      error: "La universidad indicada no corresponde al plan de estudios",
+                    });
+                  }
+                  universityId = planUniversityId;
+
+                  const campusRows = yield* sql<{ university_id: number | string }>`
+                    SELECT university_id FROM public.campus WHERE id = ${payload.campusId}
+                  `;
+                  if (
+                    campusRows.length === 0 ||
+                    Number(campusRows[0].university_id) !== universityId
+                  ) {
+                    return yield* new BadRequestError({
+                      error:
+                        "El campus indicado no pertenece a la universidad del plan de estudios",
+                    });
+                  }
+
                   yield* sql`
-                    UPDATE public."user" SET carnet = ${payload.carnet}
-                    WHERE id = ${params.id}::uuid
+                    INSERT INTO public.user_study_plan
+                      (user_id, study_plan_id, campus_id, entry_year, is_active)
+                    VALUES (
+                      ${params.id}::uuid,
+                      ${payload.studyPlanId},
+                      ${payload.campusId},
+                      ${entryYear ?? new Date().getFullYear()},
+                      true
+                    )
+                    ON CONFLICT (user_id, study_plan_id, campus_id)
+                    DO UPDATE SET
+                      entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
+                      is_active = TRUE
                   `;
                 }
 
-                if (payload.studyPlanId !== undefined && payload.campusId !== undefined) {
-                  const active = yield* sql<{ id: number }>`
-                    SELECT id FROM public.user_study_plan
-                    WHERE user_id = ${params.id}::uuid AND is_active = true
-                  `;
-                  if (active.length > 0) {
-                    yield* sql`
-                      UPDATE public.user_study_plan
-                      SET study_plan_id = ${payload.studyPlanId},
-                          campus_id = ${payload.campusId},
-                          entry_year = COALESCE(${payload.entryYear ?? null}, entry_year)
-                      WHERE id = ${active[0].id}
-                    `;
-                  } else {
-                    yield* sql`
-                      INSERT INTO public.user_study_plan
-                        (user_id, study_plan_id, campus_id, entry_year, is_active)
-                      VALUES (
-                        ${params.id}::uuid,
-                        ${payload.studyPlanId},
-                        ${payload.campusId},
-                        ${payload.entryYear ?? new Date().getFullYear()},
-                        true
-                      )
-                    `;
+                if (payload.carnet !== undefined) {
+                  const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
+                  if (universityId === null) {
+                    const affiliations = yield* loadAffiliations(sqlClient, params.id);
+                    universityId = affiliations.find((a) => a.main)?.universityId ?? null;
+                  }
+                  if (carnet && universityId !== null) {
+                    const config = yield* loadIdentityConfig(sqlClient, universityId);
+                    const carnetError = validateStudentId(carnet, config);
+                    if (carnetError) {
+                      return yield* new BadRequestError({ error: carnetError });
+                    }
+                    entryYear = resolveEntryYear(entryYear, carnet, config);
+                  }
+                  if (universityId !== null) {
+                    yield* upsertAffiliation(sqlClient, params.id, universityId, carnet);
                   }
                 }
               }),
             )
             .pipe(
-              Effect.mapError(
-                (e) => new InternalServerError({ error: `Failed to update profile: ${e.message}` }),
+              Effect.mapError((e) =>
+                e instanceof BadRequestError
+                  ? e
+                  : new InternalServerError({
+                      error: `Failed to update profile: ${e.message}`,
+                    }),
               ),
             );
 
@@ -792,7 +944,7 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           yield* checkRole(user, ["admin"]);
 
           const rows = yield* sql<UserNotificationDbRow>`
-            SELECT id, user_id, title, message, link, is_read, created_at
+            SELECT id, user_id, university_id, title, message, link, is_read, created_at
             FROM public.notifications
             WHERE user_id = ${params.id}::uuid
             ORDER BY created_at DESC
@@ -806,6 +958,8 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
           return rows.map((r): NotificationItem => ({
             id: r.id,
             user_id: r.user_id,
+            university_id: r.university_id === null ? null : Number(r.university_id),
+            universityId: r.university_id === null ? null : Number(r.university_id),
             title: r.title,
             message: r.message,
             link: r.link ?? null,

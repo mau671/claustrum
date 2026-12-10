@@ -1,51 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { appStateQueryOptions, universitiesQueryOptions } from "@/lib/hooks/use-queries";
 import { searchProfessorReviewStats } from "@/lib/professor-reviews/api";
 import { buildSeoMeta } from "@/lib/seo";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 
-type ProfessorsSearchInput = Record<string, unknown>;
-
-export interface ProfessorsSearch {
-  q?: string;
-  ms?: string;
-  mr?: string;
-  r?: number;
-  sortBy?: string;
-  sortDesc?: boolean;
-  page?: number;
-}
+import {
+  hasLegacyProfessorsSearchParams,
+  parseProfessorsSearch,
+  toProfessorsUrlSearch,
+} from "./-professors-search";
 
 const PAGE_SIZE = 25;
 
 export const Route = createFileRoute("/professors/")({
-  head: () =>
-    buildSeoMeta({
-      title: "Reseñas y opiniones de profesores - TEC | Claustrum",
-      description:
-        "Explora calificaciones, opiniones y evaluaciones de profesores del Tecnológico de Costa Rica (ITCR) para planificar tu matrícula y horario.",
-      breadcrumbName: "Profesores",
-      urlPath: "/professors",
-      image: "/og/og-professors.png",
-    }),
-  validateSearch: (search: ProfessorsSearchInput): ProfessorsSearch => {
-    return {
-      q: typeof search.q === "string" ? search.q : undefined,
-      ms: typeof search.ms === "string" ? search.ms : undefined,
-      mr: typeof search.mr === "string" ? search.mr : undefined,
-      r: search.r !== undefined && !isNaN(Number(search.r)) ? Number(search.r) : undefined,
-      sortBy: typeof search.sortBy === "string" ? search.sortBy : undefined,
-      sortDesc:
-        typeof search.sortDesc === "boolean"
-          ? search.sortDesc
-          : search.sortDesc === "true"
-            ? true
-            : search.sortDesc === "false"
-              ? false
-              : undefined,
-      page: search.page !== undefined ? Number(search.page) : undefined,
-    };
+  validateSearch: parseProfessorsSearch,
+  search: {
+    middlewares: [
+      ({ search, next }) => toProfessorsUrlSearch(next(search)) as unknown as typeof search,
+    ],
+  },
+  beforeLoad: ({ search, location }) => {
+    if (hasLegacyProfessorsSearchParams(location.searchStr)) {
+      throw redirect({
+        to: "/professors",
+        search: toProfessorsUrlSearch({
+          ...search,
+          university: search.university,
+        }) as unknown as typeof search,
+        replace: true,
+      });
+    }
   },
   loaderDeps: ({ search }) => ({
+    university: search.university,
     q: search.q,
     ms: search.ms,
     mr: search.mr,
@@ -55,6 +43,19 @@ export const Route = createFileRoute("/professors/")({
     page: search.page,
   }),
   loader: async ({ context: { queryClient }, deps }) => {
+    const universities = await queryClient.ensureQueryData(universitiesQueryOptions());
+    const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
+    const defaultUniversityId = resolveDefaultUniversityId(
+      appState?.profileContext ?? null,
+      universities,
+      {
+        email: appState?.user?.email ?? null,
+        fallbackToFirst: true,
+      },
+    );
+    const universityId = deps.university ?? defaultUniversityId;
+    const university = universities.find((item) => item.id === universityId) ?? null;
+
     const page = deps.page ? Math.max(0, deps.page - 1) : 0;
     const minAverageScore = deps.ms !== undefined && deps.ms.trim() !== "" ? Number(deps.ms) : null;
     const minReviewCount =
@@ -68,6 +69,7 @@ export const Route = createFileRoute("/professors/")({
       minAverageScore,
       minReviewCount,
       academicUnitId: deps.r ?? null,
+      universityId: universityId ?? null,
       onlyWithApprovedReviews: false,
       sortBy: activeSortBy,
       sortDesc,
@@ -78,6 +80,28 @@ export const Route = createFileRoute("/professors/")({
     await queryClient.ensureQueryData({
       queryKey: ["professorReviewStats", params],
       queryFn: () => searchProfessorReviewStats(params),
+    });
+
+    return {
+      universityId: universityId ?? null,
+      universityName: university?.name ?? null,
+      universityShortName: university?.short_name ?? null,
+    };
+  },
+  head: (ctx) => {
+    const shortName = ctx.loaderData?.universityShortName;
+    const universityName = ctx.loaderData?.universityName;
+    const place = shortName
+      ? ` - ${shortName}`
+      : universityName
+        ? ` - ${universityName}`
+        : " en Costa Rica";
+    return buildSeoMeta({
+      title: `Reseñas y opiniones de profesores${place} | Claustrum`,
+      description: `Explora calificaciones, opiniones y evaluaciones de profesores${place === " en Costa Rica" ? " en Costa Rica" : ` de ${universityName ?? shortName}`} para planificar tu matrícula y horario.`,
+      breadcrumbName: "Profesores",
+      urlPath: "/professors",
+      image: "/og/og-professors.png",
     });
   },
 });

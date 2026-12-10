@@ -19,6 +19,7 @@ export const AcademicUnit = Schema.Struct({
 export type AcademicUnit = typeof AcademicUnit.Type;
 
 export class AcademicUnitsQuery extends Schema.Class<AcademicUnitsQuery>("AcademicUnitsQuery")({
+  universityId: Schema.optional(Schema.NumberFromString),
   campusId: Schema.optional(Schema.NumberFromString),
   withProfessors: Schema.optional(Schema.Literals(["true", "false"])),
   includeInactive: Schema.optional(Schema.Literals(["true", "false"])),

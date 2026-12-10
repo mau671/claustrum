@@ -27,6 +27,10 @@ import type {
   LevelCreate,
   LevelPatch,
   LevelResponse,
+  ModalityCodeParams,
+  ModalityCreateItem,
+  ModalityPatch,
+  ModalityResponse,
   ProfessorCreate,
   ProfessorParams,
   ProfessorPatch,
@@ -47,13 +51,14 @@ import type {
 } from "../domain/Writes";
 
 import { ClaustrumApi } from "../api/index";
-import { requireWrite } from "../domain/Auth";
 import { WriteConflictError, WriteNotFoundError, WriteValidationError } from "../domain/Writes";
 import { Database, type SqlClient } from "../services/Database";
 import {
   assertInactiveAccess,
   mapReadErrors,
   mapTransaction,
+  requireScopedUniversityWrite,
+  resolveUniversityBySlug,
   runBatch,
   toBoolean,
 } from "./writeSupport";
@@ -78,6 +83,7 @@ interface CampusRow {
   university_id: number | string;
   code: string;
   name: string;
+  main?: boolean;
   is_active: boolean;
 }
 const mapCampus = (r: CampusRow): CampusResponse => ({
@@ -85,6 +91,7 @@ const mapCampus = (r: CampusRow): CampusResponse => ({
   universityId: Number(r.university_id),
   code: r.code,
   name: r.name,
+  main: Boolean(r.main),
   active: Boolean(r.is_active),
 });
 
@@ -124,6 +131,7 @@ const mapUnit = (r: UnitRow): AcademicUnitResponse => ({
 
 interface PlanRow {
   id: number | string;
+  university_id: number | string;
   academic_unit_id: number | string;
   academic_unit_code: string;
   external_plan_id: number | string;
@@ -134,9 +142,10 @@ interface PlanRow {
 }
 const mapPlan = (r: PlanRow): StudyPlanResponse => ({
   id: Number(r.id),
+  universityId: Number(r.university_id),
   academicUnitId: Number(r.academic_unit_id),
   academicUnitCode: r.academic_unit_code,
-  externalPlanId: Number(r.external_plan_id),
+  externalPlanId: String(r.external_plan_id),
   name: r.name,
   academicDegree: r.academic_degree ?? null,
   modality: r.modality ?? null,
@@ -181,6 +190,8 @@ const mapLevelCourse = (r: LevelCourseRow): LevelCourseResponse => ({
 
 interface CourseRow {
   id: number | string;
+  university_id: number | string;
+  university_slug?: string;
   code: string;
   name: string;
   default_credits: number | string;
@@ -189,6 +200,8 @@ interface CourseRow {
 }
 const mapCourse = (r: CourseRow): CourseResponse => ({
   id: Number(r.id),
+  universityId: Number(r.university_id),
+  universitySlug: r.university_slug ?? "",
   code: r.code,
   name: r.name,
   defaultCredits: Number(r.default_credits),
@@ -198,12 +211,33 @@ const mapCourse = (r: CourseRow): CourseResponse => ({
 
 interface ProfessorRow {
   id: number | string;
+  university_id: number | string;
+  university_slug?: string;
   full_name: string;
   is_active: boolean;
 }
 const mapProfessor = (r: ProfessorRow): ProfessorResponse => ({
   id: Number(r.id),
+  universityId: Number(r.university_id),
+  universitySlug: r.university_slug ?? "",
   fullName: r.full_name,
+  active: Boolean(r.is_active),
+});
+
+interface ModalityRow {
+  id: number | string;
+  university_id: number | string;
+  code: string;
+  name: string;
+  periods_per_year: number | string;
+  is_active: boolean;
+}
+const mapModality = (r: ModalityRow): ModalityResponse => ({
+  id: Number(r.id),
+  universityId: Number(r.university_id),
+  code: r.code,
+  name: r.name,
+  periodsPerYear: Number(r.periods_per_year),
   active: Boolean(r.is_active),
 });
 
@@ -230,6 +264,7 @@ const mapRelation = (r: RelationRow): RelationResponse => ({
 
 interface TermRow {
   id: number | string;
+  university_id: number | string;
   year: number | string;
   modality: string;
   modality_name: string;
@@ -239,6 +274,7 @@ interface TermRow {
 }
 const mapTerm = (r: TermRow): AcademicTerm => ({
   id: Number(r.id),
+  universityId: Number(r.university_id),
   year: Number(r.year),
   modality: r.modality,
   modalityName: r.modality_name,
@@ -275,34 +311,33 @@ const mapEvent = (r: EventRow): AcademicTermEvent => ({
 // Resolution helpers
 // ---------------------------------------------------------------------------
 
-const resolveUniversityId = (
-  sql: SqlClient,
-  universityId?: number,
-): Effect.Effect<number, WriteValidationError | Error> =>
-  Effect.gen(function* () {
-    const rows = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
-      universityId
-        ? "SELECT id, is_active FROM public.university WHERE id = $1"
-        : "SELECT id, is_active FROM public.university ORDER BY id LIMIT 1",
-      universityId ? [universityId] : [],
-    );
-    if (!rows[0]) {
-      return yield* new WriteValidationError({ error: "Universidad no encontrada" });
-    }
-    if (!rows[0].is_active) {
-      return yield* new WriteValidationError({ error: "La universidad está inactiva" });
-    }
-    return Number(rows[0].id);
-  });
+/**
+ * The university always comes from the path slug. Payloads that carry a
+ * different `universityId` are rejected with 400 instead of silently moving
+ * the row to another tenant.
+ */
+const assertPayloadUniversity = (
+  payloadUniversityId: number | undefined,
+  universityId: number,
+): Effect.Effect<void, WriteValidationError> =>
+  payloadUniversityId !== undefined && payloadUniversityId !== universityId
+    ? Effect.fail(
+        new WriteValidationError({
+          error: "La universidad indicada no corresponde a la ruta",
+          path: "universityId",
+        }),
+      )
+    : Effect.void;
 
 const resolveCampusId = (
   sql: SqlClient,
   code: string,
+  universityId: number,
 ): Effect.Effect<number, WriteNotFoundError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<{ id: number | string }>(
-      "SELECT id FROM public.campus WHERE code = $1",
-      [code],
+      "SELECT id FROM public.campus WHERE university_id = $2 AND code = $1",
+      [code, universityId],
     );
     if (!rows[0]) {
       return yield* new WriteNotFoundError({ error: `Campus ${code} no encontrado` });
@@ -313,13 +348,14 @@ const resolveCampusId = (
 const resolveCampusIdsByCode = (
   sql: SqlClient,
   codes: readonly string[],
+  universityId: number,
 ): Effect.Effect<Map<string, { id: number; is_active: boolean }>, Error> =>
   Effect.gen(function* () {
     const unique = [...new Set(codes.filter((code) => code.length > 0))];
     if (unique.length === 0) return new Map();
     const rows = yield* sql.unsafe<{ id: number | string; code: string; is_active: boolean }>(
-      "SELECT id, code, is_active FROM public.campus WHERE code = ANY($1::text[])",
-      [unique],
+      "SELECT id, code, is_active FROM public.campus WHERE university_id = $2 AND code = ANY($1::text[])",
+      [unique, universityId],
     );
     return new Map(
       rows.map((row) => [row.code, { id: Number(row.id), is_active: Boolean(row.is_active) }]),
@@ -329,11 +365,12 @@ const resolveCampusIdsByCode = (
 const resolveUnitId = (
   sql: SqlClient,
   code: string,
+  universityId: number,
 ): Effect.Effect<number, WriteNotFoundError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<{ id: number | string }>(
-      "SELECT id FROM public.academic_unit WHERE code = $1",
-      [code],
+      "SELECT id FROM public.academic_unit WHERE university_id = $2 AND code = $1",
+      [code, universityId],
     );
     if (!rows[0]) {
       return yield* new WriteNotFoundError({ error: `Unidad académica ${code} no encontrada` });
@@ -344,15 +381,16 @@ const resolveUnitId = (
 const resolvePlanId = (
   sql: SqlClient,
   unitCode: string,
-  externalPlanId: number,
+  externalPlanId: string,
+  universityId: number,
 ): Effect.Effect<number, WriteNotFoundError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<{ id: number | string }>(
       `SELECT sp.id
        FROM public.study_plan sp
        JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-       WHERE au.code = $1 AND sp.external_plan_id = $2`,
-      [unitCode, externalPlanId],
+       WHERE au.university_id = $3 AND au.code = $1 AND sp.external_plan_id = $2`,
+      [unitCode, externalPlanId, universityId],
     );
     if (!rows[0]) {
       return yield* new WriteNotFoundError({
@@ -405,31 +443,31 @@ const lockParentRow = (
     return { id: Number(rows[0].id), is_active: Boolean(rows[0].is_active) };
   });
 
-const lockCampusByCode = (sql: SqlClient, code: string) =>
+const lockCampusByCode = (sql: SqlClient, code: string, universityId: number) =>
   lockParentRow(
     sql,
-    "SELECT id, is_active FROM public.campus WHERE code = $1 FOR UPDATE",
-    [code],
+    "SELECT id, is_active FROM public.campus WHERE university_id = $2 AND code = $1 FOR UPDATE",
+    [code, universityId],
     `Campus ${code} no encontrado`,
   );
 
-const lockUnitByCode = (sql: SqlClient, code: string) =>
+const lockUnitByCode = (sql: SqlClient, code: string, universityId: number) =>
   lockParentRow(
     sql,
-    "SELECT id, is_active FROM public.academic_unit WHERE code = $1 FOR UPDATE",
-    [code],
+    "SELECT id, is_active FROM public.academic_unit WHERE university_id = $2 AND code = $1 FOR UPDATE",
+    [code, universityId],
     `Unidad académica ${code} no encontrada`,
   );
 
-const lockPlan = (sql: SqlClient, unitCode: string, externalPlanId: number) =>
+const lockPlan = (sql: SqlClient, unitCode: string, externalPlanId: string, universityId: number) =>
   lockParentRow(
     sql,
     `SELECT sp.id, sp.is_active
      FROM public.study_plan sp
      JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-     WHERE au.code = $1 AND sp.external_plan_id = $2
+     WHERE au.university_id = $3 AND au.code = $1 AND sp.external_plan_id = $2
      FOR UPDATE OF sp`,
-    [unitCode, externalPlanId],
+    [unitCode, externalPlanId, universityId],
     `Plan ${unitCode}/${externalPlanId} no encontrado`,
   );
 
@@ -445,13 +483,14 @@ const lockLevelByPlan = (sql: SqlClient, planId: number, levelNumber: number) =>
 const resolveCourseIdsByCode = (
   sql: SqlClient,
   codes: readonly string[],
+  universityId: number,
 ): Effect.Effect<Map<string, { id: number; is_active: boolean }>, Error> =>
   Effect.gen(function* () {
     const unique = [...new Set(codes.filter((code) => code.length > 0))];
     if (unique.length === 0) return new Map();
     const rows = yield* sql.unsafe<{ id: number | string; code: string; is_active: boolean }>(
-      "SELECT id, code, is_active FROM public.course WHERE code = ANY($1::text[])",
-      [unique],
+      "SELECT id, code, is_active FROM public.course WHERE university_id = $2 AND code = ANY($1::text[])",
+      [unique, universityId],
     );
     return new Map(
       rows.map((row) => [row.code, { id: Number(row.id), is_active: Boolean(row.is_active) }]),
@@ -461,11 +500,12 @@ const resolveCourseIdsByCode = (
 const resolveModality = (
   sql: SqlClient,
   code: string,
+  universityId: number,
 ): Effect.Effect<{ id: number; code: string; name: string }, WriteValidationError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<{ id: number | string; code: string; name: string }>(
-      "SELECT id, code, name FROM public.academic_modality WHERE code = $1",
-      [code],
+      "SELECT id, code, name FROM public.academic_modality WHERE university_id = $2 AND code = $1",
+      [code, universityId],
     );
     if (!rows[0]) {
       return yield* new WriteValidationError({ error: `Modalidad ${code} no encontrada` });
@@ -473,33 +513,19 @@ const resolveModality = (
     return { id: Number(rows[0].id), code: rows[0].code, name: rows[0].name };
   });
 
-const resolveDefaultModalityId = (
-  sql: SqlClient,
-): Effect.Effect<number, WriteValidationError | Error> =>
-  Effect.gen(function* () {
-    const rows = yield* sql.unsafe<{ id: number | string }>(
-      "SELECT id FROM public.academic_modality ORDER BY id LIMIT 1",
-    );
-    if (!rows[0]) {
-      return yield* new WriteValidationError({
-        error: "No hay modalidades académicas configuradas",
-      });
-    }
-    return Number(rows[0].id);
-  });
-
 const resolveTermByPath = (
   sql: SqlClient,
   params: TermPathParams,
+  universityId: number,
 ): Effect.Effect<TermRow, WriteNotFoundError | Error> =>
   Effect.gen(function* () {
     const rows = yield* sql.unsafe<TermRow>(
-      `SELECT at.id, at.year, am.code AS modality, am.name AS modality_name,
+      `SELECT at.id, am.university_id, at.year, am.code AS modality, am.name AS modality_name,
               am.periods_per_year, at.period_number AS period, at.is_active
        FROM public.academic_term at
        JOIN public.academic_modality am ON am.id = at.academic_modality_id
-       WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
-      [params.year, params.modality, params.period],
+       WHERE am.university_id = $4 AND at.year = $1 AND am.code = $2 AND at.period_number = $3`,
+      [params.year, params.modality, params.period, universityId],
     );
     if (!rows[0]) {
       return yield* new WriteNotFoundError({ error: "Periodo académico no encontrado" });
@@ -571,12 +597,14 @@ export const catalogHandlers = HttpApiBuilder.group(
     // -------------------------------------------------------------------
     // Campuses
     // -------------------------------------------------------------------
-    const createCampus = (payload: CampusCreate) =>
+    const createCampus = (shortName: string, payload: CampusCreate) =>
       Effect.gen(function* () {
-        const universityId = yield* resolveUniversityId(sql, payload.universityId);
+        const university = yield* resolveUniversityBySlug(sql, shortName);
+        const universityId = university.id;
+        yield* assertPayloadUniversity(payload.universityId, universityId);
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
-          "SELECT id, is_active FROM public.campus WHERE code = $1 FOR UPDATE",
-          [payload.code],
+          "SELECT id, is_active FROM public.campus WHERE university_id = $2 AND code = $1 FOR UPDATE",
+          [payload.code, universityId],
         );
 
         if (existing[0]) {
@@ -587,34 +615,36 @@ export const catalogHandlers = HttpApiBuilder.group(
           }
           const rows = yield* sql.unsafe<CampusRow>(
             `UPDATE public.campus
-             SET name = $2, university_id = $3, is_active = TRUE, deactivated_at = NULL
+             SET name = $2, main = $3, is_active = TRUE, deactivated_at = NULL
              WHERE id = $1
-             RETURNING id, university_id, code, name, is_active`,
-            [existing[0].id, payload.name, universityId],
+             RETURNING id, university_id, code, name, main, is_active`,
+            [existing[0].id, payload.name, payload.main ?? false],
           );
           return mapCampus(rows[0]);
         }
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `INSERT INTO public.campus (university_id, code, name)
-           VALUES ($1, $2, $3)
-           RETURNING id, university_id, code, name, is_active`,
-          [universityId, payload.code, payload.name],
+          `INSERT INTO public.campus (university_id, code, name, main)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, university_id, code, name, main, is_active`,
+          [universityId, payload.code, payload.name, payload.main ?? false],
         );
         return mapCampus(rows[0]);
       });
 
     const patchCampus = (params: CodeParams, payload: CampusPatch) =>
       Effect.gen(function* () {
-        const paramsSql: unknown[] = [params.code];
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        yield* assertPayloadUniversity(payload.universityId, university.id);
+        const paramsSql: unknown[] = [params.code, university.id];
         const assignments: string[] = [];
         if (payload.name !== undefined) {
           paramsSql.push(payload.name);
           assignments.push(`name = $${paramsSql.length}`);
         }
-        if (payload.universityId !== undefined) {
-          paramsSql.push(payload.universityId);
-          assignments.push(`university_id = $${paramsSql.length}`);
+        if (payload.main !== undefined) {
+          paramsSql.push(payload.main);
+          assignments.push(`main = $${paramsSql.length}`);
         }
         if (payload.active !== undefined) {
           paramsSql.push(payload.active);
@@ -626,8 +656,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         }
         const rows = yield* sql.unsafe<CampusRow>(
           `UPDATE public.campus SET ${assignments.join(", ")}
-           WHERE code = $1
-           RETURNING id, university_id, code, name, is_active`,
+           WHERE code = $1 AND university_id = $2
+           RETURNING id, university_id, code, name, main, is_active`,
           paramsSql,
         );
         if (!rows[0]) {
@@ -638,9 +668,10 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteCampus = (params: CodeParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
-          "SELECT id FROM public.campus WHERE code = $1",
-          [params.code],
+          "SELECT id FROM public.campus WHERE university_id = $2 AND code = $1",
+          [params.code, university.id],
         );
         if (!rows[0]) return;
 
@@ -676,7 +707,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (includeInactive) {
           yield* assertInactiveAccess(true);
         }
-        const campusId = yield* resolveCampusId(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const campusId = yield* resolveCampusId(sql, params.code, university.id);
 
         const rows = yield* sql.unsafe<RoomRow>(
           `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
@@ -693,7 +725,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const createRoom = (params: CodeParams, payload: RoomCreate) =>
       Effect.gen(function* () {
-        const campus = yield* lockCampusByCode(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const campus = yield* lockCampusByCode(sql, params.code, university.id);
         if (!campus.is_active) {
           return yield* new WriteValidationError({
             error: `El campus ${params.code} está inactivo`,
@@ -737,7 +770,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchRoom = (params: RoomParams, payload: RoomPatch) =>
       Effect.gen(function* () {
-        const campusId = yield* resolveCampusId(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const campusId = yield* resolveCampusId(sql, params.code, university.id);
         const rows = yield* sql.unsafe<RoomRow>(
           `SELECT r.id, r.campus_id, c.code AS campus_code, r.building, r.number, r.code,
                   r.is_active
@@ -767,26 +801,29 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteRoom = (params: RoomParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         yield* sql.unsafe(
           `UPDATE public.room r
            SET is_active = FALSE, deactivated_at = NOW()
            FROM public.campus c
-           WHERE r.campus_id = c.id AND c.code = $1
+           WHERE r.campus_id = c.id AND c.university_id = $4 AND c.code = $1
              AND r.building = $2 AND r.number = $3
              AND r.is_active = TRUE`,
-          [params.code, params.building, params.number],
+          [params.code, params.building, params.number, university.id],
         );
       });
 
     // -------------------------------------------------------------------
     // Academic units
     // -------------------------------------------------------------------
-    const createUnit = (payload: AcademicUnitCreate) =>
+    const createUnit = (shortName: string, payload: AcademicUnitCreate) =>
       Effect.gen(function* () {
-        const universityId = yield* resolveUniversityId(sql, payload.universityId);
+        const university = yield* resolveUniversityBySlug(sql, shortName);
+        const universityId = university.id;
+        yield* assertPayloadUniversity(payload.universityId, universityId);
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
-          "SELECT id, is_active FROM public.academic_unit WHERE code = $1 FOR UPDATE",
-          [payload.code],
+          "SELECT id, is_active FROM public.academic_unit WHERE university_id = $2 AND code = $1 FOR UPDATE",
+          [payload.code, universityId],
         );
 
         if (existing[0]) {
@@ -797,10 +834,10 @@ export const catalogHandlers = HttpApiBuilder.group(
           }
           const rows = yield* sql.unsafe<UnitRow>(
             `UPDATE public.academic_unit
-             SET name = $2, university_id = $3, is_active = TRUE, deactivated_at = NULL
+             SET name = $2, is_active = TRUE, deactivated_at = NULL
              WHERE id = $1
              RETURNING id, university_id, code, name, is_active`,
-            [existing[0].id, payload.name, universityId],
+            [existing[0].id, payload.name],
           );
           return mapUnit(rows[0]);
         }
@@ -816,15 +853,13 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchUnit = (params: CodeParams, payload: AcademicUnitPatch) =>
       Effect.gen(function* () {
-        const values: unknown[] = [params.code];
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        yield* assertPayloadUniversity(payload.universityId, university.id);
+        const values: unknown[] = [params.code, university.id];
         const assignments: string[] = [];
         if (payload.name !== undefined) {
           values.push(payload.name);
           assignments.push(`name = $${values.length}`);
-        }
-        if (payload.universityId !== undefined) {
-          values.push(payload.universityId);
-          assignments.push(`university_id = $${values.length}`);
         }
         if (payload.active !== undefined) {
           values.push(payload.active);
@@ -836,7 +871,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         }
         const rows = yield* sql.unsafe<UnitRow>(
           `UPDATE public.academic_unit SET ${assignments.join(", ")}
-           WHERE code = $1
+           WHERE code = $1 AND university_id = $2
            RETURNING id, university_id, code, name, is_active`,
           values,
         );
@@ -850,9 +885,10 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteUnit = (params: CodeParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
-          "SELECT id FROM public.academic_unit WHERE code = $1",
-          [params.code],
+          "SELECT id FROM public.academic_unit WHERE university_id = $2 AND code = $1",
+          [params.code, university.id],
         );
         if (!rows[0]) return;
 
@@ -908,10 +944,11 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
-        const unitId = yield* resolveUnitId(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const unitId = yield* resolveUnitId(sql, params.code, university.id);
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, auc.is_active AS is_active
+          `SELECT c.id, c.university_id, c.code, c.name, c.main, auc.is_active AS is_active
            FROM public.academic_unit_campus auc
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
@@ -925,7 +962,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const replaceUnitCampuses = (params: CodeParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
-        const unit = yield* lockUnitByCode(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const unit = yield* lockUnitByCode(sql, params.code, university.id);
         if (!unit.is_active) {
           return yield* new WriteValidationError({
             error: `La unidad académica ${params.code} está inactiva`,
@@ -933,7 +971,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         }
         const unitId = unit.id;
         const uniqueCodes = [...new Set(campusCodes)];
-        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
+        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes, university.id);
         const campusIds: number[] = [];
         for (const code of uniqueCodes) {
           const campus = byCode.get(code);
@@ -966,7 +1004,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, auc.is_active AS is_active
+          `SELECT c.id, c.university_id, c.code, c.name, c.main, auc.is_active AS is_active
            FROM public.academic_unit_campus auc
            JOIN public.campus c ON c.id = auc.campus_id
            WHERE auc.academic_unit_id = $1
@@ -981,7 +1019,7 @@ export const catalogHandlers = HttpApiBuilder.group(
     // Study plans
     // -------------------------------------------------------------------
     const planSelect = `
-      SELECT sp.id, sp.academic_unit_id, au.code AS academic_unit_code,
+      SELECT sp.id, au.university_id, sp.academic_unit_id, au.code AS academic_unit_code,
              sp.external_plan_id, sp.name, sp.academic_degree,
              am.code AS modality, sp.is_active
       FROM public.study_plan sp
@@ -992,7 +1030,8 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
-        const unitId = yield* resolveUnitId(sql, params.code);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const unitId = yield* resolveUnitId(sql, params.code, university.id);
 
         const rows = yield* sql.unsafe<PlanRow>(
           `${planSelect}
@@ -1007,7 +1046,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         const planIds = plans.map((plan) => plan.id);
 
         const campusRows = yield* sql.unsafe<CampusRow & { study_plan_id: number | string }>(
-          `SELECT spc.study_plan_id, c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
+          `SELECT spc.study_plan_id, c.id, c.university_id, c.code, c.name, c.main, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = ANY($1::bigint[])
@@ -1104,18 +1143,18 @@ export const catalogHandlers = HttpApiBuilder.group(
         }));
       });
 
-    const createStudyPlan = (unitCode: string, payload: StudyPlanCreate) =>
+    const createStudyPlan = (params: CodeParams, payload: StudyPlanCreate) =>
       Effect.gen(function* () {
-        const unit = yield* lockUnitByCode(sql, unitCode);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const unitCode = params.code;
+        const unit = yield* lockUnitByCode(sql, unitCode, university.id);
         if (!unit.is_active) {
           return yield* new WriteValidationError({
             error: `La unidad académica ${unitCode} está inactiva`,
           });
         }
         const unitId = unit.id;
-        const modalityId = payload.modality
-          ? (yield* resolveModality(sql, payload.modality)).id
-          : yield* resolveDefaultModalityId(sql);
+        const modalityId = (yield* resolveModality(sql, payload.modality, university.id)).id;
         const academicDegree = payload.academicDegree ?? "NO OTORGA";
         yield* ensureAcademicDegree(sql, academicDegree);
 
@@ -1171,7 +1210,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchStudyPlan = (params: UnitPlanParams, payload: StudyPlanPatch) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId, university.id);
         const values: unknown[] = [planId];
         const assignments: string[] = [];
         if (payload.name !== undefined) {
@@ -1185,7 +1225,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           assignments.push(`academic_degree = $${values.length}`);
         }
         if (payload.modality !== undefined) {
-          const modality = yield* resolveModality(sql, payload.modality);
+          const modality = yield* resolveModality(sql, payload.modality, university.id);
           values.push(modality.id);
           assignments.push(`academic_modality_id = $${values.length}`);
         }
@@ -1216,12 +1256,13 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteStudyPlan = (params: UnitPlanParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const planRows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT sp.id
            FROM public.study_plan sp
            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-           WHERE au.code = $1 AND sp.external_plan_id = $2`,
-          [params.code, params.externalPlanId],
+           WHERE au.university_id = $3 AND au.code = $1 AND sp.external_plan_id = $2`,
+          [params.code, params.externalPlanId, university.id],
         );
         if (!planRows[0]) return;
         const planId = Number(planRows[0].id);
@@ -1262,10 +1303,11 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId, university.id);
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
+          `SELECT c.id, c.university_id, c.code, c.name, c.main, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
@@ -1279,13 +1321,14 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const replacePlanCampuses = (params: UnitPlanParams, campusCodes: readonly string[]) =>
       Effect.gen(function* () {
-        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId, university.id);
         if (!plan.is_active) {
           return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
         }
         const planId = plan.id;
         const uniqueCodes = [...new Set(campusCodes)];
-        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes);
+        const byCode = yield* resolveCampusIdsByCode(sql, uniqueCodes, university.id);
         const campusIds: number[] = [];
         for (const code of uniqueCodes) {
           const campus = byCode.get(code);
@@ -1318,7 +1361,7 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         const rows = yield* sql.unsafe<CampusRow>(
-          `SELECT c.id, c.university_id, c.code, c.name, spc.is_active AS is_active
+          `SELECT c.id, c.university_id, c.code, c.name, c.main, spc.is_active AS is_active
            FROM public.study_plan_campus spc
            JOIN public.campus c ON c.id = spc.campus_id
            WHERE spc.study_plan_id = $1
@@ -1340,7 +1383,8 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId, university.id);
 
         const rows = yield* sql.unsafe<LevelRow>(
           `${levelSelect}
@@ -1354,7 +1398,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const createLevel = (params: UnitPlanParams, payload: LevelCreate) =>
       Effect.gen(function* () {
-        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId, university.id);
         if (!plan.is_active) {
           return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
         }
@@ -1392,7 +1437,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchLevel = (params: UnitPlanLevelParams, payload: LevelPatch) =>
       Effect.gen(function* () {
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId, university.id);
         const levelId = yield* resolveLevelId(sql, planId, params.levelNumber);
         const values: unknown[] = [levelId];
         const assignments: string[] = [];
@@ -1422,13 +1468,14 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteLevel = (params: UnitPlanLevelParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const levelRows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT spl.id
            FROM public.study_plan_level spl
            JOIN public.study_plan sp ON sp.id = spl.study_plan_id
            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
-          [params.code, params.externalPlanId, params.levelNumber],
+           WHERE au.university_id = $4 AND au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
+          [params.code, params.externalPlanId, params.levelNumber, university.id],
         );
         if (!levelRows[0]) return;
         const levelId = Number(levelRows[0].id);
@@ -1452,6 +1499,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const levelRows = yield* sql.unsafe<{
           id: number | string;
           level_is_active: boolean;
@@ -1461,8 +1509,8 @@ export const catalogHandlers = HttpApiBuilder.group(
            FROM public.study_plan_level spl
            JOIN public.study_plan sp ON sp.id = spl.study_plan_id
            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-           WHERE au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
-          [params.code, params.externalPlanId, params.levelNumber],
+           WHERE au.university_id = $4 AND au.code = $1 AND sp.external_plan_id = $2 AND spl.level_number = $3`,
+          [params.code, params.externalPlanId, params.levelNumber, university.id],
         );
         if (!levelRows[0]) return [];
         if (!includeInactive && (!levelRows[0].level_is_active || !levelRows[0].plan_is_active)) {
@@ -1487,7 +1535,8 @@ export const catalogHandlers = HttpApiBuilder.group(
       courses: readonly LevelCourseInput[],
     ) =>
       Effect.gen(function* () {
-        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId, university.id);
         if (!plan.is_active) {
           return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
         }
@@ -1502,6 +1551,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           courses
             .filter((item) => item.courseId === undefined)
             .map((item) => item.courseCode ?? ""),
+          university.id,
         );
 
         const unique = new Map<
@@ -1541,8 +1591,8 @@ export const catalogHandlers = HttpApiBuilder.group(
               }>(
                 `SELECT id, code, is_active, default_credits, default_weekly_hours
                  FROM public.course
-                 WHERE id = ANY($1::bigint[])`,
-                [courseIds],
+                 WHERE university_id = $2 AND id = ANY($1::bigint[])`,
+                [courseIds, university.id],
               );
         const defaultsById = new Map(defaults.map((row) => [Number(row.id), row]));
         for (const courseId of courseIds) {
@@ -1619,7 +1669,8 @@ export const catalogHandlers = HttpApiBuilder.group(
       Effect.gen(function* () {
         const includeInactive = toBoolean(query.includeInactive);
         yield* assertInactiveAccess(includeInactive);
-        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const planId = yield* resolvePlanId(sql, params.code, params.externalPlanId, university.id);
         const rows = yield* sql.unsafe<RelationRow>(
           `${relationSelect} WHERE cr.study_plan_id = $1
              AND ($2::boolean IS TRUE OR cr.is_active = TRUE) ORDER BY cr.id`,
@@ -1630,7 +1681,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const replacePlanRelations = (params: UnitPlanParams, relations: readonly RelationInput[]) =>
       Effect.gen(function* () {
-        const plan = yield* lockPlan(sql, params.code, params.externalPlanId);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const plan = yield* lockPlan(sql, params.code, params.externalPlanId, university.id);
         if (!plan.is_active) {
           return yield* new WriteValidationError({ error: "El plan de estudios está inactivo" });
         }
@@ -1642,6 +1694,7 @@ export const catalogHandlers = HttpApiBuilder.group(
             relation.fromCourseId === undefined ? (relation.fromCourseCode ?? "") : "",
             relation.toCourseId === undefined ? (relation.toCourseCode ?? "") : "",
           ]),
+          university.id,
         );
 
         const unique = new Map<string, { fromId: number; toId: number; type: string }>();
@@ -1690,9 +1743,10 @@ export const catalogHandlers = HttpApiBuilder.group(
             id: number | string;
             code: string;
             is_active: boolean;
-          }>("SELECT id, code, is_active FROM public.course WHERE id = ANY($1::bigint[])", [
-            numericIds,
-          ]);
+          }>(
+            "SELECT id, code, is_active FROM public.course WHERE university_id = $2 AND id = ANY($1::bigint[])",
+            [numericIds, university.id],
+          );
           const byId = new Map(courseRows.map((row) => [Number(row.id), row]));
           for (const courseId of numericIds) {
             const row = byId.get(courseId);
@@ -1752,11 +1806,12 @@ export const catalogHandlers = HttpApiBuilder.group(
     // -------------------------------------------------------------------
     // Courses
     // -------------------------------------------------------------------
-    const createCourse = (payload: CourseCreate) =>
+    const createCourse = (shortName: string, payload: CourseCreate) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, shortName);
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
-          "SELECT id, is_active FROM public.course WHERE code = $1 FOR UPDATE",
-          [payload.code],
+          "SELECT id, is_active FROM public.course WHERE university_id = $2 AND code = $1 FOR UPDATE",
+          [payload.code, university.id],
         );
 
         if (existing[0]) {
@@ -1771,7 +1826,7 @@ export const catalogHandlers = HttpApiBuilder.group(
                  default_weekly_hours = COALESCE($4, default_weekly_hours),
                  is_active = TRUE, deactivated_at = NULL
              WHERE id = $1
-             RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+             RETURNING id, university_id, code, name, default_credits, default_weekly_hours, is_active`,
             [
               existing[0].id,
               payload.name,
@@ -1779,26 +1834,28 @@ export const catalogHandlers = HttpApiBuilder.group(
               payload.defaultWeeklyHours ?? null,
             ],
           );
-          return mapCourse(rows[0]);
+          return mapCourse({ ...rows[0], university_slug: university.slug });
         }
 
         const rows = yield* sql.unsafe<CourseRow>(
-          `INSERT INTO public.course (code, name, default_credits, default_weekly_hours)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+          `INSERT INTO public.course (university_id, code, name, default_credits, default_weekly_hours)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, university_id, code, name, default_credits, default_weekly_hours, is_active`,
           [
+            university.id,
             payload.code,
             payload.name,
             payload.defaultCredits ?? 0,
             payload.defaultWeeklyHours ?? 0,
           ],
         );
-        return mapCourse(rows[0]);
+        return mapCourse({ ...rows[0], university_slug: university.slug });
       });
 
     const patchCourse = (params: CodeParams, payload: CoursePatch) =>
       Effect.gen(function* () {
-        const values: unknown[] = [params.code];
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const values: unknown[] = [params.code, university.id];
         const assignments: string[] = [];
         if (payload.name !== undefined) {
           values.push(payload.name);
@@ -1822,21 +1879,22 @@ export const catalogHandlers = HttpApiBuilder.group(
         }
         const rows = yield* sql.unsafe<CourseRow>(
           `UPDATE public.course SET ${assignments.join(", ")}
-           WHERE code = $1
-           RETURNING id, code, name, default_credits, default_weekly_hours, is_active`,
+           WHERE code = $1 AND university_id = $2
+           RETURNING id, university_id, code, name, default_credits, default_weekly_hours, is_active`,
           values,
         );
         if (!rows[0]) {
           return yield* new WriteNotFoundError({ error: `Curso ${params.code} no encontrado` });
         }
-        return mapCourse(rows[0]);
+        return mapCourse({ ...rows[0], university_slug: university.slug });
       });
 
     const deleteCourse = (params: CodeParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
-          "SELECT id FROM public.course WHERE code = $1",
-          [params.code],
+          "SELECT id FROM public.course WHERE university_id = $2 AND code = $1",
+          [params.code, university.id],
         );
         if (!rows[0]) return;
 
@@ -1863,11 +1921,12 @@ export const catalogHandlers = HttpApiBuilder.group(
     // -------------------------------------------------------------------
     // Professors
     // -------------------------------------------------------------------
-    const createProfessor = (payload: ProfessorCreate) =>
+    const createProfessor = (shortName: string, payload: ProfessorCreate) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, shortName);
         const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
-          "SELECT id, is_active FROM public.professor WHERE full_name = $1 FOR UPDATE",
-          [payload.fullName],
+          "SELECT id, is_active FROM public.professor WHERE university_id = $2 AND full_name = $1 FOR UPDATE",
+          [payload.fullName, university.id],
         );
 
         if (existing[0]) {
@@ -1880,28 +1939,29 @@ export const catalogHandlers = HttpApiBuilder.group(
             `UPDATE public.professor
              SET is_active = TRUE, deactivated_at = NULL
              WHERE id = $1
-             RETURNING id, full_name, is_active`,
+             RETURNING id, university_id, full_name, is_active`,
             [existing[0].id],
           );
-          return mapProfessor(rows[0]);
+          return mapProfessor({ ...rows[0], university_slug: university.slug });
         }
 
         const rows = yield* sql.unsafe<ProfessorRow>(
-          `INSERT INTO public.professor (full_name)
-           VALUES ($1)
-           RETURNING id, full_name, is_active`,
-          [payload.fullName],
+          `INSERT INTO public.professor (university_id, full_name)
+           VALUES ($1, $2)
+           RETURNING id, university_id, full_name, is_active`,
+          [university.id, payload.fullName],
         );
-        return mapProfessor(rows[0]);
+        return mapProfessor({ ...rows[0], university_slug: university.slug });
       });
 
-    const findProfessorId = (idOrName: string) =>
+    const findProfessorId = (idOrName: string, universityId: number) =>
       Effect.gen(function* () {
         const rows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT id FROM public.professor
-           WHERE id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
-              OR full_name = $2`,
-          [idOrName, idOrName],
+           WHERE university_id = $3
+             AND (id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
+              OR full_name = $2)`,
+          [idOrName, idOrName, universityId],
         );
         if (!rows[0]) {
           return yield* new WriteNotFoundError({ error: "Profesor no encontrado" });
@@ -1911,26 +1971,29 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchProfessor = (params: ProfessorParams, payload: ProfessorPatch) =>
       Effect.gen(function* () {
-        const professorId = yield* findProfessorId(params.id);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const professorId = yield* findProfessorId(params.id, university.id);
         const active = payload.active ?? true;
         const rows = yield* sql.unsafe<ProfessorRow>(
           `UPDATE public.professor
            SET is_active = $2,
                deactivated_at = CASE WHEN $2::boolean THEN NULL ELSE NOW() END
            WHERE id = $1
-           RETURNING id, full_name, is_active`,
+           RETURNING id, university_id, full_name, is_active`,
           [professorId, active],
         );
-        return mapProfessor(rows[0]);
+        return mapProfessor({ ...rows[0], university_slug: university.slug });
       });
 
     const deleteProfessor = (params: ProfessorParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT id FROM public.professor
-           WHERE id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
-              OR full_name = $2`,
-          [params.id, params.id],
+           WHERE university_id = $3
+             AND (id = CASE WHEN $1 ~ '^[0-9]+$' THEN $1::bigint ELSE NULL END
+              OR full_name = $2)`,
+          [params.id, params.id, university.id],
         );
         if (!rows[0]) return;
         const professorId = Number(rows[0].id);
@@ -1948,11 +2011,83 @@ export const catalogHandlers = HttpApiBuilder.group(
       });
 
     // -------------------------------------------------------------------
+    // Academic modalities
+    // -------------------------------------------------------------------
+    const createModality = (shortName: string, payload: ModalityCreateItem) =>
+      Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, shortName);
+        const existing = yield* sql.unsafe<{ id: number | string; is_active: boolean }>(
+          "SELECT id, is_active FROM public.academic_modality WHERE university_id = $2 AND code = $1 FOR UPDATE",
+          [payload.code, university.id],
+        );
+
+        if (existing[0]) {
+          if (existing[0].is_active) {
+            return yield* new WriteConflictError({
+              error: `La modalidad ${payload.code} ya existe`,
+            });
+          }
+          const rows = yield* sql.unsafe<ModalityRow>(
+            `UPDATE public.academic_modality
+             SET name = $2, periods_per_year = $3, is_active = TRUE, deactivated_at = NULL
+             WHERE id = $1
+             RETURNING id, university_id, code, name, periods_per_year, is_active`,
+            [existing[0].id, payload.name, payload.periodsPerYear],
+          );
+          return mapModality(rows[0]);
+        }
+
+        const rows = yield* sql.unsafe<ModalityRow>(
+          `INSERT INTO public.academic_modality (university_id, code, name, periods_per_year)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, university_id, code, name, periods_per_year, is_active`,
+          [university.id, payload.code, payload.name, payload.periodsPerYear],
+        );
+        return mapModality(rows[0]);
+      });
+
+    const patchModality = (params: ModalityCodeParams, payload: ModalityPatch) =>
+      Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const values: unknown[] = [params.code, university.id];
+        const assignments: string[] = [];
+        if (payload.name !== undefined) {
+          values.push(payload.name);
+          assignments.push(`name = $${values.length}`);
+        }
+        if (payload.periodsPerYear !== undefined) {
+          values.push(payload.periodsPerYear);
+          assignments.push(`periods_per_year = $${values.length}`);
+        }
+        if (payload.active !== undefined) {
+          values.push(payload.active);
+          assignments.push(`is_active = $${values.length}`);
+          assignments.push(payload.active ? "deactivated_at = NULL" : "deactivated_at = NOW()");
+        }
+        if (assignments.length === 0) {
+          return yield* new WriteValidationError({ error: "Nada que actualizar" });
+        }
+        const rows = yield* sql.unsafe<ModalityRow>(
+          `UPDATE public.academic_modality SET ${assignments.join(", ")}
+           WHERE code = $1 AND university_id = $2
+           RETURNING id, university_id, code, name, periods_per_year, is_active`,
+          values,
+        );
+        if (!rows[0]) {
+          return yield* new WriteNotFoundError({
+            error: `Modalidad ${params.code} no encontrada`,
+          });
+        }
+        return mapModality(rows[0]);
+      });
+
+    // -------------------------------------------------------------------
     // Terms
     // -------------------------------------------------------------------
-    const createTerm = (payload: TermPayload) =>
+    const createTerm = (shortName: string, payload: TermPayload) =>
       Effect.gen(function* () {
-        const modality = yield* resolveModality(sql, payload.modality);
+        const university = yield* resolveUniversityBySlug(sql, shortName);
+        const modality = yield* resolveModality(sql, payload.modality, university.id);
 
         const existing = yield* sql.unsafe<{
           id: number | string;
@@ -1976,7 +2111,7 @@ export const catalogHandlers = HttpApiBuilder.group(
                WHERE id = $1
                RETURNING id, year, period_number, is_active, academic_modality_id
              )
-             SELECT updated.id, updated.year, am.code AS modality,
+             SELECT updated.id, am.university_id, updated.year, am.code AS modality,
                     am.name AS modality_name, am.periods_per_year,
                     updated.period_number AS period, updated.is_active
              FROM updated
@@ -1993,7 +2128,7 @@ export const catalogHandlers = HttpApiBuilder.group(
              VALUES ($1, $2, $3)
              RETURNING id, year, period_number, is_active, academic_modality_id
            )
-           SELECT inserted.id, inserted.year, am.code AS modality,
+           SELECT inserted.id, am.university_id, inserted.year, am.code AS modality,
                   am.name AS modality_name, am.periods_per_year,
                   inserted.period_number AS period, inserted.is_active
            FROM inserted
@@ -2005,7 +2140,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const getTerm = (params: TermPathParams) =>
       Effect.gen(function* () {
-        const row = yield* resolveTermByPath(sql, params);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const row = yield* resolveTermByPath(sql, params, university.id);
         if (!row.is_active) {
           return yield* new WriteNotFoundError({ error: "Periodo académico no encontrado" });
         }
@@ -2014,7 +2150,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchTerm = (params: TermPathParams, payload: TermPatch) =>
       Effect.gen(function* () {
-        const existing = yield* resolveTermByPath(sql, params);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const existing = yield* resolveTermByPath(sql, params, university.id);
         const values: unknown[] = [existing.id];
         const assignments: string[] = [];
         if (payload.active !== undefined) {
@@ -2029,18 +2166,19 @@ export const catalogHandlers = HttpApiBuilder.group(
           `UPDATE public.academic_term SET ${assignments.join(", ")} WHERE id = $1`,
           values,
         );
-        const row = yield* resolveTermByPath(sql, params);
+        const row = yield* resolveTermByPath(sql, params, university.id);
         return mapTerm(row);
       });
 
     const deleteTerm = (params: TermPathParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT at.id
            FROM public.academic_term at
            JOIN public.academic_modality am ON am.id = at.academic_modality_id
-           WHERE at.year = $1 AND am.code = $2 AND at.period_number = $3`,
-          [params.year, params.modality, params.period],
+           WHERE am.university_id = $4 AND at.year = $1 AND am.code = $2 AND at.period_number = $3`,
+          [params.year, params.modality, params.period, university.id],
         );
         if (!rows[0]) return;
         const termId = Number(rows[0].id);
@@ -2067,7 +2205,8 @@ export const catalogHandlers = HttpApiBuilder.group(
         if (includeInactive) {
           yield* assertInactiveAccess(true);
         }
-        const term = yield* resolveTermByPath(sql, params);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const term = yield* resolveTermByPath(sql, params, university.id);
 
         const rows = yield* sql.unsafe<EventRow>(
           `SELECT id, academic_term_id, type, name, starts_on, ends_on, is_active
@@ -2085,7 +2224,8 @@ export const catalogHandlers = HttpApiBuilder.group(
       payload: { type: string; name: string; startsOn: string; endsOn: string },
     ) =>
       Effect.gen(function* () {
-        const term = yield* resolveTermByPath(sql, params);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const term = yield* resolveTermByPath(sql, params, university.id);
         if (!term.is_active) {
           return yield* new WriteValidationError({
             error: "El periodo académico está inactivo",
@@ -2127,7 +2267,8 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const patchTermEvent = (params: TermEventPathParams, payload: TermEventPatch) =>
       Effect.gen(function* () {
-        const term = yield* resolveTermByPath(sql, params);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const term = yield* resolveTermByPath(sql, params, university.id);
         const values: unknown[] = [params.eventId, term.id];
         const assignments: string[] = [];
         if (payload.type !== undefined) {
@@ -2168,13 +2309,14 @@ export const catalogHandlers = HttpApiBuilder.group(
 
     const deleteTermEvent = (params: TermEventPathParams) =>
       Effect.gen(function* () {
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
         const rows = yield* sql.unsafe<{ id: number | string }>(
           `SELECT e.id
            FROM public.academic_term_event e
            JOIN public.academic_term at ON at.id = e.academic_term_id
            JOIN public.academic_modality am ON am.id = at.academic_modality_id
-           WHERE e.id = $1 AND at.year = $2 AND am.code = $3 AND at.period_number = $4`,
-          [params.eventId, params.year, params.modality, params.period],
+           WHERE e.id = $1 AND am.university_id = $5 AND at.year = $2 AND am.code = $3 AND at.period_number = $4`,
+          [params.eventId, params.year, params.modality, params.period, university.id],
         );
         if (!rows[0]) return;
         yield* sql.unsafe(
@@ -2189,23 +2331,25 @@ export const catalogHandlers = HttpApiBuilder.group(
     // Endpoint wiring
     // -------------------------------------------------------------------
     return handlers
-      .handle("createCampus", ({ payload }) =>
+      .handle("createCampus", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
-          return yield* runBatch(sql, payload, "/campuses", createCampus);
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/campuses", (item) =>
+            createCampus(params.shortName, item),
+          );
         }),
       )
-      .handle("updateCampuses", ({ payload }) =>
+      .handle("updateCampuses", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/campuses", (item) =>
-            patchCampus({ code: item.code }, item),
+            patchCampus({ shortName: params.shortName, code: item.code }, item),
           );
         }),
       )
       .handle("updateCampus", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/campuses/${params.code}`, (item) =>
             patchCampus(params, item),
           );
@@ -2213,14 +2357,14 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteCampus", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteCampus(params)), "/campuses");
         }),
       )
       .handle("listRooms", ({ params, query }) => mapReadErrors(listRooms(params, query)))
       .handle("createRoom", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
             createRoom(params, item),
           );
@@ -2228,15 +2372,23 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("updateRooms", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
-            patchRoom({ code: params.code, building: item.building, number: item.number }, item),
+            patchRoom(
+              {
+                shortName: params.shortName,
+                code: params.code,
+                building: item.building,
+                number: item.number,
+              },
+              item,
+            ),
           );
         }),
       )
       .handle("updateRoom", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/campuses/${params.code}/rooms`, (item) =>
             patchRoom(params, item),
           );
@@ -2244,27 +2396,29 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteRoom", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteRoom(params)), "/rooms");
         }),
       )
-      .handle("createAcademicUnit", ({ payload }) =>
+      .handle("createAcademicUnit", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
-          return yield* runBatch(sql, payload, "/academicunits", createUnit);
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/academicunits", (item) =>
+            createUnit(params.shortName, item),
+          );
         }),
       )
-      .handle("updateAcademicUnits", ({ payload }) =>
+      .handle("updateAcademicUnits", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/academicunits", (item) =>
-            patchUnit({ code: item.code }, item),
+            patchUnit({ shortName: params.shortName, code: item.code }, item),
           );
         }),
       )
       .handle("updateAcademicUnit", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/academicunits/${params.code}`, (item) =>
             patchUnit(params, item),
           );
@@ -2272,7 +2426,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteAcademicUnit", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteUnit(params)), "/academicunits");
         }),
       )
@@ -2281,7 +2435,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("replaceUnitCampuses", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(
             sql.withTransaction(replaceUnitCampuses(params, payload)),
             "/academicunits/campuses",
@@ -2291,23 +2445,30 @@ export const catalogHandlers = HttpApiBuilder.group(
       .handle("listStudyPlans", ({ params, query }) => mapReadErrors(listStudyPlans(params, query)))
       .handle("createStudyPlan", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/academicunits/${params.code}/studyplans`, (item) =>
-            createStudyPlan(params.code, item),
+            createStudyPlan(params, item),
           );
         }),
       )
       .handle("updateStudyPlans", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/academicunits/${params.code}/studyplans`, (item) =>
-            patchStudyPlan({ code: params.code, externalPlanId: item.externalPlanId }, item),
+            patchStudyPlan(
+              {
+                shortName: params.shortName,
+                code: params.code,
+                externalPlanId: item.externalPlanId,
+              },
+              item,
+            ),
           );
         }),
       )
       .handle("updateStudyPlan", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(
             sql,
             payload,
@@ -2318,7 +2479,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteStudyPlan", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteStudyPlan(params)), "/studyplans");
         }),
       )
@@ -2327,7 +2488,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("replacePlanCampuses", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(
             sql.withTransaction(replacePlanCampuses(params, payload)),
             "/studyplans/campuses",
@@ -2337,13 +2498,13 @@ export const catalogHandlers = HttpApiBuilder.group(
       .handle("listLevels", ({ params, query }) => mapReadErrors(listLevels(params, query)))
       .handle("createLevel", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/levels", (item) => createLevel(params, item));
         }),
       )
       .handle("updateLevels", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/levels", (item) =>
             patchLevel({ ...params, levelNumber: item.levelNumber }, item),
           );
@@ -2351,13 +2512,13 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("updateLevel", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/levels", (item) => patchLevel(params, item));
         }),
       )
       .handle("deleteLevel", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteLevel(params)), "/levels");
         }),
       )
@@ -2366,7 +2527,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("replaceLevelCourses", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(
             sql.withTransaction(replaceLevelCourses(params, payload)),
             "/levels/courses",
@@ -2378,30 +2539,32 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("replacePlanRelations", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(
             sql.withTransaction(replacePlanRelations(params, payload)),
             "/relations",
           );
         }),
       )
-      .handle("createCourse", ({ payload }) =>
+      .handle("createCourse", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
-          return yield* runBatch(sql, payload, "/courses", createCourse);
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/courses", (item) =>
+            createCourse(params.shortName, item),
+          );
         }),
       )
-      .handle("updateCourses", ({ payload }) =>
+      .handle("updateCourses", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/courses", (item) =>
-            patchCourse({ code: item.code }, item),
+            patchCourse({ shortName: params.shortName, code: item.code }, item),
           );
         }),
       )
       .handle("updateCourse", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/courses/${params.code}`, (item) =>
             patchCourse(params, item),
           );
@@ -2409,19 +2572,21 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteCourse", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteCourse(params)), "/courses");
         }),
       )
-      .handle("createProfessor", ({ payload }) =>
+      .handle("createProfessor", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
-          return yield* runBatch(sql, payload, "/professors", createProfessor);
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/professors", (item) =>
+            createProfessor(params.shortName, item),
+          );
         }),
       )
-      .handle("updateProfessors", ({ payload }) =>
+      .handle("updateProfessors", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/professors", (item) => {
             const id = item.id !== undefined ? String(item.id) : item.fullName;
             if (!id) {
@@ -2431,13 +2596,13 @@ export const catalogHandlers = HttpApiBuilder.group(
                 }),
               );
             }
-            return patchProfessor({ id }, item);
+            return patchProfessor({ shortName: params.shortName, id }, item);
           });
         }),
       )
       .handle("updateProfessor", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, `/professors/${params.id}`, (item) =>
             patchProfessor(params, item),
           );
@@ -2445,41 +2610,75 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteProfessor", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteProfessor(params)), "/professors");
         }),
       )
-      .handle("createTerm", ({ payload }) =>
+      .handle("createModality", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
-          return yield* runBatch(sql, payload, "/terms", createTerm);
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/modalities", (item) =>
+            createModality(params.shortName, item),
+          );
         }),
       )
-      .handle("updateTerms", ({ payload }) =>
+      .handle("updateModalities", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/modalities", (item) =>
+            patchModality({ shortName: params.shortName, code: item.code }, item),
+          );
+        }),
+      )
+      .handle("updateModality", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, `/modalities/${params.code}`, (item) =>
+            patchModality(params, item),
+          );
+        }),
+      )
+      .handle("createTerm", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/terms", (item) =>
-            patchTerm({ year: item.year, modality: item.modality, period: item.period }, item),
+            createTerm(params.shortName, item),
+          );
+        }),
+      )
+      .handle("updateTerms", ({ params, payload }) =>
+        Effect.gen(function* () {
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
+          return yield* runBatch(sql, payload, "/terms", (item) =>
+            patchTerm(
+              {
+                shortName: params.shortName,
+                year: item.year,
+                modality: item.modality,
+                period: item.period,
+              },
+              item,
+            ),
           );
         }),
       )
       .handle("getTerm", ({ params }) => mapReadErrors(getTerm(params)))
       .handle("updateTerm", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(sql.withTransaction(patchTerm(params, payload)), "/terms");
         }),
       )
       .handle("deleteTerm", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteTerm(params)), "/terms");
         }),
       )
       .handle("listTermEvents", ({ params, query }) => mapReadErrors(listTermEvents(params, query)))
       .handle("createTermEvent", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/terms/events", (item) =>
             createTermEvent(params, item),
           );
@@ -2487,7 +2686,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("updateTermEvents", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* runBatch(sql, payload, "/terms/events", (item) =>
             patchTermEvent({ ...params, eventId: item.eventId }, item),
           );
@@ -2495,7 +2694,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("updateTermEvent", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           return yield* mapTransaction(
             sql.withTransaction(patchTermEvent(params, payload)),
             "/terms/events",
@@ -2504,7 +2703,7 @@ export const catalogHandlers = HttpApiBuilder.group(
       )
       .handle("deleteTermEvent", ({ params }) =>
         Effect.gen(function* () {
-          yield* requireWrite("catalog");
+          yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteTermEvent(params)), "/terms/events");
         }),
       );

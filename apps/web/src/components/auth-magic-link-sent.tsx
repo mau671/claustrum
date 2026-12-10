@@ -15,6 +15,7 @@ import { normalizeAuthError } from "@/lib/auth/auth-error-messages";
 import { signIn } from "@/lib/auth/client";
 import { isDisposableEmail, normalizeEmail, suggestEmailCorrection } from "@/lib/email-validation";
 import { useAuthCallbackError } from "@/lib/hooks/use-auth-callback-error";
+import { useUniversityEmailDomains } from "@/lib/hooks/use-queries";
 import { useSessionStorageValue } from "@/lib/hooks/use-session-storage";
 
 const RESEND_SECONDS = 30;
@@ -56,6 +57,7 @@ export function AuthMagicLinkSentPage() {
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const callbackError = useAuthCallbackError();
+  const universityEmailDomains = useUniversityEmailDomains();
 
   useEffect(() => {
     if (mode !== "sent" || secondsLeft <= 0) return;
@@ -70,7 +72,7 @@ export function AuthMagicLinkSentPage() {
       return;
     }
 
-    if (isDisposableEmail(trimmedEmail)) {
+    if (isDisposableEmail(trimmedEmail, universityEmailDomains)) {
       setErrorMessage("No se permiten correos electrónicos temporales o desechables.");
       return;
     }
@@ -159,11 +161,12 @@ function RequestState({
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
 }) {
   const [suggestedEmail, setSuggestedEmail] = useState<string | null>(null);
+  const universityEmailDomains = useUniversityEmailDomains();
 
   const onEmailBlur = () => {
     const trimmed = email.trim();
     if (trimmed && /^\S+@\S+\.\S+$/.test(trimmed)) {
-      const suggestion = suggestEmailCorrection(trimmed);
+      const suggestion = suggestEmailCorrection(trimmed, universityEmailDomains);
       setSuggestedEmail(suggestion);
     } else {
       setSuggestedEmail(null);

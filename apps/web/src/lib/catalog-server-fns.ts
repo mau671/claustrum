@@ -1,13 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { apiClient } from "@/lib/api/client";
-
-const MAIN_CAMPUS_CODES = new Set(["AL", "CA", "LM", "SC", "SJ"]);
+import { sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
 
 export interface UniversityItem {
   id: number;
   name: string;
   short_name: string;
+  slug?: string;
+  domains?: string[];
+  email_domains?: string[];
+  emailDomains?: string[];
 }
 
 export interface CampusItem {
@@ -15,6 +18,7 @@ export interface CampusItem {
   university_id: number;
   code: string;
   name: string;
+  main: boolean;
 }
 
 export interface AcademicUnitItem {
@@ -27,7 +31,7 @@ export interface AcademicUnitItem {
 export interface StudyPlanItem {
   id: number;
   academic_unit_id: number;
-  external_plan_id: number;
+  external_plan_id: string;
   name: string;
   academic_degree: string;
   modality_name?: string;
@@ -69,7 +73,7 @@ export const getCampusesServerFn = createServerFn({ method: "GET" })
   .handler(async ({ data: universityId }) => {
     return withCache(`campuses-${universityId}`, async () => {
       const data = await apiClient<CampusItem[]>(`/campuses?universityId=${universityId}`);
-      return (data ?? []).filter((c) => MAIN_CAMPUS_CODES.has(c.code));
+      return data ?? [];
     });
   });
 
@@ -87,11 +91,7 @@ export const getStudyPlansServerFn = createServerFn({ method: "GET" })
   .handler(async ({ data: academicUnitId }) => {
     return withCache(`study-plans-${academicUnitId}`, async () => {
       const data = await apiClient<StudyPlanItem[]>(`/studyplans?academicUnitId=${academicUnitId}`);
-      return (data ?? []).sort(
-        (a, b) =>
-          Number(b.external_plan_id ?? b.id) - Number(a.external_plan_id ?? a.id) ||
-          Number(b.id) - Number(a.id),
-      );
+      return sortStudyPlansByExternalIdDesc(data ?? []);
     });
   });
 

@@ -10,25 +10,16 @@ import {
   appStateQueryOptions,
 } from "@/lib/hooks/use-queries";
 import { buildSeoMeta } from "@/lib/seo";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 
 import {
-  hasLegacyPaddedGroupCodes,
+  hasLegacyPaddedGroupNumbers,
   hasLegacyScheduleSearchParams,
   parseScheduleSearch,
-  SCHEDULE_DEFAULT_UNIVERSITY_ID,
   toScheduleUrlSearch,
 } from "./-schedule-search";
 
 export const Route = createFileRoute("/schedule/")({
-  head: () =>
-    buildSeoMeta({
-      title: "Generador de horarios para el TEC | Claustrum",
-      description:
-        "Creador de horarios interactivo para estudiantes del Tecnológico de Costa Rica (ITCR). Arma tu semestre, compara opciones de cursos y planifica tu matrícula.",
-      breadcrumbName: "Horarios",
-      urlPath: "/schedule",
-      image: "/og/og-schedule.png",
-    }),
   validateSearch: parseScheduleSearch,
   search: {
     middlewares: [
@@ -38,15 +29,14 @@ export const Route = createFileRoute("/schedule/")({
   beforeLoad: ({ search, location, context: { queryClient } }) => {
     const needsSearchNormalization =
       hasLegacyScheduleSearchParams(location.searchStr) ||
-      hasLegacyPaddedGroupCodes(location.searchStr) ||
-      (search.university !== undefined && search.university !== SCHEDULE_DEFAULT_UNIVERSITY_ID);
+      hasLegacyPaddedGroupNumbers(location.searchStr);
 
     if (needsSearchNormalization) {
       throw redirect({
         to: "/schedule",
         search: {
           ...search,
-          university: undefined,
+          university: search.university,
         },
         replace: true,
       });
@@ -54,7 +44,7 @@ export const Route = createFileRoute("/schedule/")({
 
     const hasMeaningfulSearch =
       !!search.campus || !!search.career || !!search.plan || !!search.term;
-    if (!hasMeaningfulSearch) {
+    if (!hasMeaningfulSearch && search.university === undefined) {
       const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
       const profile = appState?.profileContext;
 
@@ -63,6 +53,11 @@ export const Route = createFileRoute("/schedule/")({
           to: "/schedule",
           search: {
             ...search,
+            university:
+              profile.defaultUniversityId ??
+              profile.default_university_id ??
+              profile.university_id ??
+              undefined,
             campus: profile.campus_id ?? undefined,
             career: profile.academic_unit_id ?? undefined,
             plan: profile.study_plan_id ?? undefined,
@@ -83,8 +78,16 @@ export const Route = createFileRoute("/schedule/")({
     showAll: search.showAll,
   }),
   loader: async ({ context: { queryClient }, deps }) => {
-    const u = deps.university ?? SCHEDULE_DEFAULT_UNIVERSITY_ID;
-    const promises: Promise<unknown>[] = [queryClient.ensureQueryData(universitiesQueryOptions())];
+    const universities = await queryClient.ensureQueryData(universitiesQueryOptions());
+    const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
+    const profile = appState?.profileContext ?? null;
+    const defaultUniversityId = resolveDefaultUniversityId(profile, universities, {
+      email: appState?.user?.email ?? null,
+      fallbackToFirst: true,
+    });
+    const u = deps.university ?? defaultUniversityId;
+    const university = universities.find((item) => item.id === u) ?? null;
+    const promises: Promise<unknown>[] = [];
 
     if (u) {
       promises.push(queryClient.ensureQueryData(campusesQueryOptions(u)));
@@ -102,7 +105,6 @@ export const Route = createFileRoute("/schedule/")({
     }
 
     if (deps.campus && deps.term) {
-      const appState = queryClient.getQueryData(appStateQueryOptions().queryKey);
       const userId = appState?.user?.id ?? null;
       promises.push(
         queryClient.ensureQueryData(
@@ -120,5 +122,26 @@ export const Route = createFileRoute("/schedule/")({
     }
 
     await Promise.all(promises);
+    return {
+      universityId: u ?? null,
+      universityName: university?.name ?? null,
+      universityShortName: university?.short_name ?? null,
+    };
+  },
+  head: (ctx) => {
+    const shortName = ctx.loaderData?.universityShortName;
+    const universityName = ctx.loaderData?.universityName;
+    const place = shortName
+      ? ` en ${shortName}`
+      : universityName
+        ? ` en ${universityName}`
+        : " en Costa Rica";
+    return buildSeoMeta({
+      title: `Generador de horarios${place} | Claustrum`,
+      description: `Creador de horarios interactivo${place}. Arma tu semestre, compara opciones de cursos y planifica tu matrícula.`,
+      breadcrumbName: "Horarios",
+      urlPath: "/schedule",
+      image: "/og/og-schedule.png",
+    });
   },
 });

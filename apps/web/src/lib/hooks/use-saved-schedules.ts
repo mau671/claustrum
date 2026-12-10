@@ -16,7 +16,8 @@ export type SavedScheduleItem = {
   course_offering_group_id: number;
   course_code?: string;
   campus_id?: number | null;
-  group_code?: string;
+  group_number?: number;
+  groupNumber?: number;
 };
 
 export function useSavedSchedules(userId: string | null) {
@@ -40,7 +41,7 @@ export function useSaveSchedule() {
       groupLookups: Array<{
         courseCode: string;
         campusId: number | null;
-        groupCode: string;
+        groupNumber: number;
       }>;
     }) => {
       return apiClient<SavedSchedule>("/schedules", {

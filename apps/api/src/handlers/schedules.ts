@@ -11,6 +11,7 @@ import {
   Unauthorized,
 } from "../domain/Schedules";
 import { Database } from "../services/Database";
+import { universityIdForCampus, universityIdForTerm } from "./referenceSupport";
 import { loadTermSummaries } from "./termSupport";
 
 export const schedulesHandlers = HttpApiBuilder.group(
@@ -26,6 +27,11 @@ export const schedulesHandlers = HttpApiBuilder.group(
           const userId = Option.isSome(userOpt) && userOpt.value ? userOpt.value.id : null;
           const includeOtherCampuses = query.otherCampuses === "true";
           const showAllCourses = userId ? query.showAll !== "false" : true;
+
+          const campusUniversityId = yield* universityIdForCampus(sql, query.campusId).pipe(
+            Effect.orDie,
+          );
+          const universityId = query.universityId ?? campusUniversityId;
 
           const res = yield* sql
             .unsafe<{
@@ -44,7 +50,7 @@ export const schedulesHandlers = HttpApiBuilder.group(
               level_number?: string | number | null;
               level_label?: string | null;
               sort_order?: string | number | null;
-            }>("SELECT * FROM public.get_schedule_courses($1, $2, $3, $4, $5, $6, $7)", [
+            }>("SELECT * FROM public.get_schedule_courses($1, $2, $3, $4, $5, $6, $7, $8)", [
               userId,
               query.termId,
               query.campusId,
@@ -52,6 +58,7 @@ export const schedulesHandlers = HttpApiBuilder.group(
               query.careerId ?? null,
               includeOtherCampuses,
               showAllCourses,
+              universityId,
             ])
             .pipe(Effect.orDie);
 
@@ -138,6 +145,7 @@ export const schedulesHandlers = HttpApiBuilder.group(
             });
           }
 
+          const universityId = yield* universityIdForTerm(sql, academicTermId).pipe(Effect.orDie);
           const res = yield* sql
             .unsafe<{
               id: string | number;
@@ -145,11 +153,12 @@ export const schedulesHandlers = HttpApiBuilder.group(
               academic_term_id: string | number;
               created_at: string;
               updated_at: string;
-            }>("SELECT * FROM public.save_user_schedule($1, $2, $3, $4::jsonb)", [
+            }>("SELECT * FROM public.save_user_schedule($1, $2, $3, $4::jsonb, $5)", [
               user.id,
               payload.name,
               academicTermId,
               JSON.stringify(payload.groupLookups),
+              universityId,
             ])
             .pipe(Effect.orDie);
 
@@ -230,7 +239,7 @@ export const schedulesHandlers = HttpApiBuilder.group(
               course_offering_group_id: string | number;
               course_code: string;
               campus_id?: string | number | null;
-              group_code: string;
+              group_number: string | number;
             }>(
               `SELECT
                  ssi.id,
@@ -238,7 +247,7 @@ export const schedulesHandlers = HttpApiBuilder.group(
                  ssi.course_offering_group_id,
                  c.code AS course_code,
                  co.campus_id,
-                 cog.group_code::text AS group_code
+                 cog.group_number
                FROM public.saved_schedule_item ssi
                JOIN public.course_offering_group cog ON cog.id = ssi.course_offering_group_id
                JOIN public.course_offering co ON co.id = cog.course_offering_id
@@ -256,7 +265,8 @@ export const schedulesHandlers = HttpApiBuilder.group(
             course_code: r.course_code,
             campus_id:
               r.campus_id !== null && r.campus_id !== undefined ? Number(r.campus_id) : null,
-            group_code: r.group_code,
+            group_number: Number(r.group_number),
+            groupNumber: Number(r.group_number),
           }));
         }),
 

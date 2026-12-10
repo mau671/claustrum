@@ -19,6 +19,7 @@ import {
   OfferingUpdateBatch,
   ProfessorCreateBatch,
   ProfessorResponse,
+  UniversitySlugParams,
   WriteErrors,
 } from "../domain/Writes";
 
@@ -32,103 +33,145 @@ export class OfferingsApiGroup extends HttpApiGroup.make("offerings").add(
     success: Schema.Array(OfferingResponse),
     error: errors,
   }),
-  HttpApiEndpoint.post("create", "/offerings", {
+  HttpApiEndpoint.post("create", "/universities/:shortName/offerings", {
+    params: UniversitySlugParams,
     payload: OfferingCreateBatch,
     success: oneOrMany(OfferingResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateOfferings", "/offerings", {
+  HttpApiEndpoint.patch("updateOfferings", "/universities/:shortName/offerings", {
+    params: UniversitySlugParams,
     payload: OfferingUpdateBatch,
     success: oneOrMany(OfferingResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("update", "/offerings/:id", {
+  HttpApiEndpoint.patch("update", "/universities/:shortName/offerings/:id", {
     params: OfferingIdParams,
     payload: OfferingPatchBatch,
     success: oneOrMany(OfferingResponse),
     error: errors,
   }),
-  HttpApiEndpoint.delete("remove", "/offerings/:id", {
+  HttpApiEndpoint.delete("remove", "/universities/:shortName/offerings/:id", {
     params: OfferingIdParams,
     error: errors,
   }),
 
-  HttpApiEndpoint.get("listGroups", "/offerings/:id/groups", {
+  HttpApiEndpoint.get("listGroups", "/universities/:shortName/offerings/:id/groups", {
     params: OfferingIdParams,
     query: IncludeInactiveQuery,
     success: Schema.Array(GroupResponse),
     error: errors,
   }),
-  HttpApiEndpoint.post("createGroup", "/offerings/:id/groups", {
+  HttpApiEndpoint.post("createGroup", "/universities/:shortName/offerings/:id/groups", {
     params: OfferingIdParams,
     payload: GroupCreateBatch,
     success: oneOrMany(GroupResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateGroups", "/offerings/:id/groups", {
+  HttpApiEndpoint.patch("updateGroups", "/universities/:shortName/offerings/:id/groups", {
     params: OfferingIdParams,
     payload: GroupUpdateBatch,
     success: oneOrMany(GroupResponse),
     error: errors,
   }),
-  HttpApiEndpoint.patch("updateGroup", "/offerings/:id/groups/:groupCode", {
-    params: GroupParams,
-    payload: GroupPatchBatch,
-    success: oneOrMany(GroupResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("deleteGroup", "/offerings/:id/groups/:groupCode", {
-    params: GroupParams,
-    error: errors,
-  }),
+  HttpApiEndpoint.patch(
+    "updateGroup",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber",
+    {
+      params: GroupParams,
+      payload: GroupPatchBatch,
+      success: oneOrMany(GroupResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "deleteGroup",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber",
+    {
+      params: GroupParams,
+      error: errors,
+    },
+  ),
 
-  HttpApiEndpoint.get("listGroupProfessors", "/offerings/:id/groups/:groupCode/professors", {
-    params: GroupParams,
-    query: IncludeInactiveQuery,
-    success: Schema.Array(ProfessorResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.post("addGroupProfessors", "/offerings/:id/groups/:groupCode/professors", {
-    params: GroupParams,
-    payload: ProfessorCreateBatch,
-    success: Schema.Array(ProfessorResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.put("replaceGroupProfessors", "/offerings/:id/groups/:groupCode/professors", {
-    params: GroupParams,
-    payload: ProfessorCreateBatch,
-    success: Schema.Array(ProfessorResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("removeGroupProfessors", "/offerings/:id/groups/:groupCode/professors", {
-    params: GroupParams,
-    payload: ProfessorCreateBatch,
-    success: Schema.Array(ProfessorResponse),
-    error: errors,
-  }),
+  HttpApiEndpoint.get(
+    "listGroupProfessors",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/professors",
+    {
+      params: GroupParams,
+      query: IncludeInactiveQuery,
+      success: Schema.Array(ProfessorResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.post(
+    "addGroupProfessors",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/professors",
+    {
+      params: GroupParams,
+      payload: ProfessorCreateBatch,
+      success: Schema.Array(ProfessorResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.put(
+    "replaceGroupProfessors",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/professors",
+    {
+      params: GroupParams,
+      payload: ProfessorCreateBatch,
+      success: Schema.Array(ProfessorResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "removeGroupProfessors",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/professors",
+    {
+      params: GroupParams,
+      payload: ProfessorCreateBatch,
+      success: Schema.Array(ProfessorResponse),
+      error: errors,
+    },
+  ),
 
-  HttpApiEndpoint.get("listGroupMeetings", "/offerings/:id/groups/:groupCode/meetings", {
-    params: GroupParams,
-    query: IncludeInactiveQuery,
-    success: Schema.Array(MeetingResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.post("addGroupMeetings", "/offerings/:id/groups/:groupCode/meetings", {
-    params: GroupParams,
-    payload: MeetingCreateBatch,
-    success: Schema.Array(MeetingResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.put("replaceGroupMeetings", "/offerings/:id/groups/:groupCode/meetings", {
-    params: GroupParams,
-    payload: MeetingCreateBatch,
-    success: Schema.Array(MeetingResponse),
-    error: errors,
-  }),
-  HttpApiEndpoint.delete("removeGroupMeetings", "/offerings/:id/groups/:groupCode/meetings", {
-    params: GroupParams,
-    payload: MeetingCreateBatch,
-    success: Schema.Array(MeetingResponse),
-    error: errors,
-  }),
+  HttpApiEndpoint.get(
+    "listGroupMeetings",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/meetings",
+    {
+      params: GroupParams,
+      query: IncludeInactiveQuery,
+      success: Schema.Array(MeetingResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.post(
+    "addGroupMeetings",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/meetings",
+    {
+      params: GroupParams,
+      payload: MeetingCreateBatch,
+      success: Schema.Array(MeetingResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.put(
+    "replaceGroupMeetings",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/meetings",
+    {
+      params: GroupParams,
+      payload: MeetingCreateBatch,
+      success: Schema.Array(MeetingResponse),
+      error: errors,
+    },
+  ),
+  HttpApiEndpoint.delete(
+    "removeGroupMeetings",
+    "/universities/:shortName/offerings/:id/groups/:groupNumber/meetings",
+    {
+      params: GroupParams,
+      payload: MeetingCreateBatch,
+      success: Schema.Array(MeetingResponse),
+      error: errors,
+    },
+  ),
 ) {}

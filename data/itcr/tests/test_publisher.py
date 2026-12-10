@@ -5,7 +5,9 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from src.publisher.publisher import Publisher
+from claustrum_publisher.publisher import Publisher
+
+PREFIX = "/universities/itcr"
 
 
 class FakeClient:
@@ -53,6 +55,7 @@ def catalog_snapshot(*, coverage: list[dict[str, Any]] | None = None, offerings:
     return {
         "generatedAt": "2026-01-01T00:00:00Z",
         "snapshotSha256": "",
+        "university": "itcr",
         "registry": {
             "campuses": [{"code": "CA", "name": "CENTRAL", "units": ["AE"]}],
             "modalities": [{"code": "S", "periods": 2}],
@@ -78,24 +81,26 @@ def catalog_snapshot(*, coverage: list[dict[str, Any]] | None = None, offerings:
 class PublisherCatalogTests(unittest.TestCase):
     def test_catalog_is_published_in_dependency_order(self) -> None:
         client = FakeClient()
-        publisher = Publisher(client, dry_run=False)
+        publisher = Publisher(client, university="itcr", dry_run=False)
         publisher.publish_catalog(catalog_snapshot())
 
         paths = [path for _, path, _ in client.writes]
         self.assertEqual(
             paths,
             [
-                "/campuses",
-                "/academicunits",
-                "/terms",
-                "/courses",
-                "/academicunits/AE/campuses",
+                f"{PREFIX}/campuses",
+                f"{PREFIX}/academicunits",
+                f"{PREFIX}/modalities",
+                f"{PREFIX}/terms",
+                f"{PREFIX}/courses",
+                f"{PREFIX}/academicunits/AE/campuses",
             ],
         )
         self.assertEqual(client.writes[0][2][0]["code"], "CA")
         self.assertEqual(client.writes[1][2][0]["name"], "ESCUELA")
-        self.assertEqual(client.writes[3][2][0]["code"], "AE1219")
-        self.assertEqual(client.writes[4][2], ["CA"])
+        self.assertEqual(client.writes[2][2][0]["periodsPerYear"], 2)
+        self.assertEqual(client.writes[4][2][0]["code"], "AE1219")
+        self.assertEqual(client.writes[5][2], ["CA"])
 
 
 class PublisherGuardrailTests(unittest.TestCase):
@@ -109,7 +114,7 @@ class PublisherGuardrailTests(unittest.TestCase):
             }
         ]
         client = FakeClient()
-        publisher = Publisher(client, dry_run=False)
+        publisher = Publisher(client, university="itcr", dry_run=False)
         report = publisher.publish_offering(catalog_snapshot(coverage=coverage))
         self.assertEqual(client.writes, [])
         self.assertEqual(len(report.coverage_gaps), 1)
@@ -158,8 +163,8 @@ class PublisherGuardrailTests(unittest.TestCase):
                 for code in range(1, 61)
             ],
         }
-        client = FakeClient({"/offerings": [existing]})
-        publisher = Publisher(client, dry_run=False)
+        client = FakeClient({f"{PREFIX}/offerings": [existing]})
+        publisher = Publisher(client, university="itcr", dry_run=False)
         report = publisher.publish_offering(
             catalog_snapshot(coverage=coverage, offerings=[desired])
         )
@@ -190,7 +195,7 @@ class PublisherGuardrailTests(unittest.TestCase):
             "groups": [],
         }
         client = FakeClient()
-        publisher = Publisher(client, dry_run=True)
+        publisher = Publisher(client, university="itcr", dry_run=True)
         report = publisher.publish_offering(
             catalog_snapshot(coverage=coverage, offerings=[desired])
         )
@@ -204,7 +209,7 @@ class PublisherCatalogPlanTests(unittest.TestCase):
         snapshot["catalog"]["plans"] = [
             {
                 "unit": "AE",
-                "externalPlanId": 412,
+                "externalPlanId": "412",
                 "name": "INGENIERIA",
                 "modality": "S",
                 "academicDegree": "BACHILLERATO UNIVERSITARIO",
@@ -230,29 +235,41 @@ class PublisherCatalogPlanTests(unittest.TestCase):
             }
         ]
         client = FakeClient()
-        publisher = Publisher(client, dry_run=False)
+        publisher = Publisher(client, university="itcr", dry_run=False)
         publisher.publish_catalog(snapshot)
 
         writes = {(kind, path): payload for kind, path, payload in client.writes}
         self.assertEqual(
-            writes[("POST_BATCH", "/academicunits/AE/studyplans")][0][
+            writes[("POST_BATCH", f"{PREFIX}/academicunits/AE/studyplans")][0][
+                "externalPlanId"
+            ],
+            "412",
+        )
+        self.assertEqual(
+            writes[("POST_BATCH", f"{PREFIX}/academicunits/AE/studyplans")][0][
+                "modality"
+            ],
+            "S",
+        )
+        self.assertEqual(
+            writes[("POST_BATCH", f"{PREFIX}/academicunits/AE/studyplans")][0][
                 "firstLevelNumber"
             ],
             1,
         )
         self.assertEqual(
-            writes[("PUT", "/academicunits/AE/studyplans/412/campuses")],
+            writes[("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/campuses")],
             ["CA"],
         )
         self.assertEqual(
-            writes[("POST_BATCH", "/academicunits/AE/studyplans/412/levels")],
+            writes[("POST_BATCH", f"{PREFIX}/academicunits/AE/studyplans/412/levels")],
             [{"levelNumber": 1, "levelLabel": "NIVEL 1"}],
         )
         self.assertEqual(
             writes[
                 (
                     "PUT",
-                    "/academicunits/AE/studyplans/412/levels/1/courses",
+                    f"{PREFIX}/academicunits/AE/studyplans/412/levels/1/courses",
                 )
             ],
             [
@@ -265,7 +282,7 @@ class PublisherCatalogPlanTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            writes[("PUT", "/academicunits/AE/studyplans/412/relations")],
+            writes[("PUT", f"{PREFIX}/academicunits/AE/studyplans/412/relations")],
             [
                 {
                     "fromCourseCode": "AE1219",
@@ -347,23 +364,23 @@ class PublisherOfferingApplyTests(unittest.TestCase):
                 },
             ],
         }
-        client = FakeClient({"/offerings": [existing]})
-        publisher = Publisher(client, dry_run=False)
+        client = FakeClient({f"{PREFIX}/offerings": [existing]})
+        publisher = Publisher(client, university="itcr", dry_run=False)
         publisher.publish_offering(
             catalog_snapshot(coverage=coverage, offerings=[desired])
         )
 
         writes = {(kind, path): payload for kind, path, payload in client.writes}
         self.assertEqual(
-            writes[("PATCH", "/offerings/10/groups/1")],
+            writes[("PATCH", f"{PREFIX}/offerings/10/groups/1")],
             {"groupType": "REGULAR", "capacity": 35},
         )
         self.assertEqual(
-            writes[("POST_BATCH", "/offerings/10/groups/1/professors")],
+            writes[("POST_BATCH", f"{PREFIX}/offerings/10/groups/1/professors")],
             [{"fullName": "LUIS"}],
         )
         self.assertEqual(
-            writes[("PUT", "/offerings/10/groups/1/meetings")],
+            writes[("PUT", f"{PREFIX}/offerings/10/groups/1/meetings")],
             [
                 {
                     "weekday": 3,
@@ -373,8 +390,9 @@ class PublisherOfferingApplyTests(unittest.TestCase):
                 }
             ],
         )
-        created = writes[("POST_BATCH", "/offerings/10/groups")]
-        self.assertEqual(created[0]["groupCode"], "3")
+        created = writes[("POST_BATCH", f"{PREFIX}/offerings/10/groups")]
+        self.assertEqual(created[0]["groupNumber"], 3)
+        self.assertIsInstance(created[0]["groupNumber"], int)
         self.assertEqual(created[0]["groupType"], "LABORATORIO")
         self.assertEqual(created[0]["professors"], [{"fullName": "LUIS"}])
 

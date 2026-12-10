@@ -40,12 +40,18 @@ import {
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useProfessorReviewStats } from "@/lib/hooks/use-professor-reviews";
-import { useAcademicUnitsWithProfessors } from "@/lib/hooks/use-queries";
+import {
+  useAcademicUnitsWithProfessors,
+  useAuthUser,
+  useProfileContext,
+  useUniversities,
+} from "@/lib/hooks/use-queries";
 import {
   getProfessorById,
   getProfessorReviewSummary,
   getProfessorReviewsPublic,
 } from "@/lib/professor-reviews/api";
+import { resolveDefaultUniversityId } from "@/lib/university-context";
 import { cn } from "@/lib/utils";
 import { getProfessorNameTransitionName } from "@/lib/utils/view-transition";
 
@@ -273,11 +279,30 @@ export function ProfessorsReviewsPage() {
 
   const activeSortBy = sortBy === "none" ? null : sortBy;
 
+  const { data: authUserForUniversity } = useAuthUser();
+  const { data: profileContextForUniversity } = useProfileContext(
+    authUserForUniversity?.id ?? null,
+  );
+  const { data: universitiesForContext } = useUniversities();
+  const effectiveUniversityId =
+    search.university ??
+    resolveDefaultUniversityId(profileContextForUniversity, universitiesForContext ?? [], {
+      email: authUserForUniversity?.email ?? null,
+      fallbackToFirst: true,
+    });
+  const effectiveUniversity = (universitiesForContext ?? []).find(
+    (item) => item.id === effectiveUniversityId,
+  );
+  const universityPlaceLabel = effectiveUniversity
+    ? (effectiveUniversity.short_name ?? effectiveUniversity.name)
+    : null;
+
   const query = useProfessorReviewStats({
     query: debouncedSearch,
     minAverageScore,
     minReviewCount,
     academicUnitId: academicUnitIdInput,
+    universityId: effectiveUniversityId ?? null,
     onlyWithApprovedReviews: false,
     sortBy: activeSortBy,
     sortDesc,
@@ -324,6 +349,7 @@ export function ProfessorsReviewsPage() {
                 <Link
                   to="/professors/$professorId"
                   params={{ professorId }}
+                  search={{ university: effectiveUniversityId ?? undefined }}
                   preload="intent"
                   viewTransition={{ types: ["professor-open"] }}
                   className="text-foreground inline-block max-w-full truncate py-0.5 leading-normal font-medium underline-offset-2 hover:underline"
@@ -387,7 +413,7 @@ export function ProfessorsReviewsPage() {
           ),
         }),
       ]),
-    [queryClient, renderSortHeader, isMobile],
+    [queryClient, renderSortHeader, isMobile, effectiveUniversityId],
   );
 
   const table = useTable({
@@ -470,10 +496,14 @@ export function ProfessorsReviewsPage() {
   return (
     <div className="flex flex-1 flex-col gap-6 px-4 py-6 lg:px-6">
       <header className="sr-only">
-        <h1>Reseñas y opiniones de profesores del TEC</h1>
+        <h1>
+          Reseñas y opiniones de profesores
+          {universityPlaceLabel ? ` en ${universityPlaceLabel}` : " en Costa Rica"}
+        </h1>
         <p>
-          Explora calificaciones, opiniones y evaluaciones de docentes del Tecnológico de Costa Rica
-          para planificar tu matrícula y horario.
+          Explora calificaciones, opiniones y evaluaciones de docentes
+          {effectiveUniversity ? ` de ${effectiveUniversity.name}` : " en Costa Rica"} para
+          planificar tu matrícula y horario.
         </p>
       </header>
 

@@ -8,17 +8,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from claustrum_publisher.client import ApiClient
+from claustrum_publisher.publisher import PublishReport
+from claustrum_publisher.publisher import Publisher
+from claustrum_publisher.snapshot import build_snapshot
+from claustrum_publisher.snapshot import write_snapshot
+from claustrum_publisher.text import normalize_text
 from src.domains.catalog.processors import build_catalog_coverage
 from src.domains.catalog.processors import process_academic_period
 from src.domains.catalog.processors import process_catalog
 from src.domains.offering.processors import process_offerings
 from src.domains.registry import build_registry
-from src.publisher.client import ApiClient
-from src.publisher.publisher import PublishReport
-from src.publisher.publisher import Publisher
-from src.shared.text import normalize_text
-from src.snapshot import build_snapshot
-from src.snapshot import write_snapshot
+from src.university import UNIVERSITY
 from src.workflows.download_workflow import DEFAULT_CONCURRENCY
 from src.workflows.download_workflow import download_offerings
 from src.workflows.download_workflow import download_registry
@@ -51,11 +52,13 @@ def state_payload(
     complete: bool = True,
     report: PublishReport | None = None,
     catalog_coverage: dict[str, Any] | None = None,
+    university: str = UNIVERSITY,
 ) -> dict[str, Any]:
     """Build the ``last-published.json`` payload (pure, testable)."""
     if report is not None:
         complete = _report_is_complete(report, catalog_coverage)
     payload: dict[str, Any] = {
+        "university": university,
         "snapshotSha256": snapshot_sha256,
         "publishedAt": datetime.now(UTC).isoformat(),
         "complete": bool(complete),
@@ -178,9 +181,10 @@ def run(
     allow_deletes: bool = False,
 ) -> PublishReport:
     """Run registry, catalog, offering extraction and publishing."""
-    client = ApiClient()
+    client = ApiClient(university=UNIVERSITY)
     publisher = Publisher(
         client,
+        university=UNIVERSITY,
         dry_run=dry_run,
         force_deletes=force_deletes,
         allow_deletes=allow_deletes,
@@ -223,6 +227,7 @@ def run(
             catalog_snapshot = {
                 "generatedAt": "",
                 "snapshotSha256": "",
+                "university": UNIVERSITY,
                 "registry": {
                     "campuses": [
                         {
@@ -261,7 +266,7 @@ def run(
             )
             try:
                 existing_course_rows = client.get_list(
-                    "/courses", {"includeInactive": "true"}
+                    client.scoped_path("courses"), {"includeInactive": "true"}
                 )
             except Exception as exc:  # noqa: BLE001 - fall back to catalog only
                 print(
@@ -287,6 +292,7 @@ def run(
             )
 
             snapshot = build_snapshot(
+                university=UNIVERSITY,
                 registry=registry,
                 courses=courses,
                 plans=plans,

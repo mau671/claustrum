@@ -34,7 +34,7 @@ function buildRecurrenceRule(eventStart: Date, termEnd: Date): string {
 }
 
 function buildDescription(event: CalendarEvent): string {
-  const parts = [`${event.courseName} (${event.courseCode})`, `Grupo ${event.groupCode}`];
+  const parts = [`${event.courseName} (${event.courseCode})`, `Grupo ${event.groupNumber}`];
 
   if (event.groupType) {
     parts.push(`Modalidad: ${event.groupType}`);

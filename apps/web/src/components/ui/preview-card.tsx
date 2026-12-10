@@ -29,6 +29,8 @@ export function PreviewCardPopup({
   sideOffset = 6,
   alignOffset = 0,
   anchor,
+  collisionPadding = 8,
+  collisionAvoidance = { side: "shift", align: "shift", fallbackAxisSide: "none" },
   portalProps,
   ...props
 }: PreviewCardPrimitive.Popup.Props & {
@@ -38,6 +40,8 @@ export function PreviewCardPopup({
   sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
   alignOffset?: PreviewCardPrimitive.Positioner.Props["alignOffset"];
   anchor?: PreviewCardPrimitive.Positioner.Props["anchor"];
+  collisionPadding?: PreviewCardPrimitive.Positioner.Props["collisionPadding"];
+  collisionAvoidance?: PreviewCardPrimitive.Positioner.Props["collisionAvoidance"];
 }): React.ReactElement {
   return (
     <PreviewCardPrimitive.Portal {...portalProps}>
@@ -46,13 +50,15 @@ export function PreviewCardPopup({
         alignOffset={alignOffset}
         anchor={anchor}
         className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none"
+        collisionAvoidance={collisionAvoidance}
+        collisionPadding={collisionPadding}
         data-slot="preview-card-positioner"
         side={side}
         sideOffset={sideOffset}
       >
         <PreviewCardPrimitive.Popup
           className={cn(
-            "bg-popover text-popover-foreground relative flex w-80 max-w-[calc(100vw-2rem)] origin-(--transform-origin) flex-col rounded-lg border text-xs shadow-lg/5 transition-[scale,opacity] outline-none not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "bg-popover text-popover-foreground relative flex max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] origin-(--transform-origin) flex-col overflow-hidden rounded-lg border text-xs shadow-lg/5 transition-[scale,opacity] outline-none not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             className,
           )}
           data-slot="preview-card-popup"

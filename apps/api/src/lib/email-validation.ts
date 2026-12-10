@@ -1,5 +1,3 @@
-import MailChecker from "mailchecker";
-
 /**
  * Dominios institucionales del Tecnológico de Costa Rica
  */
@@ -21,7 +19,7 @@ export function normalizeEmail(email: string): string {
 /**
  * Determina si un correo proviene de un proveedor de correo temporal/desechable
  */
-export function isDisposableEmail(email: string): boolean {
+export async function isDisposableEmail(email: string): Promise<boolean> {
   if (!email || typeof email !== "string") return false;
   const normalized = normalizeEmail(email);
   const parts = normalized.split("@");
@@ -35,7 +33,9 @@ export function isDisposableEmail(email: string): boolean {
     return false;
   }
 
-  // 1. Verificación primaria mediante mailchecker (55,000+ dominios)
+  // 1. Verificación primaria mediante mailchecker (55,000+ dominios).
+  // Se carga en el primer registro para no arrastrar su lista al arranque.
+  const MailChecker = (await import("mailchecker")).default;
   if (!MailChecker.isValid(normalized)) {
     return true;
   }

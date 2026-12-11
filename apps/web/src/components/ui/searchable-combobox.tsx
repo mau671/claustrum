@@ -127,7 +127,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
   const [uncontrolledInputValue, setUncontrolledInputValue] = useState("");
   const isInputControlled = inputValue !== undefined;
   const effectiveInputValue = isInputControlled ? inputValue : uncontrolledInputValue;
-  const handleInputValueChange = (value: string, eventDetails?: { reason?: string }) => {
+  const handleInputValueChange = (value: string, eventDetails: ComboboxRootChangeEventDetails) => {
     if (!isInputControlled) setUncontrolledInputValue(value);
     onInputValueChange?.(value, eventDetails);
   };

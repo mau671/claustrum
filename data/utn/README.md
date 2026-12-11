@@ -80,8 +80,21 @@ inactivas (`includeInactive`).
 
 1. **Registry**: sedes y unidades desde la matriz medida de las fichas
    (Central 19, San Carlos 14, Pacífico 12, Guanacaste 10, Atenas 5,
-   CFPTE 2 = 62 combos), modalidad única `CUATRIMESTRE` con 3 períodos,
-   términos `{year, CUATRIMESTRE, 1|2|3}`.
+   CFPTE 2 = 62 combos) **más la unión de taxonomías**: toda sigla
+   votada en los encabezados de los PDF de plan se registra como unidad
+   (39 en la corrida medida; ACOEX/CP/DE/LI perdían la votación de su
+   ficha y nunca se creaban), con los campus de la matriz de las fichas
+   que la votaron y nombre del encabezado más votado (si no, el título
+   de la ficha; unidades nombradas solo con el código quedan listadas
+   en `catalogCoverage.units_named_by_code`). Modalidad única
+   `CUATRIMESTRE` con 3 períodos, términos
+   `{year, CUATRIMESTRE, 1|2|3}`. `unitCampuses` suma además las
+   asociaciones implicadas por cada plan (`plan.campuses × plan.unit` —
+   71 filas/39 unidades medidas); los pares unidad–sede observados solo
+   en la oferta **no** se agregan: la API resuelve campus y unidad por
+   separado y no exige esa asociación. Antes de publicar, la generación
+   valida que toda unidad de plan/oferta exista en el registro y todo
+   curso ofertado esté en `catalog.courses` (falla ruidosa si no).
 2. **Catálogo**: un `study_plan` por `(carrera, código de plan)` — p. ej.
    `B06-2025` fusiona los PDF de Diplomado (niveles 1-6) y Bachillerato
    (7-11); el grado del plan es el mayor grado entre sus PDF y

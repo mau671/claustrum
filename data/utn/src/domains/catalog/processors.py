@@ -78,10 +78,145 @@ def process_academic_period(
     return modalities, terms
 
 
+def merge_plan_unit_campuses(
+    relations: list[dict[str, Any]],
+    plans: list[dict[str, Any]],
+    unit_names_by_code: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Union matrix relations with plan-implied ``(unit, campus)`` pairs.
+
+    Every plan ``unit`` must appear in ``unitCampuses`` (the publisher
+    creates academic units only from these relations, and the API rejects
+    plans/offerings whose unit row does not exist). Names come from the
+    registry when known, else the plan's career name, else the code.
+    Offering-only ``(unit, campus)`` pairs are NOT added: the offerings
+    API resolves campus and unit independently and never checks the
+    academic-unit-campus association.
+    """
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for relation in relations:
+        unit = normalize_text(relation.get("unit", ""))
+        campus = normalize_text(relation.get("campus", ""))
+        if unit and campus:
+            by_key.setdefault(
+                (unit, campus),
+                {
+                    "unit": unit,
+                    "unitName": normalize_text(relation.get("unitName", "")) or unit,
+                    "campus": campus,
+                },
+            )
+    for plan in plans:
+        unit = normalize_text(plan.get("unit", ""))
+        if not unit:
+            continue
+        name = (
+            normalize_text(unit_names_by_code.get(unit, ""))
+            or normalize_text(plan.get("name", ""))
+            or unit
+        )
+        for campus_raw in plan.get("campuses", []) or []:
+            campus = normalize_text(campus_raw)
+            if campus:
+                by_key.setdefault(
+                    (unit, campus),
+                    {"unit": unit, "unitName": name, "campus": campus},
+                )
+    return [by_key[key] for key in sorted(by_key)]
+
+
+def validate_snapshot_taxonomy(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Fail loudly when plans/offerings reference unregistered units/courses.
+
+    Registered units are the union of the snapshot registry campus unit
+    lists and the ``catalog.unitCampuses`` relation codes (the only
+    channel through which the publisher creates academic units). Every
+    ``plan.unit`` and ``offering.unit`` must be registered, and every
+    ``offering.course`` must exist in ``catalog.courses``.
+    """
+    registry_units = {
+        normalize_text(unit)
+        for campus in (snapshot.get("registry") or {}).get("campuses", []) or []
+        if isinstance(campus, dict)
+        for unit in (campus.get("units") or [])
+        if normalize_text(unit)
+    }
+    catalog = snapshot.get("catalog") or {}
+    relations = catalog.get("unitCampuses", []) or []
+    relation_units = {
+        normalize_text(relation.get("unit", ""))
+        for relation in relations
+        if isinstance(relation, dict) and normalize_text(relation.get("unit", ""))
+    }
+    registered = registry_units | relation_units
+    course_codes = {
+        normalize_text(course.get("code", ""))
+        for course in catalog.get("courses", []) or []
+        if isinstance(course, dict) and normalize_text(course.get("code", ""))
+    }
+    missing_plan_units = sorted(
+        {
+            normalize_text(plan.get("unit", ""))
+            for plan in catalog.get("plans", []) or []
+            if isinstance(plan, dict) and normalize_text(plan.get("unit", ""))
+        }
+        - registered
+    )
+    offerings = snapshot.get("offerings", []) or []
+    missing_offering_units = sorted(
+        {
+            normalize_text(offering.get("unit", ""))
+            for offering in offerings
+            if isinstance(offering, dict) and normalize_text(offering.get("unit", ""))
+        }
+        - registered
+    )
+    missing_courses = sorted(
+        {
+            normalize_text(offering.get("course", ""))
+            for offering in offerings
+            if isinstance(offering, dict)
+            and normalize_text(offering.get("course", ""))
+        }
+        - course_codes
+    )
+    if missing_plan_units or missing_offering_units or missing_courses:
+        msg = (
+            "Snapshot taxonomy validation failed: "
+            f"plans reference unregistered units {missing_plan_units[:20]}; "
+            f"offerings reference unregistered units {missing_offering_units[:20]}; "
+            f"offerings reference courses missing from catalog {missing_courses[:20]}"
+        )
+        raise ValueError(msg)
+    return {
+        "registered_units": len(registered),
+        "plan_units": len(
+            {
+                normalize_text(plan.get("unit", ""))
+                for plan in catalog.get("plans", []) or []
+                if isinstance(plan, dict)
+            }
+        ),
+        "offering_units": len(
+            {
+                normalize_text(offering.get("unit", ""))
+                for offering in offerings
+                if isinstance(offering, dict)
+            }
+        ),
+        "courses": len(course_codes),
+    }
+
+
 def process_catalog_full(registry: Registry, raw_dir: Path) -> CatalogExtraction:
     """Full catalog extraction with diagnostics and failed draws."""
     _, unit_campuses = process_academic_unit(registry)
     extraction = process_study_plans(raw_dir, registry)
+    unit_campuses = merge_plan_unit_campuses(
+        unit_campuses,
+        extraction.plans,
+        {unit.code: unit.name for unit in registry.units},
+    )
     return CatalogExtraction(
         courses=extraction.courses,
         plans=extraction.plans,
@@ -204,4 +339,7 @@ def build_catalog_coverage(
         "incomplete_campuses": sorted(incomplete_campuses),
         "fichas_total": len(fichas),
         "plan_diagnostics": diagnostics,
+        "units_named_by_code": sorted(
+            unit.code for unit in registry.units if unit.name == unit.code
+        ),
     }

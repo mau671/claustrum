@@ -344,6 +344,35 @@ def build_registry(raw_dir: Path, year: int) -> Registry:
             if code in CAMPUS_NAMES:
                 unit_campuses.setdefault(sigla, set()).add(code)
 
+    # Taxonomy union: every sigla voted by any plan header becomes a unit,
+    # even when it lost its ficha's majority vote (plans are keyed by their
+    # own header sigla, e.g. ACOEX/CP/DE/LI). Implied campuses come from the
+    # matriz of the fichas whose plans voted the sigla — the same source
+    # plan.campuses is built from. Names: most-voted header name for the
+    # sigla across fichas, else the voting ficha's title, else the code
+    # (surfaced in catalog coverage as units_named_by_code).
+    aggregated_header_names: dict[str, Counter] = {}
+    for names_counter in names_by_ficha.values():
+        for (code, name), count in names_counter.items():
+            if name:
+                aggregated_header_names.setdefault(code, Counter())[name] += count
+    for ficha in fichas:
+        ficha_url = str(ficha.get("url", ""))
+        ficha_title = normalize_text(ficha.get("title", "")) or ficha_url
+        for sigla in votes_by_ficha.get(ficha_url) or {}:
+            if sigla not in unit_names:
+                header_names = aggregated_header_names.get(sigla) or Counter()
+                if header_names:
+                    unit_names[sigla] = sorted(
+                        header_names.items(), key=lambda item: (-item[1], item[0])
+                    )[0][0]
+                else:
+                    unit_names[sigla] = ficha_title or sigla
+            for campus_code in ficha.get("campus_codes", []) or []:
+                code = normalize_text(campus_code)
+                if code in CAMPUS_NAMES:
+                    unit_campuses.setdefault(sigla, set()).add(code)
+
     campus_units: dict[str, set[str]] = {code: set() for code in CAMPUS_NAMES}
     for sigla, campuses in unit_campuses.items():
         for campus in campuses:

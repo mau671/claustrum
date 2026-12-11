@@ -19,6 +19,7 @@ from claustrum_publisher.text import normalize_text
 from src.domains.catalog.processors import build_catalog_coverage
 from src.domains.catalog.processors import process_academic_period
 from src.domains.catalog.processors import process_catalog_full
+from src.domains.catalog.processors import validate_snapshot_taxonomy
 from src.domains.offering.processors import process_offerings
 from src.domains.registry import build_registry
 from src.university import UNIVERSITY
@@ -217,11 +218,14 @@ def generate_snapshot(
         flush=True,
     )
 
-    # Guide-only courses (in the guide, in no plan) join the catalog so
-    # their offerings resolve; plan courses keep precedence.
+    # The snapshot catalog carries every course its offerings reference:
+    # plan courses first (catalog precedence in _merge_existing_courses),
+    # then DB-existing courses already known to the API (upserted back
+    # idempotently), then guide-only courses. Without DB courses the
+    # snapshot would reference courses it does not declare.
     final_courses = {
         normalize_text(course["code"]): course
-        for course in catalog.courses
+        for course in offering_courses
         if isinstance(course, dict) and course.get("code")
     }
     for course in diagnostics.get("guia_only_courses") or []:
@@ -241,6 +245,15 @@ def generate_snapshot(
         coverage=coverage,
         catalog_coverage=catalog_coverage,
         offering_diagnostics=diagnostics,
+    )
+    taxonomy = validate_snapshot_taxonomy(snapshot)
+    print(
+        "[snapshot] taxonomy validation ok "
+        f"registeredUnits={taxonomy['registered_units']} "
+        f"planUnits={taxonomy['plan_units']} "
+        f"offeringUnits={taxonomy['offering_units']} "
+        f"courses={taxonomy['courses']}",
+        flush=True,
     )
     meta: dict[str, Any] = {
         "registry_counts": {

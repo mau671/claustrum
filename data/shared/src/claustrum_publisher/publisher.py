@@ -1793,6 +1793,24 @@ class Publisher:
             "period": term["period"],
         }
 
+    def _fetch_professors(self) -> list[dict[str, Any]]:
+        """List every catalog professor (incl. inactive), paginated."""
+        rows: list[dict[str, Any]] = []
+        limit = 500
+        for page in range(100):
+            batch = self.client.get_list(
+                f"{self._base_path}/professors",
+                {
+                    "includeInactive": "true",
+                    "limit": limit,
+                    "offset": page * limit,
+                },
+            )
+            rows.extend(batch)
+            if len(batch) < limit:
+                break
+        return rows
+
     def _publish_professors(
         self,
         offerings: list[dict[str, Any]],
@@ -1801,6 +1819,7 @@ class Publisher:
         pending_offerings: list[dict[str, Any]] | None = None,
     ) -> None:
         slug = self.university
+        professors_path = f"{self._base_path}/professors"
         desired_names = sorted(
             {
                 normalize_text(professor["fullName"])
@@ -1811,24 +1830,55 @@ class Publisher:
             }
         )
         desired_keys = {(slug, name) for name in desired_names}
-        known_keys = {
-            professor_key(professor, slug)
-            for offering in existing_offerings
-            for group in offering.get("groups") or []
-            for professor in group.get("professors") or []
-            if professor_key(professor)
-        }
-        active_keys = {
-            professor_key(professor, slug)
-            for offering in existing_offerings
-            if is_active(offering)
-            for group in offering.get("groups") or []
-            if is_active(group)
-            for professor in group.get("professors") or []
-            if professor_key(professor)
-            and is_active(professor)
-            and professor.get("linkActive") is not False
-        }
+        # Existing professors come from the catalog GET (paginated, incl.
+        # inactive), NOT from existing offerings: after an interrupted run
+        # professors may exist in the DB while no offering references them
+        # yet, and re-POSTing them one by one is the slow path this avoids.
+        # If the GET fails, fall back to deriving them from existing
+        # offerings and record the degradation in failed_writes (never
+        # silent): the run stays incomplete so the next run retries the GET.
+        try:
+            catalog_professors: list[dict[str, Any]] | None = self._fetch_professors()
+        except ApiError as exc:
+            self._record_failed_write(
+                professors_path, resource="professors", item=None, error=exc,
+                reason=(
+                    "professor_catalog_fallback: GET professors failed; "
+                    "deriving existing professors from existing offerings"
+                ),
+                method="GET",
+            )
+            catalog_professors = None
+        if catalog_professors is not None:
+            known_keys = {
+                professor_key(professor, slug)
+                for professor in catalog_professors
+                if professor_key(professor)
+            }
+            active_keys = {
+                professor_key(professor, slug)
+                for professor in catalog_professors
+                if professor_key(professor) and is_active(professor)
+            }
+        else:
+            known_keys = {
+                professor_key(professor, slug)
+                for offering in existing_offerings
+                for group in offering.get("groups") or []
+                for professor in group.get("professors") or []
+                if professor_key(professor)
+            }
+            active_keys = {
+                professor_key(professor, slug)
+                for offering in existing_offerings
+                if is_active(offering)
+                for group in offering.get("groups") or []
+                if is_active(group)
+                for professor in group.get("professors") or []
+                if professor_key(professor)
+                and is_active(professor)
+                and professor.get("linkActive") is not False
+            }
         missing = [name for name in desired_names if (slug, name) not in known_keys]
         restored = [
             name
@@ -1856,7 +1906,6 @@ class Publisher:
             return
 
         payload = [{"fullName": name} for name in to_create]
-        professors_path = f"{self._base_path}/professors"
         try:
             self._call_post_batches(professors_path, payload, batch_size=200)
         except ApiError:

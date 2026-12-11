@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
+from claustrum_publisher.client import ApiError
 from claustrum_publisher.publisher import Publisher
 from claustrum_publisher.publisher import UniversityMismatchError
 
@@ -13,9 +14,18 @@ class FakeClient:
     def __init__(self, collections: dict[str, list[dict[str, Any]]] | None = None) -> None:
         self.collections = collections or {}
         self.writes: list[tuple[str, str, Any]] = []
+        self.gets: list[tuple[str, dict[str, Any] | None]] = []
+        self.fail_get_paths: set[str] = set()
 
     def get_list(self, path: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        return [dict(row) for row in self.collections.get(path, [])]
+        self.gets.append((path, dict(params) if params else None))
+        if path in self.fail_get_paths:
+            raise ApiError("GET", path, 500, "boom")
+        rows = self.collections.get(path, [])
+        if params and "limit" in params:
+            offset = int(params.get("offset", 0))
+            rows = rows[offset : offset + int(params["limit"])]
+        return [dict(row) for row in rows]
 
     def post_batches(
         self, path: str, items: list[dict[str, Any]], batch_size: int = 200
@@ -354,6 +364,111 @@ class OversizedMeetingsTests(unittest.TestCase):
         self.assertEqual(
             removed, [{"weekday": 7, "startsAt": "23:58", "endsAt": "23:59"}]
         )
+
+
+def _professor_docs(*names: str) -> list[dict[str, Any]]:
+    return [{"groups": [{"professors": [{"fullName": name} for name in names]}]}]
+
+
+class ProfessorCatalogTests(unittest.TestCase):
+    """Existing professors are resolved via GET /professors (paginated)."""
+
+    def test_existing_active_professors_skip_posts(self) -> None:
+        client = FakeClient(
+            {
+                "/universities/itcr/professors": [
+                    {"fullName": "ANA", "active": True},
+                    {"fullName": "LUIS", "active": True},
+                ]
+            }
+        )
+        publisher = Publisher(client, university="itcr")
+        # No existing offerings at all (interrupted previous run): the
+        # catalog GET alone must prevent re-POSTing known professors.
+        publisher._publish_professors(_professor_docs("ANA", "LUIS"), [])
+        posts = [w for w in client.writes if w[1] == "/universities/itcr/professors"]
+        self.assertEqual(posts, [])
+        stats = publisher.report.stats("professors")
+        self.assertEqual((stats.inserted, stats.restored, stats.unchanged), (0, 0, 2))
+        prof_gets = [(p, params) for p, params in client.gets if p.endswith("/professors")]
+        self.assertEqual(len(prof_gets), 1)
+        self.assertEqual(prof_gets[0][1]["includeInactive"], "true")
+        self.assertEqual(prof_gets[0][1]["limit"], 500)
+        self.assertEqual(prof_gets[0][1]["offset"], 0)
+
+    def test_professor_catalog_paginates_beyond_first_page(self) -> None:
+        rows = [
+            {"fullName": f"P{i:04d}", "active": True} for i in range(501)
+        ]
+        client = FakeClient({"/universities/itcr/professors": rows})
+        publisher = Publisher(client, university="itcr")
+        publisher._publish_professors(_professor_docs("P0000", "P0500"), [])
+        posts = [w for w in client.writes if w[1] == "/universities/itcr/professors"]
+        self.assertEqual(posts, [])
+        offsets = [
+            params["offset"]
+            for path, params in client.gets
+            if path.endswith("/professors") and params
+        ]
+        self.assertEqual(offsets, [0, 500])
+        self.assertEqual(publisher.report.stats("professors").unchanged, 2)
+
+    def test_inactive_catalog_professor_is_restored_via_get(self) -> None:
+        client = FakeClient(
+            {
+                "/universities/itcr/professors": [
+                    {"fullName": "ANA", "active": False},
+                    {"fullName": "LUIS", "active": True},
+                ]
+            }
+        )
+        publisher = Publisher(client, university="itcr")
+        publisher._publish_professors(_professor_docs("ANA", "LUIS"), [])
+        posts = [
+            payload
+            for _kind, path, payload in client.writes
+            if path == "/universities/itcr/professors"
+        ]
+        self.assertEqual(posts, [[{"fullName": "ANA"}]])
+        stats = publisher.report.stats("professors")
+        self.assertEqual((stats.inserted, stats.restored, stats.unchanged), (0, 1, 1))
+
+    def test_get_failure_falls_back_to_offerings_and_records_it(self) -> None:
+        client = FakeClient()
+        client.fail_get_paths = {"/universities/itcr/professors"}
+        publisher = Publisher(client, university="itcr")
+        existing_offerings = [
+            {
+                "isActive": True,
+                "groups": [
+                    {
+                        "isActive": True,
+                        "professors": [{"fullName": "ANA", "isActive": True}],
+                    }
+                ],
+            }
+        ]
+        publisher._publish_professors(_professor_docs("ANA"), existing_offerings)
+        posts = [w for w in client.writes if w[1] == "/universities/itcr/professors"]
+        self.assertEqual(posts, [])
+        fallbacks = [
+            entry
+            for entry in publisher.report.failed_writes
+            if str(entry.get("reason", "")).startswith("professor_catalog_fallback")
+            and entry.get("method") == "GET"
+        ]
+        self.assertEqual(len(fallbacks), 1)
+        self.assertEqual(publisher.report.stats("professors").unchanged, 1)
+
+    def test_dry_run_still_reads_catalog_and_writes_nothing(self) -> None:
+        client = FakeClient({"/universities/itcr/professors": []})
+        publisher = Publisher(client, university="itcr", dry_run=True)
+        publisher._publish_professors(_professor_docs("ANA"), [])
+        self.assertEqual(client.writes, [])
+        self.assertTrue(
+            any(path.endswith("/professors") for path, _ in client.gets)
+        )
+        self.assertEqual(publisher.report.stats("professors").inserted, 1)
 
 
 if __name__ == "__main__":

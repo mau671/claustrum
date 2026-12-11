@@ -62,6 +62,7 @@ import {
   AcademicUnitWithCampusesResponse,
   SlugAcademicUnitsQuery,
   SlugCampusesQuery,
+  SlugProfessorsQuery,
   UnitPlanLevelParams,
   UnitPlanParams,
   UniversitySlugParams,
@@ -392,6 +393,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Professors
   // ------------------------------------------------------------------
+  HttpApiEndpoint.get("listProfessors", "/universities/:shortName/professors", {
+    params: UniversitySlugParams,
+    query: SlugProfessorsQuery,
+    success: Schema.Array(ProfessorResponse),
+    error: errors,
+  }),
   HttpApiEndpoint.post("createProfessor", "/universities/:shortName/professors", {
     params: UniversitySlugParams,
     payload: ProfessorCreateBatch,

@@ -51,6 +51,7 @@ MANIFEST: set[tuple[str, str]] = {
         "/universities/{slug}/academicunits/{unit}/studyplans/{externalPlanId}/relations",
     ),
     ("GET", "/universities/{slug}/offerings"),
+    ("GET", "/universities/{slug}/professors"),
     # POST
     ("POST", "/universities/{slug}/campuses"),
     ("POST", "/universities/{slug}/modalities"),
@@ -165,7 +166,11 @@ class RecordingFakeClient:
 
     def get_list(self, path: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         self._record("GET", path)
-        return copy.deepcopy(self.collections.get(path, []))
+        rows = self.collections.get(path, [])
+        if params and "limit" in params:
+            offset = int(params.get("offset", 0))
+            rows = rows[offset : offset + int(params["limit"])]
+        return copy.deepcopy(rows)
 
     def post_batches(self, path: str, items: list[dict[str, Any]], batch_size: int = 200) -> list[Any]:
         self._record("POST", path, items)
@@ -410,12 +415,19 @@ class RouteManifestTests(unittest.TestCase):
         complete = [
             {"university": SLUG, "term": _term(2), "campus": "CA", "unit": "AE", "complete": True}
         ]
+        # Scenario adjustment (professor catalog hardening): existing
+        # professors are now resolved from GET /professors, so the fake
+        # serves ANA/LUIS there; only CARMEN remains to be POSTed.
         offering_client = RecordingFakeClient(
             {
                 f"{P}/offerings": [
                     _existing_offering(),
                     {**_offering("ZZ9999"), "id": 99, "active": True},
-                ]
+                ],
+                f"{P}/professors": [
+                    {"fullName": "ANA", "active": True},
+                    {"fullName": "LUIS", "active": True},
+                ],
             }
         )
         offering_report = Publisher(offering_client, university=SLUG).publish_offering(
@@ -443,7 +455,15 @@ class RouteManifestTests(unittest.TestCase):
         self.assertEqual(offering_report.failed_writes, [], "offering scenario must be clean")
 
         # Scenario C: unknown coverage -> additive meetings POST (never replace PUT).
-        additive_client = RecordingFakeClient({f"{P}/offerings": [_existing_offering()]})
+        additive_client = RecordingFakeClient(
+            {
+                f"{P}/offerings": [_existing_offering()],
+                f"{P}/professors": [
+                    {"fullName": "ANA", "active": True},
+                    {"fullName": "LUIS", "active": True},
+                ],
+            }
+        )
         additive_report = Publisher(additive_client, university=SLUG).publish_offering(
             _offering_snapshot(
                 offerings=[

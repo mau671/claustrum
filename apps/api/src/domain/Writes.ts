@@ -91,6 +91,12 @@ export class SlugAcademicUnitsQuery extends Schema.Class<SlugAcademicUnitsQuery>
   include: Schema.optional(Schema.Literals(["campuses"])),
 }) {}
 
+export class SlugProfessorsQuery extends Schema.Class<SlugProfessorsQuery>("SlugProfessorsQuery")({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+  limit: Schema.optional(Schema.NumberFromString),
+  offset: Schema.optional(Schema.NumberFromString),
+}) {}
+
 export class UniversitySlugParams extends Schema.Class<UniversitySlugParams>(
   "UniversitySlugParams",
 )({

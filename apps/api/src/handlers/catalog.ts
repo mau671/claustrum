@@ -40,6 +40,7 @@ import type {
   RoomCreate,
   SlugAcademicUnitsQuery,
   SlugCampusesQuery,
+  SlugProfessorsQuery,
   UniversitySlugParams,
   RoomParams,
   RoomPatch,
@@ -1818,11 +1819,6 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         if (existing[0]) {
-          if (existing[0].is_active) {
-            return yield* new WriteConflictError({
-              error: `El curso ${payload.code} ya existe`,
-            });
-          }
           const rows = yield* sql.unsafe<CourseRow>(
             `UPDATE public.course
              SET name = $2, default_credits = COALESCE($3, default_credits),
@@ -1933,11 +1929,6 @@ export const catalogHandlers = HttpApiBuilder.group(
         );
 
         if (existing[0]) {
-          if (existing[0].is_active) {
-            return yield* new WriteConflictError({
-              error: `El profesor ${payload.fullName} ya existe`,
-            });
-          }
           const rows = yield* sql.unsafe<ProfessorRow>(
             `UPDATE public.professor
              SET is_active = TRUE, deactivated_at = NULL
@@ -2452,6 +2443,25 @@ export const catalogHandlers = HttpApiBuilder.group(
         return rows.map(mapTerm);
       });
 
+    const listProfessorsByUniversity = (params: UniversitySlugParams, query: SlugProfessorsQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const limit = Math.min(Math.max(query.limit ?? 500, 1), 500);
+        const offset = Math.max(query.offset ?? 0, 0);
+        const rows = yield* sql.unsafe<ProfessorRow>(
+          `SELECT p.id, p.university_id, p.full_name, p.is_active
+           FROM public.professor p
+           WHERE p.university_id = $1
+             AND ($2::boolean IS TRUE OR p.is_active = TRUE)
+           ORDER BY p.full_name ASC, p.id ASC
+           LIMIT $3 OFFSET $4`,
+          [university.id, includeInactive, limit, offset],
+        );
+        return rows.map((row) => mapProfessor({ ...row, university_slug: university.slug }));
+      });
+
     // -------------------------------------------------------------------
     // Endpoint wiring
     // -------------------------------------------------------------------
@@ -2707,6 +2717,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteCourse(params)), "/courses");
         }),
+      )
+      .handle("listProfessors", ({ params, query }) =>
+        mapReadErrors(listProfessorsByUniversity(params, query)),
       )
       .handle("createProfessor", ({ params, payload }) =>
         Effect.gen(function* () {

@@ -3,7 +3,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { Search01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -113,6 +113,21 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
   } = props;
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // Control the filter text internally when the caller does not: Base UI
+  // otherwise keeps the previous selection's label as the filter value
+  // after a controlled value change, so reopening the popup would only
+  // list the previously selected item. Clearing on close reopens full.
+  const [uncontrolledInputValue, setUncontrolledInputValue] = useState("");
+  const isInputControlled = inputValue !== undefined;
+  const effectiveInputValue = isInputControlled ? inputValue : uncontrolledInputValue;
+  const handleInputValueChange = (value: string, eventDetails?: { reason?: string }) => {
+    if (!isInputControlled) setUncontrolledInputValue(value);
+    onInputValueChange?.(value, eventDetails);
+  };
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !isInputControlled) setUncontrolledInputValue("");
+    onOpenChange?.(open);
+  };
   const isMultiple = props.multiple === true;
   const hasValue = isMultiple ? props.value.length > 0 : props.value !== null;
   const shouldShowSearch = showSearch ?? (isMultiple ? false : items.length >= searchThreshold);
@@ -132,9 +147,9 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
       itemToStringValue={itemToString}
       disabled={disabled}
       filteredItems={filteredItems}
-      inputValue={inputValue}
-      onInputValueChange={onInputValueChange}
-      onOpenChange={onOpenChange}
+      inputValue={effectiveInputValue}
+      onInputValueChange={handleInputValueChange}
+      onOpenChange={handleOpenChange}
       autoHighlight={autoHighlight}
     >
       {isMultiple ? (

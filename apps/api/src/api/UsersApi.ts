@@ -81,12 +81,12 @@ export class UsersApiGroup extends HttpApiGroup.make("users").add(
     success: SuccessResponse,
     error: [UnauthorizedError, ForbiddenError, NotFoundError, InternalServerError],
   }),
-  HttpApiEndpoint.get("getUserAcademicProfile", "/users/:id/academic-profile", {
+  HttpApiEndpoint.get("getUserAcademicProfile", "/users/:id/academicprofile", {
     params: { id: Schema.String },
     success: UserAcademicProfile,
     error: [UnauthorizedError, ForbiddenError, NotFoundError, InternalServerError],
   }),
-  HttpApiEndpoint.patch("updateUserAcademicProfile", "/users/:id/academic-profile", {
+  HttpApiEndpoint.patch("updateUserAcademicProfile", "/users/:id/academicprofile", {
     params: { id: Schema.String },
     payload: UpdateUserAcademicProfilePayload,
     success: SuccessResponse,

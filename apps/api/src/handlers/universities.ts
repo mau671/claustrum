@@ -36,7 +36,7 @@ export const universitiesHandlers = HttpApiBuilder.group(
           }));
         }),
 
-      identityConfig: ({ params }) =>
+      identity: ({ params }) =>
         mapReadErrors(
           Effect.gen(function* () {
             const university = yield* resolveUniversityBySlug(sql, params.shortName);

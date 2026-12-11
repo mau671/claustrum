@@ -15,23 +15,23 @@ import {
 const errors = [UnauthorizedError, ForbiddenError, ...WriteErrors] as const;
 
 export class ApiKeysApiGroup extends HttpApiGroup.make("apiKeys").add(
-  HttpApiEndpoint.get("list", "/apiKeys", {
+  HttpApiEndpoint.get("list", "/apikeys", {
     query: ApiKeyListQuery,
     success: ApiKeyListResponse,
     error: errors,
   }),
-  HttpApiEndpoint.post("create", "/apiKeys", {
+  HttpApiEndpoint.post("create", "/apikeys", {
     payload: CreateApiKeyPayload,
     success: CreateApiKeyResponse,
     error: errors,
   }),
-  HttpApiEndpoint.patch("update", "/apiKeys/:id", {
+  HttpApiEndpoint.patch("update", "/apikeys/:id", {
     params: ApiKeyIdParams,
     payload: UpdateApiKeyPayload,
     success: ApiKeyItem,
     error: errors,
   }),
-  HttpApiEndpoint.delete("revoke", "/apiKeys/:id", {
+  HttpApiEndpoint.delete("revoke", "/apikeys/:id", {
     params: ApiKeyIdParams,
     error: errors,
   }),

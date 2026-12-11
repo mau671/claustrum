@@ -139,7 +139,7 @@ export function apiKeysQueryOptions(filters: ApiKeyFilters) {
   return {
     queryKey: ["apiKeys", filters.page, filters.pageSize, filters.search?.trim() ?? ""] as const,
     queryFn: async (): Promise<ApiKeyListResult> => {
-      const data = await apiClient<unknown>(`/apiKeys?${buildApiKeysQuery(filters)}`);
+      const data = await apiClient<unknown>(`/apikeys?${buildApiKeysQuery(filters)}`);
       const { items, total } = extractApiKeys(data);
       return { apiKeys: items.map(normalizeApiKey), total };
     },
@@ -166,7 +166,7 @@ export function useCreateApiKey() {
   const invalidate = useInvalidateApiKeys();
   return useMutation({
     mutationFn: async (payload: CreateApiKeyPayload): Promise<CreatedApiKey> => {
-      const data = await apiClient<RawRecord>("/apiKeys", {
+      const data = await apiClient<RawRecord>("/apikeys", {
         method: "POST",
         body: JSON.stringify({
           name: payload.name,
@@ -194,7 +194,7 @@ export function useUpdateApiKey() {
   const invalidate = useInvalidateApiKeys();
   return useMutation({
     mutationFn: ({ id, name, enabled }: { id: string; name?: string; enabled?: boolean }) =>
-      apiClient<unknown>(`/apiKeys/${encodeURIComponent(id)}`, {
+      apiClient<unknown>(`/apikeys/${encodeURIComponent(id)}`, {
         method: "PATCH",
         body: JSON.stringify({ name, enabled }),
       }),
@@ -206,7 +206,7 @@ export function useRevokeApiKey() {
   const invalidate = useInvalidateApiKeys();
   return useMutation({
     mutationFn: (id: string) =>
-      apiClient<unknown>(`/apiKeys/${encodeURIComponent(id)}`, {
+      apiClient<unknown>(`/apikeys/${encodeURIComponent(id)}`, {
         method: "DELETE",
       }),
     onSuccess: invalidate,

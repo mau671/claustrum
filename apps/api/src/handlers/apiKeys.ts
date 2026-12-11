@@ -271,7 +271,7 @@ export const apiKeysHandlers = HttpApiBuilder.group(
               }
               return mapApiKey(updated);
             }),
-            "/apiKeys",
+            "/apikeys",
           ),
       )
       .handle("revoke", ({ params }: { params: { id: string } }) =>
@@ -291,7 +291,7 @@ export const apiKeysHandlers = HttpApiBuilder.group(
               }),
             );
           }),
-          "/apiKeys",
+          "/apikeys",
         ),
       );
   }),

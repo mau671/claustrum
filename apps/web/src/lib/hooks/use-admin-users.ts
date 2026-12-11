@@ -247,7 +247,7 @@ export function adminUserAcademicProfileQueryOptions(id: string) {
   return {
     queryKey: ["adminUserAcademicProfile", id] as const,
     queryFn: () =>
-      apiClient<UserAcademicProfile>(`/users/${encodeURIComponent(id)}/academic-profile`),
+      apiClient<UserAcademicProfile>(`/users/${encodeURIComponent(id)}/academicprofile`),
     staleTime: 60_000,
   };
 }
@@ -275,7 +275,7 @@ export function useUpdateAdminUserAcademicProfile() {
       studyPlanId?: number;
       entryYear?: number;
     }) =>
-      apiClient<{ success: boolean }>(`/users/${encodeURIComponent(id)}/academic-profile`, {
+      apiClient<{ success: boolean }>(`/users/${encodeURIComponent(id)}/academicprofile`, {
         method: "PATCH",
         body: JSON.stringify({ carnet, campusId, studyPlanId, entryYear }),
       }),

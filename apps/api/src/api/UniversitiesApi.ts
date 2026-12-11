@@ -9,7 +9,7 @@ export class UniversitiesApiGroup extends HttpApiGroup.make("universities")
     HttpApiEndpoint.get("list", "/", {
       success: Schema.Array(University),
     }),
-    HttpApiEndpoint.get("identityConfig", "/:shortName/identity-config", {
+    HttpApiEndpoint.get("identity", "/:shortName/identity", {
       params: UniversitySlugParams,
       success: UniversityIdentityConfig,
       error: [...WriteErrors],

@@ -86,7 +86,7 @@ export function useUniversityIdentityConfig(shortName: string | null | undefined
     queryFn: async () => {
       if (!shortName) return normalizeIdentityConfig(null, null);
       const data = await apiClient<unknown>(
-        `/universities/${encodeURIComponent(shortName)}/identity-config`,
+        `/universities/${encodeURIComponent(shortName)}/identity`,
       );
       return normalizeIdentityConfig(data, shortName);
     },

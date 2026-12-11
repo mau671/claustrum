@@ -43,6 +43,11 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: "Compute and print the diff without writing anything"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "0 7 * * 1"
 
@@ -73,6 +78,7 @@ jobs:
       YEAR: ${{ inputs.year || '2026' }}
       FORCE: ${{ inputs.force || 'false' }}
       FORCE_DELETES: ${{ inputs.force_deletes || 'false' }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
       API_BASE_URL: ${{ vars.API_BASE_URL }}
       CLAUSTRUM_API_KEY: ${{ secrets.CLAUSTRUM_API_KEY }}
 
@@ -109,6 +115,7 @@ jobs:
         shell: bash
         run: |
           args=(--year "$YEAR")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ "$FORCE" = "true" ]; then args+=(--force); fi
           if [ "$FORCE_DELETES" = "true" ]; then args+=(--force-deletes); fi
           uv run ${UNIVERSITY} "${args[@]}"

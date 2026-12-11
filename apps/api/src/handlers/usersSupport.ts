@@ -56,9 +56,8 @@ export const loadIdentityConfig = (
     const rows = yield* sql.unsafe<{
       student_id_label: string | null;
       student_id_pattern: string | null;
-      entry_year_mode: string;
     }>(
-      `SELECT student_id_label, student_id_pattern, entry_year_mode
+      `SELECT student_id_label, student_id_pattern
        FROM public.university_identity_config
        WHERE university_id = $1`,
       [universityId],
@@ -67,7 +66,6 @@ export const loadIdentityConfig = (
     return {
       studentIdLabel: row?.student_id_label ?? null,
       studentIdPattern: row?.student_id_pattern ?? null,
-      entryYearMode: row?.entry_year_mode ?? "explicit_only",
     };
   });
 

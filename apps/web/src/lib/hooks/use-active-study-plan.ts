@@ -30,7 +30,6 @@ export function useActiveStudyPlan(contextUniversityId?: number | null) {
         studyPlanId: userStudyPlan?.studyPlanId ?? null,
         termId: userStudyPlan?.termId ?? null,
         carnet: userStudyPlan?.carnet ?? null,
-        entryYear: userStudyPlan?.entryYear ?? null,
       };
     }
     if (contextUniversityId !== null && contextUniversityId !== undefined) {
@@ -46,10 +45,9 @@ export function useActiveStudyPlan(contextUniversityId?: number | null) {
         studyPlanId: localPlan.universityId === contextUniversityId ? localPlan.studyPlanId : null,
         termId: localPlan.universityId === contextUniversityId ? localPlan.termId : null,
         carnet: null as string | null,
-        entryYear: null as number | null,
       };
     }
-    return { ...localPlan, carnet: null as string | null, entryYear: null as number | null };
+    return { ...localPlan, carnet: null as string | null };
   }, [authUser, userStudyPlan, localPlan, contextUniversityId, profileContext]);
 
   return {

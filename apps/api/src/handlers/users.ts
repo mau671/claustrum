@@ -21,7 +21,7 @@ import {
   type UserSortBy,
 } from "../domain/Users";
 import { toIsoString } from "../lib/date";
-import { resolveEntryYear, validateStudentId } from "../lib/student-id";
+import { validateStudentId } from "../lib/student-id";
 import { Database, type SqlClient } from "../services/Database";
 import {
   loadAffiliations,
@@ -34,7 +34,6 @@ interface ProfileRow {
   readonly user_study_plan_id?: number | string | null;
   readonly study_plan_id?: number | string | null;
   readonly campus_id?: number | string | null;
-  readonly entry_year?: number | string | null;
   readonly study_plan_name?: string | null;
   readonly campus_name?: string | null;
   readonly default_university_id?: number | string | null;
@@ -64,7 +63,6 @@ interface AcademicProfileRow {
   readonly study_plan_id: number | string | null;
   readonly study_plan_name: string | null;
   readonly user_study_plan_id: number | string | null;
-  readonly entry_year: number | string | null;
   readonly term_id: number | string | null;
 }
 
@@ -173,7 +171,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                   userStudyPlanId: Number(profile.user_study_plan_id),
                   studyPlanId: Number(profile.study_plan_id),
                   campusId: Number(profile.campus_id),
-                  entryYear: Number(profile.entry_year),
                   studyPlanName: profile.study_plan_name ?? null,
                   campusName: profile.campus_name ?? null,
                   universityId: profile.university_id ? Number(profile.university_id) : null,
@@ -186,7 +183,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                   user_study_plan_id: Number(profile.user_study_plan_id),
                   study_plan_id: Number(profile.study_plan_id),
                   campus_id: Number(profile.campus_id),
-                  entry_year: Number(profile.entry_year),
                   study_plan_name: profile.study_plan_name ?? null,
                   campus_name: profile.campus_name ?? null,
                   academic_unit_id: profile.academic_unit_id
@@ -254,22 +250,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                         error: "La afiliación indicada no existe para el usuario",
                       });
                     }
-                    if (payload.entryYear !== undefined && payload.entryYear !== null) {
-                      // Applies to the user's active plan(s) of this university;
-                      // ignored when the user has none there.
-                      yield* sql`
-                        UPDATE public.user_study_plan usp
-                        SET entry_year = ${payload.entryYear}
-                        WHERE usp.user_id = ${user.id}
-                          AND usp.is_active = TRUE
-                          AND usp.study_plan_id IN (
-                            SELECT sp.id
-                            FROM public.study_plan sp
-                            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
-                            WHERE au.university_id = ${payload.universityId}
-                          )
-                      `;
-                    }
                   } else {
                     // Set-main only (no carnet key in payload).
                     yield* setMainAffiliation(sqlClient, user.id, payload.universityId, carnet);
@@ -312,24 +292,21 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                 }
 
                 const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
-                let entryYear = payload.entryYear ?? null;
                 if (carnet) {
                   const config = yield* loadIdentityConfig(sqlClient, universityId);
                   const carnetError = validateStudentId(carnet, config);
                   if (carnetError) {
                     return yield* new BadRequestError({ error: carnetError });
                   }
-                  entryYear = resolveEntryYear(entryYear, carnet, config);
                 }
 
                 yield* upsertAffiliation(sqlClient, user.id, universityId, carnet);
 
                 yield* sql`
-                  INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, entry_year, is_active)
-                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${entryYear ?? new Date().getFullYear()}, true)
+                  INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, is_active)
+                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, true)
                   ON CONFLICT (user_id, study_plan_id, campus_id)
                   DO UPDATE SET
-                    entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
                     is_active = TRUE
                 `;
               }),
@@ -401,24 +378,21 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                 }
 
                 const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
-                let entryYear = payload.entryYear ?? null;
                 if (carnet) {
                   const config = yield* loadIdentityConfig(sqlClient, universityId);
                   const carnetError = validateStudentId(carnet, config);
                   if (carnetError) {
                     return yield* new BadRequestError({ error: carnetError });
                   }
-                  entryYear = resolveEntryYear(entryYear, carnet, config);
                 }
 
                 yield* upsertAffiliation(sqlClient, user.id, universityId, carnet);
 
                 yield* sql`
-                  INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, entry_year, is_active)
-                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, ${entryYear ?? new Date().getFullYear()}, true)
+                  INSERT INTO public.user_study_plan (user_id, study_plan_id, campus_id, is_active)
+                  VALUES (${user.id}, ${payload.studyPlanId}, ${payload.campusId}, true)
                   ON CONFLICT (user_id, study_plan_id, campus_id)
                   DO UPDATE SET
-                    entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
                     is_active = TRUE
                 `;
 
@@ -867,7 +841,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
             study_plan_id: toNumber(r?.study_plan_id ?? null),
             study_plan_name: r?.study_plan_name ?? null,
             user_study_plan_id: toNumber(r?.user_study_plan_id ?? null),
-            entry_year: toNumber(r?.entry_year ?? null),
             term_id: toNumber(r?.term_id ?? null),
             onboarding_completed_at: toIsoString(flags[0]?.onboarding_completed_at),
             onboarding_dismissed_at: toIsoString(flags[0]?.onboarding_dismissed_at),
@@ -896,7 +869,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
             .withTransaction(
               Effect.gen(function* () {
                 let universityId = payload.universityId ?? null;
-                let entryYear = payload.entryYear ?? null;
 
                 if (payload.studyPlanId !== undefined && payload.campusId !== undefined) {
                   const planRows = yield* sql<{
@@ -935,17 +907,15 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
 
                   yield* sql`
                     INSERT INTO public.user_study_plan
-                      (user_id, study_plan_id, campus_id, entry_year, is_active)
+                      (user_id, study_plan_id, campus_id, is_active)
                     VALUES (
                       ${params.id}::uuid,
                       ${payload.studyPlanId},
                       ${payload.campusId},
-                      ${entryYear ?? new Date().getFullYear()},
                       true
                     )
                     ON CONFLICT (user_id, study_plan_id, campus_id)
                     DO UPDATE SET
-                      entry_year = COALESCE(${entryYear}, public.user_study_plan.entry_year),
                       is_active = TRUE
                   `;
                 }
@@ -962,7 +932,6 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                     if (carnetError) {
                       return yield* new BadRequestError({ error: carnetError });
                     }
-                    entryYear = resolveEntryYear(entryYear, carnet, config);
                   }
                   if (universityId !== null) {
                     yield* upsertAffiliation(sqlClient, params.id, universityId, carnet);

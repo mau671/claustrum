@@ -1,13 +1,10 @@
 import { UserIcon } from "@hugeicons/core-free-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { ClientOnly } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-
-import type { UserAffiliation } from "@/lib/types";
+import { useEffect, useMemo, useState } from "react";
 
 import { AcademicProgress } from "@/components/dashboard/academic-progress";
 import { SettingsPage, SettingsSection } from "@/components/settings/settings-section";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -25,7 +22,6 @@ import {
   useAcademicUnits,
   useStudyPlans,
   useProfileContext,
-  useSetDefaultUniversity,
   useUniversityIdentityConfig,
 } from "@/lib/hooks/use-queries";
 import { resolveDefaultUniversityId } from "@/lib/university-context";
@@ -49,116 +45,6 @@ function getErrorMessage(err: unknown): string {
   return "Unexpected error";
 }
 
-function AffiliationRow({
-  affiliation,
-  universityName,
-  isDefault,
-  isSavingDefault,
-  onSetDefault,
-  onSaveCarnet,
-}: {
-  affiliation: UserAffiliation;
-  universityName: string;
-  isDefault: boolean;
-  isSavingDefault: boolean;
-  onSetDefault: (universityId: number) => void;
-  onSaveCarnet: (
-    affiliation: UserAffiliation,
-    carnet: string | null,
-    entryYear: number | null,
-  ) => Promise<void>;
-}) {
-  const [carnetDraft, setCarnetDraft] = useState(affiliation.carnet ?? "");
-  const [entryYearDraft, setEntryYearDraft] = useState(
-    affiliation.entry_year !== null ? String(affiliation.entry_year) : "",
-  );
-  const [isSavingCarnet, setIsSavingCarnet] = useState(false);
-
-  const hasChanges =
-    carnetDraft !== (affiliation.carnet ?? "") ||
-    entryYearDraft !== (affiliation.entry_year !== null ? String(affiliation.entry_year) : "");
-
-  const handleSaveCarnet = async () => {
-    setIsSavingCarnet(true);
-    try {
-      const parsedYear = entryYearDraft.trim() ? Number(entryYearDraft) : null;
-      await onSaveCarnet(
-        affiliation,
-        carnetDraft.trim() || null,
-        parsedYear !== null && Number.isFinite(parsedYear) ? parsedYear : null,
-      );
-    } finally {
-      setIsSavingCarnet(false);
-    }
-  };
-
-  return (
-    <div className="border-border/60 space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{universityName}</span>
-        {affiliation.university_short_name ? (
-          <Badge variant="secondary" className="text-[11px]">
-            {affiliation.university_short_name}
-          </Badge>
-        ) : null}
-        {isDefault ? (
-          <Badge variant="outline" className="text-[11px]">
-            Principal
-          </Badge>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs"
-            loading={isSavingDefault}
-            onClick={() => onSetDefault(affiliation.university_id)}
-          >
-            Marcar como principal
-          </Button>
-        )}
-      </div>
-      {affiliation.campus_name || affiliation.academic_unit_name || affiliation.study_plan_name ? (
-        <p className="text-muted-foreground text-xs">
-          {[affiliation.campus_name, affiliation.academic_unit_name, affiliation.study_plan_name]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      ) : null}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Field>
-          <FieldLabel>Carnet</FieldLabel>
-          <Input
-            value={carnetDraft}
-            onChange={(event) => setCarnetDraft(event.target.value)}
-            placeholder="Carnet de esta universidad (opcional)"
-          />
-        </Field>
-        <Field>
-          <FieldLabel>Año de ingreso</FieldLabel>
-          <Input
-            value={entryYearDraft}
-            onChange={(event) => setEntryYearDraft(event.target.value.replace(/[^0-9]/g, ""))}
-            placeholder="Ej: 2024"
-            inputMode="numeric"
-          />
-        </Field>
-      </div>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void handleSaveCarnet()}
-          loading={isSavingCarnet}
-          disabled={!hasChanges}
-        >
-          Guardar carnet
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function ProfilePage() {
   const queryClient = useQueryClient();
 
@@ -166,19 +52,32 @@ function ProfilePage() {
   const { data: universities, isLoading: isUniversitiesLoading } = useUniversities();
 
   const profileContext = useProfileContext(authUser?.id ?? null);
-  const setDefaultUniversity = useSetDefaultUniversity();
 
   const [universityIdDraft, setUniversityIdDraft] = useState<string>("");
   const [campusIdDraft, setCampusIdDraft] = useState<string>("");
   const [academicUnitIdDraft, setAcademicUnitIdDraft] = useState<string>("");
   const [studyPlanIdDraft, setStudyPlanIdDraft] = useState<string>("");
   const [carnetDraft, setCarnetDraft] = useState<string>("");
-  const [entryYearDraft, setEntryYearDraft] = useState<string>("");
   const [nameDraft, setNameDraft] = useState<string>("");
   const [emailDraft, setEmailDraft] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingIdentity, setIsSavingIdentity] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const authUserId = authUser?.id ?? null;
+  const currentUserName = authUser?.name ?? authUser?.user_metadata?.full_name ?? "";
+  const currentUserEmail = authUser?.email ?? "";
+
+  // Seed the identity drafts from the authenticated user whenever the user
+  // id (or the resolved name/email) arrives or changes. This covers the
+  // case where appState was already cached when this page mounts: seeding
+  // by user id in an effect always runs once the user is known.
+  useEffect(() => {
+    if (!authUserId) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- drafts are seeded from the auth user when its id becomes known
+    setNameDraft(currentUserName);
+    setEmailDraft(currentUserEmail);
+  }, [authUserId, currentUserName, currentUserEmail]);
 
   const universityId = profileContext.data?.university_id ?? null;
   const campusId = profileContext.data?.campus_id ?? null;
@@ -224,7 +123,6 @@ function ProfilePage() {
       setAcademicUnitIdDraft("");
       setStudyPlanIdDraft("");
       setCarnetDraft("");
-      setEntryYearDraft("");
       return;
     }
 
@@ -242,9 +140,6 @@ function ProfilePage() {
 
     if (ctx.carnet !== null) setCarnetDraft(ctx.carnet);
     else setCarnetDraft("");
-
-    if (ctx.entry_year !== null) setEntryYearDraft(String(ctx.entry_year));
-    else setEntryYearDraft("");
   };
 
   if (
@@ -254,13 +149,6 @@ function ProfilePage() {
     campusIdDraft === ""
   ) {
     setDraftsFromContext(profileContext.data);
-  }
-
-  const [previousAuthUser, setPreviousAuthUser] = useState(authUser);
-  if (authUser && authUser !== previousAuthUser) {
-    setPreviousAuthUser(authUser);
-    setNameDraft(authUser.user_metadata?.full_name ?? "");
-    setEmailDraft(authUser.email ?? "");
   }
 
   if (!universityIdDraft && universities && universities.length > 0 && profileContext.data) {
@@ -285,10 +173,8 @@ function ProfilePage() {
       (profileContext.data.study_plan_id !== null &&
         String(profileContext.data.study_plan_id) !== studyPlanIdDraft) ||
       (profileContext.data.carnet !== null && profileContext.data.carnet !== carnetDraft) ||
-      (profileContext.data.entry_year !== null &&
-        String(profileContext.data.entry_year) !== entryYearDraft) ||
       (profileContext.data.university_id === null && universityIdDraft !== ""));
-  const hasIdentityChanges = authUser && (authUser.user_metadata?.full_name ?? "") !== nameDraft;
+  const hasIdentityChanges = !!authUser && currentUserName !== nameDraft;
 
   function handleUniversityChange(nextUniversityId: string) {
     setFormError(null);
@@ -297,7 +183,6 @@ function ProfilePage() {
     setAcademicUnitIdDraft("");
     setStudyPlanIdDraft("");
     setCarnetDraft("");
-    setEntryYearDraft("");
   }
 
   function handleCampusChange(campusId: string) {
@@ -350,24 +235,14 @@ function ProfilePage() {
       return;
     }
 
-    const parsedEntryYear = entryYearDraft.trim() ? Number(entryYearDraft) : null;
-    if (
-      parsedEntryYear !== null &&
-      (!Number.isInteger(parsedEntryYear) || parsedEntryYear < 1900 || parsedEntryYear > 2100)
-    ) {
-      setFormError("Ingresa un año de ingreso válido.");
-      return;
-    }
-
     setIsSaving(true);
     try {
       await apiClient("/users/me/studyplan", {
         method: "PATCH",
         body: JSON.stringify({
           universityId: Number(universityIdDraft),
-          studyPlanId: Number(studyPlanIdDraft),
           campusId: Number(campusIdDraft),
-          entryYear: parsedEntryYear,
+          studyPlanId: Number(studyPlanIdDraft),
           carnet: carnetDraft.trim() !== "" ? carnetDraft.trim() : null,
         }),
       });
@@ -378,41 +253,6 @@ function ProfilePage() {
       setFormError(getErrorMessage(err));
     } finally {
       setIsSaving(false);
-    }
-  }
-
-  async function handleSaveAffiliationCarnet(
-    affiliation: UserAffiliation,
-    carnet: string | null,
-    entryYear: number | null,
-  ) {
-    try {
-      const payload: Record<string, unknown> = {
-        universityId: affiliation.university_id,
-        carnet,
-        entryYear,
-      };
-      if (affiliation.campus_id !== null) payload.campusId = affiliation.campus_id;
-      if (affiliation.study_plan_id !== null) payload.studyPlanId = affiliation.study_plan_id;
-
-      await apiClient("/users/me/studyplan", {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      });
-      await queryClient.invalidateQueries({ queryKey: ["appState"] });
-      toast.success("Carnet actualizado correctamente");
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-      throw err;
-    }
-  }
-
-  async function handleSetDefaultUniversity(nextUniversityId: number) {
-    try {
-      await setDefaultUniversity.mutateAsync(nextUniversityId);
-      toast.success("Universidad principal actualizada");
-    } catch (err) {
-      toast.error(getErrorMessage(err));
     }
   }
 
@@ -465,10 +305,6 @@ function ProfilePage() {
     );
   }
 
-  const affiliations = profileContext.data?.affiliations ?? [];
-  const defaultUniversityId =
-    profileContext.data?.defaultUniversityId ?? profileContext.data?.default_university_id ?? null;
-
   return (
     <SettingsPage>
       <SettingsSection
@@ -511,39 +347,9 @@ function ProfilePage() {
         </div>
       </SettingsSection>
 
-      {affiliations.length > 0 ? (
-        <SettingsSection
-          title="Afiliaciones"
-          description="Tus universidades y planes activos. El carnet se guarda por universidad."
-        >
-          <div className="space-y-3">
-            {affiliations.map((affiliation) => {
-              const university = (universities ?? []).find(
-                (item) => item.id === affiliation.university_id,
-              );
-              const isDefault =
-                affiliation.is_default ||
-                affiliation.is_main ||
-                affiliation.university_id === defaultUniversityId;
-              return (
-                <AffiliationRow
-                  key={`${affiliation.university_id}-${affiliation.carnet ?? ""}-${affiliation.entry_year ?? ""}`}
-                  affiliation={affiliation}
-                  universityName={affiliation.university_name ?? university?.name ?? "Universidad"}
-                  isDefault={isDefault}
-                  isSavingDefault={setDefaultUniversity.isPending}
-                  onSetDefault={(id) => void handleSetDefaultUniversity(id)}
-                  onSaveCarnet={handleSaveAffiliationCarnet}
-                />
-              );
-            })}
-          </div>
-        </SettingsSection>
-      ) : null}
-
       <SettingsSection
         title="Información académica"
-        description="Agrega o actualiza el plan de una universidad sin borrar tus otras afiliaciones."
+        description="Tu universidad, sede, escuela, plan de estudios y carnet."
       >
         <div className="space-y-4">
           {formError && (
@@ -623,16 +429,6 @@ function ProfilePage() {
                   : "Tu número de carnet (opcional)"
               }
               pattern={identityConfig?.pattern ?? undefined}
-            />
-          </Field>
-
-          <Field>
-            <FieldLabel>{identityConfig?.entryYearLabel ?? "Año de ingreso"}</FieldLabel>
-            <Input
-              value={entryYearDraft}
-              onChange={(e) => setEntryYearDraft(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder="Ej: 2024"
-              inputMode="numeric"
             />
           </Field>
 

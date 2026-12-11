@@ -459,7 +459,7 @@ export function SiteHeader() {
             className="hidden rounded-full sm:inline-flex"
             render={
               <Link
-                to="/settings/appearance"
+                to="/settings/profile"
                 rel="nofollow"
                 aria-label="Configuración"
                 title="Configuración"
@@ -503,7 +503,7 @@ export function SiteHeader() {
                 <span>{theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}</span>
               </CommandItem>
               <CommandItem
-                onSelect={() => runCommand(() => void navigate({ to: "/settings/appearance" }))}
+                onSelect={() => runCommand(() => void navigate({ to: "/settings/profile" }))}
               >
                 <HugeiconsIcon icon={Settings01Icon} size={16} />
                 <span>Abrir configuración</span>

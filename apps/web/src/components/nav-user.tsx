@@ -37,7 +37,7 @@ export function NavUser({
         </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton
-            render={<Link to="/settings/appearance" rel="nofollow" />}
+            render={<Link to="/settings/profile" rel="nofollow" />}
             size="lg"
             className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
           >

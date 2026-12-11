@@ -570,7 +570,6 @@ export function useUserStudyPlan(userId: string | null, universityId?: number | 
     studyPlanName: string | null;
     termId: number | null;
     carnet: string | null;
-    entryYear: number | null;
     isDefault: boolean;
   } | null = null;
 
@@ -584,7 +583,6 @@ export function useUserStudyPlan(userId: string | null, universityId?: number | 
       studyPlanName: affiliation.study_plan_name,
       termId: affiliation.term_id,
       carnet: affiliation.carnet,
-      entryYear: affiliation.entry_year,
       isDefault: affiliation.is_default || affiliation.is_main,
     };
   } else if (universityId !== null && universityId !== undefined) {
@@ -597,7 +595,6 @@ export function useUserStudyPlan(userId: string | null, universityId?: number | 
       studyPlanName: affiliation?.study_plan_name ?? null,
       termId: affiliation?.term_id ?? null,
       carnet: affiliation?.carnet ?? null,
-      entryYear: affiliation?.entry_year ?? null,
       isDefault: false,
     };
   } else if (profile?.study_plan_id) {
@@ -610,7 +607,6 @@ export function useUserStudyPlan(userId: string | null, universityId?: number | 
       studyPlanName: profile.study_plan_name,
       termId: profile.term_id,
       carnet: profile.carnet,
-      entryYear: profile.entry_year,
       isDefault: true,
     };
   }

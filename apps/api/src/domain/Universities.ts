@@ -14,7 +14,6 @@ export const UniversityIdentityConfig = Schema.Struct({
   studentIdPattern: Schema.NullOr(Schema.String),
   studentIdExample: Schema.NullOr(Schema.String),
   studentIdConfirmed: Schema.Boolean,
-  entryYearMode: Schema.String,
   requireInstitutionalEmail: Schema.Boolean,
 });
 export type UniversityIdentityConfig = typeof UniversityIdentityConfig.Type;

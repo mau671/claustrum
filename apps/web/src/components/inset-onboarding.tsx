@@ -39,7 +39,6 @@ export function InsetOnboardingPage() {
   const [academicUnitId, setAcademicUnitId] = useState("");
   const [studyPlanId, setStudyPlanId] = useState("");
   const [carnet, setCarnet] = useState("");
-  const [entryYearDraft, setEntryYearDraft] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showStepError, setShowStepError] = useState(false);
@@ -79,10 +78,6 @@ export function InsetOnboardingPage() {
     }
   }, [identityPattern]);
 
-  const parsedEntryYear = entryYearDraft.trim() ? Number(entryYearDraft) : null;
-  const isEntryYearValid =
-    parsedEntryYear === null ||
-    (Number.isInteger(parsedEntryYear) && parsedEntryYear >= 1900 && parsedEntryYear <= 2100);
   const isCarnetValid = !carnet || !carnetPattern || carnetPattern.test(carnet.trim());
 
   const skipForNow = () => {
@@ -120,7 +115,7 @@ export function InsetOnboardingPage() {
       setShowStepError(true);
       return;
     }
-    if (!isCarnetValid || !isEntryYearValid) {
+    if (!isCarnetValid) {
       setShowStepError(true);
       return;
     }
@@ -136,7 +131,6 @@ export function InsetOnboardingPage() {
           campusId: Number(campusId),
           academicUnitId: Number(academicUnitId),
           studyPlanId: Number(studyPlanId),
-          entryYear: isEntryYearValid ? parsedEntryYear : null,
           carnet: carnet.trim() || null,
         }),
       });
@@ -161,9 +155,7 @@ export function InsetOnboardingPage() {
     campusId,
     carnet,
     isCarnetValid,
-    isEntryYearValid,
     navigate,
-    parsedEntryYear,
     queryClient,
     studyPlanId,
     universityId,
@@ -227,7 +219,6 @@ export function InsetOnboardingPage() {
               setAcademicUnitId("");
               setStudyPlanId("");
               setCarnet("");
-              setEntryYearDraft("");
               setShowStepError(false);
               if (value) {
                 setStep(2);
@@ -369,7 +360,7 @@ export function InsetOnboardingPage() {
       {
         id: "carnet",
         label: identityConfig?.label ?? "Carnet",
-        summary: carnet ? carnet : entryYearDraft ? entryYearDraft : undefined,
+        summary: carnet ? carnet : undefined,
         content: (
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -405,32 +396,6 @@ export function InsetOnboardingPage() {
                 </p>
               ) : null}
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="onboarding-entry-year" className="text-sm font-medium">
-                {identityConfig?.entryYearLabel ?? "Año de ingreso"}{" "}
-                <span className="text-muted-foreground font-normal">(opcional)</span>
-              </label>
-              <Input
-                id="onboarding-entry-year"
-                value={entryYearDraft}
-                onChange={(e) => {
-                  setEntryYearDraft(e.target.value.replace(/[^0-9]/g, ""));
-                  setShowStepError(false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void finishOnboarding();
-                  }
-                }}
-                placeholder="Ej: 2024"
-                inputMode="numeric"
-                className="!h-10 w-full text-sm font-normal"
-              />
-              {entryYearDraft && !isEntryYearValid ? (
-                <p className="text-destructive text-xs">Ingresa un año válido.</p>
-              ) : null}
-            </div>
           </div>
         ),
       },
@@ -449,9 +414,7 @@ export function InsetOnboardingPage() {
       selectedStudyPlan,
       showStudyPlanError,
       carnet,
-      entryYearDraft,
       isCarnetValid,
-      isEntryYearValid,
       identityConfig,
       currentStepError,
       finishOnboarding,
@@ -528,7 +491,7 @@ export function InsetOnboardingPage() {
                 <Button
                   onClick={finishOnboarding}
                   loading={isSaving}
-                  disabled={isSaving || !isCarnetValid || !isEntryYearValid}
+                  disabled={isSaving || !isCarnetValid}
                   className="!h-10 px-5 text-sm"
                 >
                   Finalizar

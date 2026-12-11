@@ -312,7 +312,6 @@ function AdminUsersPage() {
     banned: boolean;
   } | null>(null);
   const [carnetDraft, setCarnetDraft] = useState("");
-  const [entryYearDraft, setEntryYearDraft] = useState("");
   const [universityIdDraft, setUniversityIdDraft] = useState<number | null>(null);
   const [campusIdDraft, setCampusIdDraft] = useState<number | null>(null);
   const [academicUnitIdDraft, setAcademicUnitIdDraft] = useState<number | null>(null);
@@ -320,7 +319,6 @@ function AdminUsersPage() {
   const [previousAcademic, setPreviousAcademic] = useState<{
     id: string;
     carnet: string | null;
-    entry_year: number | null;
     university_id: number | null;
     campus_id: number | null;
     academic_unit_id: number | null;
@@ -555,7 +553,6 @@ function AdminUsersPage() {
     const snapshot = {
       id: academicProfile.user_id,
       carnet: academicProfile.carnet,
-      entry_year: academicProfile.entry_year,
       university_id: academicProfile.university_id,
       campus_id: academicProfile.campus_id,
       academic_unit_id: academicProfile.academic_unit_id,
@@ -565,7 +562,6 @@ function AdminUsersPage() {
       !previousAcademic ||
       previousAcademic.id !== snapshot.id ||
       previousAcademic.carnet !== snapshot.carnet ||
-      previousAcademic.entry_year !== snapshot.entry_year ||
       previousAcademic.university_id !== snapshot.university_id ||
       previousAcademic.campus_id !== snapshot.campus_id ||
       previousAcademic.academic_unit_id !== snapshot.academic_unit_id ||
@@ -573,7 +569,6 @@ function AdminUsersPage() {
     ) {
       setPreviousAcademic(snapshot);
       setCarnetDraft(snapshot.carnet ?? "");
-      setEntryYearDraft(snapshot.entry_year !== null ? String(snapshot.entry_year) : "");
       setUniversityIdDraft(snapshot.university_id);
       setCampusIdDraft(snapshot.campus_id);
       setAcademicUnitIdDraft(snapshot.academic_unit_id);
@@ -584,8 +579,6 @@ function AdminUsersPage() {
   const hasAcademicChanges =
     academicProfile !== null &&
     (carnetDraft !== (academicProfile.carnet ?? "") ||
-      entryYearDraft !==
-        (academicProfile.entry_year !== null ? String(academicProfile.entry_year) : "") ||
       universityIdDraft !== academicProfile.university_id ||
       studyPlanIdDraft !== academicProfile.study_plan_id);
 
@@ -727,7 +720,6 @@ function AdminUsersPage() {
             carnet: carnetDraft.trim() === "" ? null : carnetDraft.trim(),
             campusId: campusIdDraft ?? undefined,
             studyPlanId: studyPlanIdDraft ?? undefined,
-            entryYear: entryYearDraft.trim() ? Number(entryYearDraft) : undefined,
           }),
         );
       }
@@ -1240,20 +1232,6 @@ function AdminUsersPage() {
                               />
                             </DetailField>
 
-                            <DetailField label="Año de ingreso">
-                              <Input
-                                value={entryYearDraft}
-                                onChange={(event) =>
-                                  setEntryYearDraft(event.target.value.replace(/[^0-9]/g, ""))
-                                }
-                                placeholder="2020"
-                                aria-label="Año de ingreso"
-                                inputMode="numeric"
-                                className="h-8 text-xs"
-                                disabled={isSelf || isMutating}
-                              />
-                            </DetailField>
-
                             <DetailField label="Universidad">
                               <SearchableCombobox
                                 label="Universidad"
@@ -1347,10 +1325,6 @@ function AdminUsersPage() {
                                   isMutating
                                 }
                               />
-                            </DetailField>
-
-                            <DetailField label="Año de ingreso">
-                              {academicQuery.data.entry_year ?? "—"}
                             </DetailField>
 
                             <DetailField label="Onboarding">

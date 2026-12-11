@@ -47,7 +47,6 @@ export interface UserAcademicProfile {
   study_plan_id: number | null;
   study_plan_name: string | null;
   user_study_plan_id: number | null;
-  entry_year: number | null;
   term_id: number | null;
   onboarding_completed_at: string | null;
   onboarding_dismissed_at: string | null;
@@ -267,17 +266,15 @@ export function useUpdateAdminUserAcademicProfile() {
       carnet,
       campusId,
       studyPlanId,
-      entryYear,
     }: {
       id: string;
       carnet?: string | null;
       campusId?: number;
       studyPlanId?: number;
-      entryYear?: number;
     }) =>
       apiClient<{ success: boolean }>(`/users/${encodeURIComponent(id)}/academicprofile`, {
         method: "PATCH",
-        body: JSON.stringify({ carnet, campusId, studyPlanId, entryYear }),
+        body: JSON.stringify({ carnet, campusId, studyPlanId }),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adminUserAcademicProfile"] });

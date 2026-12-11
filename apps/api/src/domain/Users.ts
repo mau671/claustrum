@@ -72,7 +72,6 @@ export const UpdateStudyPlanPayload = Schema.Struct({
   universityId: Schema.optional(Schema.Number),
   studyPlanId: Schema.optional(Schema.Number),
   campusId: Schema.optional(Schema.Number),
-  entryYear: Schema.optional(Schema.NullOr(Schema.Number)),
   carnet: Schema.optional(Schema.NullOr(Carnet)),
 });
 export type UpdateStudyPlanPayload = typeof UpdateStudyPlanPayload.Type;
@@ -82,7 +81,6 @@ export const SubmitOnboardingPayload = Schema.Struct({
   campusId: Schema.Number,
   academicUnitId: Schema.Number,
   studyPlanId: Schema.Number,
-  entryYear: Schema.optional(Schema.NullOr(Schema.Number)),
   carnet: Schema.optional(Schema.NullOr(Carnet)),
 });
 export type SubmitOnboardingPayload = typeof SubmitOnboardingPayload.Type;
@@ -150,7 +148,6 @@ export const UpdateUserAcademicProfilePayload = Schema.Struct({
   universityId: Schema.optional(Schema.Number),
   campusId: Schema.optional(Schema.Number),
   studyPlanId: Schema.optional(Schema.Number),
-  entryYear: Schema.optional(Schema.Number),
 });
 export type UpdateUserAcademicProfilePayload = typeof UpdateUserAcademicProfilePayload.Type;
 
@@ -169,7 +166,6 @@ export const UserAcademicProfile = Schema.Struct({
   study_plan_id: Schema.NullOr(Schema.Number),
   study_plan_name: Schema.NullOr(Schema.String),
   user_study_plan_id: Schema.NullOr(Schema.Number),
-  entry_year: Schema.NullOr(Schema.Number),
   term_id: Schema.NullOr(Schema.Number),
   onboarding_completed_at: Schema.NullOr(Schema.String),
   onboarding_dismissed_at: Schema.NullOr(Schema.String),
@@ -196,7 +192,6 @@ export const UserProfileResponse = Schema.Struct({
   userStudyPlanId: Schema.optional(Schema.Number),
   studyPlanId: Schema.optional(Schema.Number),
   campusId: Schema.optional(Schema.Number),
-  entryYear: Schema.optional(Schema.Number),
   studyPlanName: Schema.optional(Schema.NullOr(Schema.String)),
   campusName: Schema.optional(Schema.NullOr(Schema.String)),
   universityId: Schema.optional(Schema.NullOr(Schema.Number)),
@@ -210,7 +205,6 @@ export const UserProfileResponse = Schema.Struct({
   user_study_plan_id: Schema.optional(Schema.Number),
   study_plan_id: Schema.optional(Schema.Number),
   campus_id: Schema.optional(Schema.Number),
-  entry_year: Schema.optional(Schema.Number),
   study_plan_name: Schema.optional(Schema.NullOr(Schema.String)),
   campus_name: Schema.optional(Schema.NullOr(Schema.String)),
   academic_unit_id: Schema.optional(Schema.NullOr(Schema.Number)),

@@ -80,7 +80,6 @@ export function normalizeAffiliation(
     study_plan_name: toStringOrNull(pick(raw, "study_plan_name", "studyPlanName")),
     user_study_plan_id: toNumberOrNull(pick(raw, "user_study_plan_id", "userStudyPlanId", "id")),
     carnet: toStringOrNull(pick(raw, "carnet")),
-    entry_year: toNumberOrNull(pick(raw, "entry_year", "entryYear")),
     term_id: toNumberOrNull(pick(raw, "term_id", "termId")),
     is_default: isDefault,
     is_main: isDefault,
@@ -142,7 +141,6 @@ export function normalizeProfileContext(rawValue: unknown): UserProfileContextRo
       study_plan_name: toStringOrNull(pick(raw, "study_plan_name", "studyPlanName")),
       user_study_plan_id: toNumberOrNull(pick(raw, "user_study_plan_id", "userStudyPlanId")),
       carnet: toStringOrNull(pick(raw, "carnet")),
-      entry_year: toNumberOrNull(pick(raw, "entry_year", "entryYear")),
       term_id: toNumberOrNull(pick(raw, "term_id", "termId")),
       is_default: true,
       is_main: true,
@@ -176,8 +174,6 @@ export function normalizeProfileContext(rawValue: unknown): UserProfileContextRo
     study_plan_name:
       defaultAffiliation?.study_plan_name ??
       toStringOrNull(pick(raw, "study_plan_name", "studyPlanName")),
-    entry_year:
-      defaultAffiliation?.entry_year ?? toNumberOrNull(pick(raw, "entry_year", "entryYear")),
     term_id: defaultAffiliation?.term_id ?? toNumberOrNull(pick(raw, "term_id", "termId")),
     default_university_id: effectiveDefaultUniversityId,
     defaultUniversityId: effectiveDefaultUniversityId,
@@ -304,11 +300,6 @@ export function normalizeIdentityConfig(
         carnetRecord?.pattern ??
         carnetRecord?.regex,
     ) ?? null;
-  const entryYearLabel =
-    toStringOrNull(
-      pick(raw ?? {}, "entryYearLabel", "entry_year_label", "entryYear.label") ??
-        asRecord(raw?.entryYear)?.label,
-    ) ?? "Año de ingreso";
   return {
     shortName:
       toStringOrNull(pick(raw ?? {}, "shortName", "short_name", "universityShortName")) ??
@@ -316,7 +307,6 @@ export function normalizeIdentityConfig(
     label,
     example,
     pattern,
-    entryYearLabel,
   };
 }
 

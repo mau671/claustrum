@@ -36,7 +36,6 @@ export interface UniversityIdentityConfig {
   label: string;
   example: string | null;
   pattern: string | null;
-  entryYearLabel: string;
 }
 
 export interface StudyPlanCourse {
@@ -135,7 +134,6 @@ export interface UserStudyPlanContext {
   userStudyPlanId: number;
   studyPlanId: number;
   campusId: number;
-  entryYear: number;
   studyPlanName: string;
   campusName: string;
   universityId: number | null;
@@ -156,7 +154,6 @@ export interface UserAffiliation {
   study_plan_name: string | null;
   user_study_plan_id: number | null;
   carnet: string | null;
-  entry_year: number | null;
   term_id: number | null;
   is_default: boolean;
   is_main: boolean;
@@ -176,7 +173,6 @@ export interface UserProfileContextRow {
   academic_unit_name: string | null;
   study_plan_id: number | null;
   study_plan_name: string | null;
-  entry_year: number | null;
   term_id: number | null;
   default_university_id: number | null;
   defaultUniversityId: number | null;

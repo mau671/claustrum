@@ -46,11 +46,10 @@ export const universitiesHandlers = HttpApiBuilder.group(
                 student_id_pattern: string | null;
                 student_id_example: string | null;
                 student_id_confirmed: boolean;
-                entry_year_mode: string;
                 require_institutional_email: boolean;
               }>(
                 `SELECT student_id_label, student_id_pattern, student_id_example,
-                      student_id_confirmed, entry_year_mode, require_institutional_email
+                      student_id_confirmed, require_institutional_email
                FROM public.university_identity_config
                WHERE university_id = $1`,
                 [university.id],
@@ -63,7 +62,6 @@ export const universitiesHandlers = HttpApiBuilder.group(
               studentIdPattern: row?.student_id_pattern ?? null,
               studentIdExample: row?.student_id_example ?? null,
               studentIdConfirmed: Boolean(row?.student_id_confirmed ?? false),
-              entryYearMode: row?.entry_year_mode ?? "explicit_only",
               requireInstitutionalEmail: Boolean(row?.require_institutional_email ?? false),
             };
           }),

@@ -48,8 +48,7 @@ antes de descargar nada (error claro, exit 1).
 | Variable       | Uso                                                             |
 | -------------- | --------------------------------------------------------------- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `CLAUSTRUM_API_KEY_UNED` | API key de la UNED (preferida). Se envía en el header `x-api-key`; su metadata debe declarar el claim de universidad `uned`. |
-| `CLAUSTRUM_API_KEY` | Fallback genérico si no existe `CLAUSTRUM_API_KEY_UNED`. |
+| `CLAUSTRUM_API_KEY` | Única API key de servicio (todas las universidades). Se envía en el header `x-api-key`; la API la autoriza solo por sus permisos (`catalog:write`, `offering:write`, `reviews:write`, `evaluations:write`, `read:inactive`). |
 | `UNED_HORARIOS_MODE` | `targeted` (default) \| `sede` \| `off` — ver Horarios abajo. |
 | `UNED_HORARIOS_SEDES` | Sedes (códigos separados por coma) para el modo `targeted`. Default `01`. |
 
@@ -241,7 +240,7 @@ uv run ruff check src tests
 
 No hay fila de matriz en `.github/workflows` para UNED todavía (fuera de
 alcance de este pipeline). Activación manual (con `API_BASE_URL` y
-`CLAUSTRUM_API_KEY_UNED` o `CLAUSTRUM_API_KEY` exportadas):
+`CLAUSTRUM_API_KEY` exportadas):
 
 ```bash
 cd data/uned && uv sync && uv run playwright install firefox

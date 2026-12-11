@@ -59,6 +59,9 @@ import {
   StudyPlanUpdateBatch,
   StudyPlansListQuery,
   StudyPlanWithChildrenResponse,
+  AcademicUnitWithCampusesResponse,
+  SlugAcademicUnitsQuery,
+  SlugCampusesQuery,
   UnitPlanLevelParams,
   UnitPlanParams,
   UniversitySlugParams,
@@ -73,6 +76,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Campuses
   // ------------------------------------------------------------------
+  HttpApiEndpoint.get("listCampuses", "/universities/:shortName/campuses", {
+    params: UniversitySlugParams,
+    query: SlugCampusesQuery,
+    success: Schema.Array(CampusResponse),
+    error: errors,
+  }),
   HttpApiEndpoint.post("createCampus", "/universities/:shortName/campuses", {
     params: UniversitySlugParams,
     payload: CampusCreateBatch,
@@ -139,6 +148,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Academic units
   // ------------------------------------------------------------------
+  HttpApiEndpoint.get("listAcademicUnits", "/universities/:shortName/academicunits", {
+    params: UniversitySlugParams,
+    query: SlugAcademicUnitsQuery,
+    success: Schema.Array(AcademicUnitWithCampusesResponse),
+    error: errors,
+  }),
   HttpApiEndpoint.post("createAcademicUnit", "/universities/:shortName/academicunits", {
     params: UniversitySlugParams,
     payload: AcademicUnitCreateBatch,
@@ -345,6 +360,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Courses
   // ------------------------------------------------------------------
+  HttpApiEndpoint.get("listCourses", "/universities/:shortName/courses", {
+    params: UniversitySlugParams,
+    query: IncludeInactiveQuery,
+    success: Schema.Array(CourseResponse),
+    error: errors,
+  }),
   HttpApiEndpoint.post("createCourse", "/universities/:shortName/courses", {
     params: UniversitySlugParams,
     payload: CourseCreateBatch,
@@ -397,6 +418,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
   // ------------------------------------------------------------------
   // Academic modalities (per-university catalog)
   // ------------------------------------------------------------------
+  HttpApiEndpoint.get("listModalities", "/universities/:shortName/modalities", {
+    params: UniversitySlugParams,
+    query: IncludeInactiveQuery,
+    success: Schema.Array(ModalityResponse),
+    error: errors,
+  }),
   HttpApiEndpoint.post("createModality", "/universities/:shortName/modalities", {
     params: UniversitySlugParams,
     payload: ModalityCreateBatch,
@@ -429,6 +456,12 @@ export class CatalogApiGroup extends HttpApiGroup.make("catalog").add(
     params: UniversitySlugParams,
     payload: TermUpdateBatch,
     success: oneOrMany(AcademicTerm),
+    error: errors,
+  }),
+  HttpApiEndpoint.get("listTerms", "/universities/:shortName/terms", {
+    params: UniversitySlugParams,
+    query: IncludeInactiveQuery,
+    success: Schema.Array(AcademicTerm),
     error: errors,
   }),
   HttpApiEndpoint.get("getTerm", "/universities/:shortName/terms/:year/:modality/:period", {

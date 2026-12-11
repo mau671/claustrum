@@ -12,12 +12,14 @@ import {
   ProfessorTerm,
   SearchProfessorsQuery,
 } from "../domain/Professors";
+import { BadRequestError } from "../domain/Users";
 
 export class ProfessorsApiGroup extends HttpApiGroup.make("professors")
   .add(
     HttpApiEndpoint.get("search", "/", {
       query: SearchProfessorsQuery,
       success: Schema.Array(ProfessorSearchResult),
+      error: BadRequestError,
     }),
     HttpApiEndpoint.get("getById", "/:id", {
       params: ProfessorIdParam,

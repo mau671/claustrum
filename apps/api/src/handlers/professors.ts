@@ -5,6 +5,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { ClaustrumApi } from "../api/index";
 import { ProfessorNotFound } from "../domain/Professors";
+import { BadRequestError } from "../domain/Users";
 import { toIsoString } from "../lib/date";
 import { Database } from "../services/Database";
 
@@ -157,10 +158,10 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
                  JOIN public.university u ON u.id = p.university_id
                  LEFT JOIN public.professor_stats ps ON ps.professor_id = p.id
                  WHERE p.is_active = TRUE
-                   AND p.university_id = $2
+                   AND ($2::bigint IS NULL OR p.university_id = $2)
                    AND p.id = ANY($1::bigint[])
                  ORDER BY array_position($1::bigint[], p.id)`,
-                [professorIds, query.universityId],
+                [professorIds, query.universityId ?? null],
               )
               .pipe(Effect.orDie);
 
@@ -177,10 +178,17 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
             }));
           }
 
+          const universityId = query.universityId;
+          if (universityId === undefined) {
+            return yield* new BadRequestError({
+              error: "universityId es requerido para buscar profesores",
+            });
+          }
+
           const searchQuery = (query.query ?? query.search)?.trim() || null;
           const slugRows = yield* sql
             .unsafe<{ slug: string }>("SELECT slug FROM public.university WHERE id = $1", [
-              query.universityId,
+              universityId,
             ])
             .pipe(Effect.orDie);
           const universitySlug = slugRows[0]?.slug ?? "";
@@ -201,16 +209,16 @@ export const ProfessorsApiHandlers = HttpApiBuilder.group(
                   query.sortDesc === undefined,
                 query.limit ?? 25,
                 query.offset ?? 0,
-                query.universityId,
+                universityId,
               ],
             )
             .pipe(Effect.orDie);
 
           return rows.map((r) => ({
             ...mapProfessorSearchRow(r),
-            universityId: query.universityId,
+            universityId,
             universitySlug,
-            university_id: query.universityId,
+            university_id: universityId,
             university_slug: universitySlug,
           }));
         }),

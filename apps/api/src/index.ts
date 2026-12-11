@@ -55,13 +55,6 @@ const isValidCachedApiKey = (value: unknown): value is CachedApiKey => {
   if (!cached.key || typeof cached.key !== "object") return false;
   if (typeof cached.key.id !== "string" || cached.key.id === "") return false;
   if (
-    cached.key.university !== undefined &&
-    cached.key.university !== null &&
-    typeof cached.key.university !== "string"
-  ) {
-    return false;
-  }
-  if (
     cached.key.permissions !== undefined &&
     cached.key.permissions !== null &&
     typeof cached.key.permissions !== "object"
@@ -118,23 +111,6 @@ const writeCachedApiKey = async (env: Env, key: string, value: CachedApiKey): Pr
   } catch {
     // Cache failures must never block authentication.
   }
-};
-
-const universityClaimFromMetadata = (metadata: unknown): string | null => {
-  if (metadata === null || metadata === undefined) return null;
-  let parsed: unknown = metadata;
-  if (typeof metadata === "string") {
-    try {
-      parsed = JSON.parse(metadata) as unknown;
-    } catch {
-      return null;
-    }
-  }
-  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-    const university = (parsed as Record<string, unknown>).university;
-    return typeof university === "string" ? university : null;
-  }
-  return null;
 };
 
 const hydrateCachedUser = (user: AuthUser): AuthUser => ({
@@ -499,7 +475,6 @@ export default {
               id: result.key.id,
               name: result.key.name ?? null,
               permissions: (result.key.permissions ?? null) as ApiKeyPrincipal["permissions"],
-              university: universityClaimFromMetadata(result.key.metadata),
             };
 
             sessionUser = user;

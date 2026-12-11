@@ -31,12 +31,12 @@ import {
   submitProfessorReview,
 } from "@/lib/professor-reviews/api";
 
-export function useProfessorRatings(professorIds: readonly string[]) {
+export function useProfessorRatings(professorIds: readonly string[], universityId?: number | null) {
   const idsKey = useMemo(() => [...new Set(professorIds)].sort().join(","), [professorIds]);
 
   const query = useQuery({
-    queryKey: ["professorRatings", idsKey],
-    queryFn: () => getProfessorRatings(idsKey.split(",").filter(Boolean)),
+    queryKey: ["professorRatings", idsKey, universityId ?? null],
+    queryFn: () => getProfessorRatings(idsKey.split(",").filter(Boolean), universityId ?? null),
     enabled: idsKey.length > 0,
     staleTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
@@ -106,11 +106,11 @@ export function useProfessorById(professorId: string | null) {
   });
 }
 
-export function useProfessorReviewCourseSearch(query: string) {
+export function useProfessorReviewCourseSearch(query: string, universityId: number | null) {
   return useQuery({
-    queryKey: ["professorReviewCourses", query],
-    queryFn: () => searchProfessorReviewCourses(query),
-    enabled: query.trim().length >= 2,
+    queryKey: ["professorReviewCourses", query, universityId],
+    queryFn: () => searchProfessorReviewCourses(query, universityId),
+    enabled: query.trim().length >= 2 && universityId !== null,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });

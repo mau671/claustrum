@@ -3,8 +3,8 @@ name: Sync university data
 # One matrix row per university pipeline in data/<university>.
 # To add a university: create data/<slug> (with a `uv run <slug>` entry
 # point and data/<slug>/data/last-published.json state), add a matrix row
-# below with its slug and its upper-case API key secret
-# (CLAUSTRUM_API_KEY_<SLUG>), and add the slug to the dispatch choices.
+# below with its slug, and add the slug to the dispatch choices. Every job
+# uses the single service API key secret CLAUSTRUM_API_KEY.
 #
 # Activation order after the multi-university API is deployed:
 # utn -> ucr -> una -> uned. Verify each with a manual dispatch
@@ -61,15 +61,10 @@ jobs:
       matrix:
         include:
           - university: itcr
-            secret: CLAUSTRUM_API_KEY_ITCR
           - university: utn
-            secret: CLAUSTRUM_API_KEY_UTN
           - university: ucr
-            secret: CLAUSTRUM_API_KEY_UCR
           - university: una
-            secret: CLAUSTRUM_API_KEY_UNA
           - university: uned
-            secret: CLAUSTRUM_API_KEY_UNED
     concurrency:
       group: sync-university-${{ matrix.university }}
       cancel-in-progress: false
@@ -79,10 +74,7 @@ jobs:
       FORCE: ${{ inputs.force || 'false' }}
       FORCE_DELETES: ${{ inputs.force_deletes || 'false' }}
       API_BASE_URL: ${{ vars.API_BASE_URL }}
-      # The publisher reads CLAUSTRUM_API_KEY_<UNI> first and falls back to
-      # CLAUSTRUM_API_KEY; the workflow passes the per-university secret in
-      # as the generic name so future matrix rows need no env changes.
-      CLAUSTRUM_API_KEY: ${{ secrets[matrix.secret] }}
+      CLAUSTRUM_API_KEY: ${{ secrets.CLAUSTRUM_API_KEY }}
 
     steps:
       - name: Checkout

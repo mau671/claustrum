@@ -1,9 +1,8 @@
 """HTTP client for the multi-university publishing REST API.
 
 Every request is scoped under ``/universities/<slug>`` (the client prepends
-the slug to relative paths and accepts already-prefixed paths). The API key
-is sent as ``x-api-key``; the university claim lives in the key metadata and
-is validated by the API.
+the slug to relative paths and accepts already-prefixed paths). The single
+service API key (``CLAUSTRUM_API_KEY``) is sent as ``x-api-key``.
 """
 
 from __future__ import annotations
@@ -83,20 +82,11 @@ def _api_base_url() -> str:
     return f"{raw}/api/v1"
 
 
-def _api_key(university: str | None = None) -> str:
-    # Per-university key first (CLAUSTRUM_API_KEY_<UNI>), generic fallback.
-    names: list[str] = []
-    if university:
-        names.append(f"CLAUSTRUM_API_KEY_{university.strip().upper()}")
-    names.append("CLAUSTRUM_API_KEY")
-    for name in names:
-        key = os.environ.get(name, "").strip()
-        if key:
-            return key
-    msg = (
-        "An API key is required to publish the snapshot: set "
-        + " or ".join(names)
-    )
+def _api_key() -> str:
+    key = os.environ.get("CLAUSTRUM_API_KEY", "").strip()
+    if key:
+        return key
+    msg = "An API key is required to publish the snapshot: set CLAUSTRUM_API_KEY"
     raise ValueError(msg)
 
 
@@ -126,7 +116,7 @@ class ApiClient:
             {
                 "accept": "application/json",
                 "content-type": "application/json",
-                "x-api-key": api_key or _api_key(self.university),
+                "x-api-key": api_key or _api_key(),
             }
         )
         self.timeout = timeout

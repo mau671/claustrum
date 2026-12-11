@@ -623,12 +623,17 @@ export function useUserStudyPlan(userId: string | null, universityId?: number | 
   };
 }
 
-export function academicTermsQueryOptions(campusId: number | null, studyPlanId?: number | null) {
+export function academicTermsQueryOptions(
+  universityId: number | null,
+  campusId: number | null,
+  studyPlanId?: number | null,
+) {
   return queryOptions({
-    queryKey: ["academicTerms", campusId, studyPlanId],
+    queryKey: ["academicTerms", universityId, campusId, studyPlanId],
     queryFn: async () => {
-      if (!campusId) return [];
+      if (!universityId || !campusId) return [];
       const q = new URLSearchParams();
+      q.set("universityId", String(universityId));
       q.set("campusId", String(campusId));
       if (studyPlanId) q.set("studyPlanId", String(studyPlanId));
       const data = await apiClient<unknown[]>(`/terms?${q.toString()}`, {
@@ -639,13 +644,17 @@ export function academicTermsQueryOptions(campusId: number | null, studyPlanId?:
         return term ? [term] : [];
       });
     },
-    enabled: !!campusId,
+    enabled: !!universityId && !!campusId,
     placeholderData: keepPreviousData,
   });
 }
 
-export function useAcademicTerms(campusId: number | null, studyPlanId?: number | null) {
-  return useQuery(academicTermsQueryOptions(campusId, studyPlanId));
+export function useAcademicTerms(
+  universityId: number | null,
+  campusId: number | null,
+  studyPlanId?: number | null,
+) {
+  return useQuery(academicTermsQueryOptions(universityId, campusId, studyPlanId));
 }
 
 export function useCourseOfferingTerms(

@@ -19,6 +19,7 @@ import {
   OfferingUpdateBatch,
   ProfessorCreateBatch,
   ProfessorResponse,
+  SlugOfferingQuery,
   UniversitySlugParams,
   WriteErrors,
 } from "../domain/Writes";
@@ -30,6 +31,12 @@ const oneOrMany = <S extends Schema.Top>(schema: S) => Schema.Union([schema, Sch
 export class OfferingsApiGroup extends HttpApiGroup.make("offerings").add(
   HttpApiEndpoint.get("list", "/offerings", {
     query: OfferingQuery,
+    success: Schema.Array(OfferingResponse),
+    error: errors,
+  }),
+  HttpApiEndpoint.get("listByUniversity", "/universities/:shortName/offerings", {
+    params: UniversitySlugParams,
+    query: SlugOfferingQuery,
     success: Schema.Array(OfferingResponse),
     error: errors,
   }),

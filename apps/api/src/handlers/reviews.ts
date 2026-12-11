@@ -35,7 +35,7 @@ import {
   universityIdForTerm,
 } from "./referenceSupport";
 import { loadDefaultUniversityId } from "./usersSupport";
-import { resolveUniversityIdBySlug, runBatch } from "./writeSupport";
+import { runBatch } from "./writeSupport";
 
 function isRealProfessorName(fullName: string): boolean {
   const name = fullName.trim();
@@ -383,8 +383,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
               }
 
               // Scope resolution: professor id anchor first, then the term
-              // anchor, then the API-key university claim, then the session
-              // user's default (main) affiliation.
+              // anchor, then the caller's default (main) affiliation.
               let scopeUniversityId: number | null = null;
               if (professorId !== undefined) {
                 const byId = yield* resolveProfessor(sql, { professorId }).pipe(
@@ -393,12 +392,6 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 scopeUniversityId = byId.universityId;
               } else if (item.academicTermId) {
                 scopeUniversityId = yield* universityIdForTerm(sql, item.academicTermId);
-              } else if (apiKey) {
-                if (apiKey.university) {
-                  scopeUniversityId = yield* resolveUniversityIdBySlug(sql, apiKey.university).pipe(
-                    Effect.mapError((e) => e),
-                  );
-                }
               } else {
                 const currentUser = Option.getOrNull(yield* Effect.serviceOption(CurrentUser));
                 if (currentUser) {

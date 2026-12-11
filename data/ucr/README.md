@@ -53,8 +53,7 @@ inmediato (antes de descargar nada) con un error claro.
 | Variable       | Uso                                                             |
 | -------------- | --------------------------------------------------------------- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `CLAUSTRUM_API_KEY_UCR` | API key de la UCR (preferida). Se envía en el header `x-api-key`; su metadata debe declarar el claim de universidad `ucr`. |
-| `CLAUSTRUM_API_KEY` | Fallback genérico si no existe `CLAUSTRUM_API_KEY_UCR` (migración). |
+| `CLAUSTRUM_API_KEY` | Única API key de servicio (todas las universidades). Se envía en el header `x-api-key`; la API la autoriza solo por sus permisos (`catalog:write`, `offering:write`, `reviews:write`, `evaluations:write`, `read:inactive`). |
 
 `API_BASE_URL` y una de las dos API keys son obligatorias. La API key debe
 tener permiso de escritura `catalog` y `offering`, y de lectura de filas
@@ -238,6 +237,6 @@ uv run ruff check src tests
 ## Integración continua
 
 Pendiente: agregar la fila `ucr` a la matriz de
-`.github/workflows/sync-university.yml` (con el secreto
-`CLAUSTRUM_API_KEY_UCR`) cuando exista la API key. No levantar este pipeline
-en CI sin esa fila.
+`.github/workflows/sync-university.yml` (todos los jobs usan el secreto
+único `CLAUSTRUM_API_KEY`) cuando se active este pipeline en CI. No
+levantar este pipeline en CI sin esa fila.

@@ -232,14 +232,48 @@ export const UsersHandlers = HttpApiBuilder.group(ClaustrumApi, "users", (handle
                     });
                   }
                   const carnet = payload.carnet?.trim() ? payload.carnet.trim() : null;
-                  if (carnet) {
-                    const config = yield* loadIdentityConfig(sqlClient, payload.universityId);
-                    const carnetError = validateStudentId(carnet, config);
-                    if (carnetError) {
-                      return yield* new BadRequestError({ error: carnetError });
+                  if (payload.carnet !== undefined) {
+                    // Carnet-only update for an existing affiliation: validate
+                    // against that university's identity config and leave the
+                    // main affiliation untouched. A null carnet clears it.
+                    if (carnet) {
+                      const config = yield* loadIdentityConfig(sqlClient, payload.universityId);
+                      const carnetError = validateStudentId(carnet, config);
+                      if (carnetError) {
+                        return yield* new BadRequestError({ error: carnetError });
+                      }
                     }
+                    const updated = yield* sql<{ id: number | string }>`
+                      UPDATE public.user_university
+                      SET carnet = ${carnet}
+                      WHERE user_id = ${user.id} AND university_id = ${payload.universityId}
+                      RETURNING id
+                    `;
+                    if (updated.length === 0) {
+                      return yield* new BadRequestError({
+                        error: "La afiliación indicada no existe para el usuario",
+                      });
+                    }
+                    if (payload.entryYear !== undefined && payload.entryYear !== null) {
+                      // Applies to the user's active plan(s) of this university;
+                      // ignored when the user has none there.
+                      yield* sql`
+                        UPDATE public.user_study_plan usp
+                        SET entry_year = ${payload.entryYear}
+                        WHERE usp.user_id = ${user.id}
+                          AND usp.is_active = TRUE
+                          AND usp.study_plan_id IN (
+                            SELECT sp.id
+                            FROM public.study_plan sp
+                            JOIN public.academic_unit au ON au.id = sp.academic_unit_id
+                            WHERE au.university_id = ${payload.universityId}
+                          )
+                      `;
+                    }
+                  } else {
+                    // Set-main only (no carnet key in payload).
+                    yield* setMainAffiliation(sqlClient, user.id, payload.universityId, carnet);
                   }
-                  yield* setMainAffiliation(sqlClient, user.id, payload.universityId, carnet);
                   return;
                 }
 

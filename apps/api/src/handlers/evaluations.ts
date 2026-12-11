@@ -52,7 +52,7 @@ import {
   universityIdForCourse,
   universityIdForTerm,
 } from "./referenceSupport";
-import { mapTransaction, resolveUniversityIdBySlug, runBatch } from "./writeSupport";
+import { mapTransaction, runBatch } from "./writeSupport";
 
 interface EvaluationDbRow {
   readonly id: number | string;
@@ -673,10 +673,6 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
     const importEvaluations = (webReq: Request) =>
       Effect.gen(function* () {
         yield* requireApiKeyWrite("evaluations");
-        const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
-        const claimUniversityId = apiKey?.university
-          ? yield* mapTransaction(resolveUniversityIdBySlug(sql, apiKey.university), "university")
-          : null;
 
         const body = yield* Effect.tryPromise({
           try: () => webReq.json(),
@@ -808,8 +804,8 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
           const hasProfessorId = item.professorId !== undefined && item.professorId !== null;
           const hasProfessorName =
             typeof item.professorName === "string" && item.professorName.trim() !== "";
-          // An explicit professor id anchors the item's university; otherwise
-          // the API-key claim scopes every code/name resolution.
+          // An explicit professor id anchors the item's university and scopes
+          // every code/name resolution for the item.
           const resolvedProfessor =
             hasProfessorId || hasProfessorName
               ? yield* mapTransaction(
@@ -821,13 +817,13 @@ export const EvaluationsHandlers = HttpApiBuilder.group(ClaustrumApi, "evaluatio
                         ? (item.professorName ?? undefined)
                         : undefined,
                     },
-                    claimUniversityId,
+                    null,
                   ),
                   `${basePath}.professor`,
                 )
               : null;
           const professorId = resolvedProfessor?.id ?? null;
-          const itemUniversityId = resolvedProfessor?.universityId ?? claimUniversityId;
+          const itemUniversityId = resolvedProfessor?.universityId ?? null;
 
           const courses = yield* mapTransaction(
             resolveCourseCodes(sql, [item.courseCode], itemUniversityId),

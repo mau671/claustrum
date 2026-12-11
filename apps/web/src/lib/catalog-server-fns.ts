@@ -37,16 +37,6 @@ export interface StudyPlanItem {
   modality_name?: string;
 }
 
-export interface AcademicTermItem {
-  id: number;
-  year: number;
-  modality: string;
-  modalityName: string;
-  periodsPerYear: number;
-  period: number;
-  active: boolean;
-}
-
 const cache = new Map<string, { data: unknown; timestamp: number }>();
 const CACHE_TTL = 1000 * 60 * 60; // 1 hour
 
@@ -92,17 +82,5 @@ export const getStudyPlansServerFn = createServerFn({ method: "GET" })
     return withCache(`study-plans-${academicUnitId}`, async () => {
       const data = await apiClient<StudyPlanItem[]>(`/studyplans?academicUnitId=${academicUnitId}`);
       return sortStudyPlansByExternalIdDesc(data ?? []);
-    });
-  });
-
-export const getAcademicTermsServerFn = createServerFn({ method: "GET" })
-  .validator((params: { campusId: number; studyPlanId?: number | null }) => params)
-  .handler(async ({ data: { campusId, studyPlanId } }) => {
-    return withCache(`academic-terms-${campusId}-${studyPlanId ?? "none"}`, async () => {
-      const query = studyPlanId
-        ? `/terms?campusId=${campusId}&studyPlanId=${studyPlanId}`
-        : `/terms?campusId=${campusId}`;
-      const data = await apiClient<AcademicTermItem[]>(query);
-      return data ?? [];
     });
   });

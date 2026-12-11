@@ -38,6 +38,9 @@ import type {
   RelationInput,
   RelationResponse,
   RoomCreate,
+  SlugAcademicUnitsQuery,
+  SlugCampusesQuery,
+  UniversitySlugParams,
   RoomParams,
   RoomPatch,
   RoomResponse,
@@ -2328,9 +2331,132 @@ export const catalogHandlers = HttpApiBuilder.group(
       });
 
     // -------------------------------------------------------------------
+    // Slug-scoped listings (publisher diff reads)
+    // -------------------------------------------------------------------
+    const listCampuses = (params: UniversitySlugParams, query: SlugCampusesQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const rows = yield* sql.unsafe<CampusRow>(
+          `SELECT id, university_id, code, name, main, is_active
+           FROM public.campus
+           WHERE university_id = $1
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
+           ORDER BY name ASC`,
+          [university.id, includeInactive],
+        );
+        return rows.map(mapCampus);
+      });
+
+    const listModalities = (params: UniversitySlugParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const rows = yield* sql.unsafe<ModalityRow>(
+          `SELECT id, university_id, code, name, periods_per_year, is_active
+           FROM public.academic_modality
+           WHERE university_id = $1
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
+           ORDER BY code ASC`,
+          [university.id, includeInactive],
+        );
+        return rows.map(mapModality);
+      });
+
+    const listAcademicUnitsByUniversity = (
+      params: UniversitySlugParams,
+      query: SlugAcademicUnitsQuery,
+    ) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+
+        const rows = yield* sql.unsafe<UnitRow>(
+          `SELECT id, university_id, code, name, is_active
+           FROM public.academic_unit au
+           WHERE au.university_id = $1
+             AND ($2::boolean IS TRUE OR au.is_active = TRUE)
+             AND (
+               $2::boolean IS TRUE
+               OR EXISTS (
+                 SELECT 1
+                 FROM public.study_plan sp
+                 WHERE sp.academic_unit_id = au.id
+                   AND sp.is_active = TRUE
+               )
+             )
+           ORDER BY name ASC`,
+          [university.id, includeInactive],
+        );
+        const units = rows.map(mapUnit);
+        if (query.include !== "campuses" || units.length === 0) return units;
+
+        const campusRows = yield* sql.unsafe<CampusRow & { academic_unit_id: number | string }>(
+          `SELECT auc.academic_unit_id, c.id, c.university_id, c.code, c.name, c.main,
+                  auc.is_active AS is_active
+           FROM public.academic_unit_campus auc
+           JOIN public.campus c ON c.id = auc.campus_id
+           WHERE auc.academic_unit_id = ANY($1::bigint[])
+             AND ($2::boolean IS TRUE OR auc.is_active = TRUE)
+             AND ($2::boolean IS TRUE OR c.is_active = TRUE)
+           ORDER BY c.name ASC`,
+          [units.map((unit) => unit.id), includeInactive],
+        );
+        const campusesByUnit = new Map<number, CampusResponse[]>();
+        for (const row of campusRows) {
+          const unitId = Number(row.academic_unit_id);
+          const list = campusesByUnit.get(unitId);
+          if (list) list.push(mapCampus(row));
+          else campusesByUnit.set(unitId, [mapCampus(row)]);
+        }
+        return units.map((unit) => ({
+          ...unit,
+          campuses: campusesByUnit.get(unit.id) ?? [],
+        }));
+      });
+
+    const listCoursesByUniversity = (params: UniversitySlugParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const rows = yield* sql.unsafe<CourseRow>(
+          `SELECT id, university_id, code, name, default_credits, default_weekly_hours, is_active
+           FROM public.course
+           WHERE university_id = $1
+             AND ($2::boolean IS TRUE OR is_active = TRUE)
+           ORDER BY code ASC`,
+          [university.id, includeInactive],
+        );
+        return rows.map((row) => mapCourse({ ...row, university_slug: university.slug }));
+      });
+
+    const listTermsByUniversity = (params: UniversitySlugParams, query: IncludeInactiveQuery) =>
+      Effect.gen(function* () {
+        const includeInactive = toBoolean(query.includeInactive);
+        yield* assertInactiveAccess(includeInactive);
+        const university = yield* resolveUniversityBySlug(sql, params.shortName);
+        const rows = yield* sql.unsafe<TermRow>(
+          `SELECT at.id, am.university_id, at.year, am.code AS modality, am.name AS modality_name,
+                  am.periods_per_year, at.period_number AS period, at.is_active
+           FROM public.academic_term at
+           JOIN public.academic_modality am ON am.id = at.academic_modality_id
+           WHERE am.university_id = $1
+             AND ($2::boolean IS TRUE OR at.is_active = TRUE)
+           ORDER BY at.year DESC, at.period_number DESC, at.id DESC`,
+          [university.id, includeInactive],
+        );
+        return rows.map(mapTerm);
+      });
+
+    // -------------------------------------------------------------------
     // Endpoint wiring
     // -------------------------------------------------------------------
     return handlers
+      .handle("listCampuses", ({ params, query }) => mapReadErrors(listCampuses(params, query)))
       .handle("createCampus", ({ params, payload }) =>
         Effect.gen(function* () {
           yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
@@ -2399,6 +2525,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
           yield* mapTransaction(sql.withTransaction(deleteRoom(params)), "/rooms");
         }),
+      )
+      .handle("listAcademicUnits", ({ params, query }) =>
+        mapReadErrors(listAcademicUnitsByUniversity(params, query)),
       )
       .handle("createAcademicUnit", ({ params, payload }) =>
         Effect.gen(function* () {
@@ -2546,6 +2675,9 @@ export const catalogHandlers = HttpApiBuilder.group(
           );
         }),
       )
+      .handle("listCourses", ({ params, query }) =>
+        mapReadErrors(listCoursesByUniversity(params, query)),
+      )
       .handle("createCourse", ({ params, payload }) =>
         Effect.gen(function* () {
           yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
@@ -2614,6 +2746,7 @@ export const catalogHandlers = HttpApiBuilder.group(
           yield* mapTransaction(sql.withTransaction(deleteProfessor(params)), "/professors");
         }),
       )
+      .handle("listModalities", ({ params, query }) => mapReadErrors(listModalities(params, query)))
       .handle("createModality", ({ params, payload }) =>
         Effect.gen(function* () {
           yield* requireScopedUniversityWrite(sql, "catalog", params.shortName);
@@ -2661,6 +2794,9 @@ export const catalogHandlers = HttpApiBuilder.group(
             ),
           );
         }),
+      )
+      .handle("listTerms", ({ params, query }) =>
+        mapReadErrors(listTermsByUniversity(params, query)),
       )
       .handle("getTerm", ({ params }) => mapReadErrors(getTerm(params)))
       .handle("updateTerm", ({ params, payload }) =>

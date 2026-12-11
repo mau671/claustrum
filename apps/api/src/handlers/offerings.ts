@@ -14,6 +14,7 @@ import type {
   OfferingQuery,
   OfferingResponse,
   ProfessorCreate,
+  SlugOfferingQuery,
   ProfessorResponse,
 } from "../domain/Writes";
 
@@ -1212,13 +1213,17 @@ const removeGroupMeetings = (
     return yield* loadGroupMeetings(sql, groupId);
   });
 
-const listOfferings = (sql: SqlClient, query: OfferingQuery) =>
+const listOfferings = (
+  sql: SqlClient,
+  query: OfferingQuery | SlugOfferingQuery,
+  universityId: number,
+) =>
   Effect.gen(function* () {
     const includeInactive = toBoolean(query.includeInactive);
     yield* assertInactiveAccess(includeInactive);
 
     const where: string[] = [];
-    const values: unknown[] = [query.universityId];
+    const values: unknown[] = [universityId];
     where.push("ca.university_id = $1");
 
     if (!includeInactive) {
@@ -1293,7 +1298,15 @@ export const offeringsHandlers = HttpApiBuilder.group(
     const sql = db as unknown as SqlClient;
 
     return handlers
-      .handle("list", ({ query }) => mapReadErrors(listOfferings(sql, query)))
+      .handle("list", ({ query }) => mapReadErrors(listOfferings(sql, query, query.universityId)))
+      .handle("listByUniversity", ({ params, query }) =>
+        mapReadErrors(
+          Effect.gen(function* () {
+            const university = yield* resolveUniversityBySlug(sql, params.shortName);
+            return yield* listOfferings(sql, query, university.id);
+          }),
+        ),
+      )
       .handle("create", ({ params, payload }) =>
         Effect.gen(function* () {
           const universityId = yield* requireScopedUniversityWrite(

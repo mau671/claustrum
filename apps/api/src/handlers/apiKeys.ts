@@ -27,7 +27,6 @@ interface ApiKeyRow {
   start: string | null;
   enabled: boolean;
   permissions: unknown;
-  metadata: unknown;
   expires_at: Date | string | null;
   created_at: Date | string;
   last_request: Date | string | null;
@@ -56,28 +55,6 @@ const parsePermissions = (value: unknown): unknown => {
   }
 };
 
-const parseMetadata = (value: unknown): Record<string, unknown> | null => {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value) as unknown;
-      return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    } catch {
-      return null;
-    }
-  }
-  return typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-};
-
-const universityClaimFromMetadata = (value: unknown): string | null => {
-  const metadata = parseMetadata(value);
-  return metadata && typeof metadata.university === "string" ? metadata.university : null;
-};
-
 const mapApiKey = (row: ApiKeyRow): ApiKeyItem => ({
   id: row.id,
   userId: row.reference_id,
@@ -87,7 +64,6 @@ const mapApiKey = (row: ApiKeyRow): ApiKeyItem => ({
   start: row.start,
   enabled: Boolean(row.enabled),
   permissions: parsePermissions(row.permissions),
-  university: universityClaimFromMetadata(row.metadata),
   expiresAt: toIso(row.expires_at),
   createdAt: toIso(row.created_at) ?? "",
   lastRequest: toIso(row.last_request),
@@ -97,7 +73,7 @@ const mapApiKey = (row: ApiKeyRow): ApiKeyItem => ({
 const apiKeySelect = `
   SELECT k.id, k."referenceId" AS reference_id,
          u.name AS user_name, u.email AS user_email,
-         k.name, k.start, k.enabled, k.permissions, k.metadata,
+         k.name, k.start, k.enabled, k.permissions,
          k."expiresAt" AS expires_at, k."createdAt" AS created_at,
          k."lastRequest" AS last_request, k."requestCount" AS request_count
   FROM better_auth.apikey k
@@ -201,9 +177,6 @@ export const apiKeysHandlers = HttpApiBuilder.group(
                   string,
                   string[]
                 >,
-                ...(payload.university !== undefined
-                  ? { metadata: { university: payload.university } }
-                  : {}),
               },
             }),
           );
@@ -215,7 +188,6 @@ export const apiKeysHandlers = HttpApiBuilder.group(
             userId: String(result.referenceId),
             expiresAt: toIso(result.expiresAt ?? null),
             permissions: parsePermissions(result.permissions),
-            university: universityClaimFromMetadata(result.metadata) ?? payload.university ?? null,
           } satisfies CreateApiKeyResponse;
         }),
       )
@@ -232,20 +204,9 @@ export const apiKeysHandlers = HttpApiBuilder.group(
               if (
                 payload.name === undefined &&
                 payload.enabled === undefined &&
-                payload.permissions === undefined &&
-                payload.university === undefined
+                payload.permissions === undefined
               ) {
                 return yield* new WriteValidationError({ error: "Nada que actualizar" });
-              }
-
-              const mergedMetadata: Record<string, unknown> = Object.assign(
-                {},
-                parseMetadata(existing.metadata),
-              );
-              if (payload.university === null) {
-                delete mergedMetadata.university;
-              } else if (payload.university !== undefined) {
-                mergedMetadata.university = payload.university;
               }
 
               yield* withAuth(env, (auth) =>
@@ -255,7 +216,6 @@ export const apiKeysHandlers = HttpApiBuilder.group(
                     userId: existing.reference_id,
                     ...(payload.name !== undefined ? { name: payload.name } : {}),
                     ...(payload.enabled !== undefined ? { enabled: payload.enabled } : {}),
-                    ...(payload.university !== undefined ? { metadata: mergedMetadata } : {}),
                     ...(payload.permissions !== undefined
                       ? {
                           permissions: payload.permissions as Record<string, string[]> | null,

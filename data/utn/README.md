@@ -48,8 +48,7 @@ nada, igual que `data/itcr`.
 | Variable | Uso |
 | --- | --- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `CLAUSTRUM_API_KEY_UTN` | API key de la UTN (preferida). Se envía en el header `x-api-key`; su metadata debe declarar el claim de universidad `utn`. |
-| `CLAUSTRUM_API_KEY` | Fallback genérico si no existe `CLAUSTRUM_API_KEY_UTN`. |
+| `CLAUSTRUM_API_KEY` | Única API key de servicio (todas las universidades). Se envía en el header `x-api-key`; la API la autoriza solo por sus permisos (`catalog:write`, `offering:write`, `reviews:write`, `evaluations:write`, `read:inactive`). |
 
 `API_BASE_URL` y una de las dos API keys son obligatorias. La API key debe
 tener permiso de escritura `catalog` y `offering`, y de lectura de filas
@@ -135,7 +134,7 @@ de matriz del workflow semanal corre este comando por universidad:
 
 ```bash
 cd data/utn
-API_BASE_URL="$API_BASE_URL" CLAUSTRUM_API_KEY_UTN="$CLAUSTRUM_API_KEY_UTN" \
+API_BASE_URL="$API_BASE_URL" CLAUSTRUM_API_KEY="$CLAUSTRUM_API_KEY" \
   uv run utn --year "$YEAR"
 ```
 

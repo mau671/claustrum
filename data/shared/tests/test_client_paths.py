@@ -1,4 +1,4 @@
-"""ApiClient university prefixing and per-university API key resolution."""
+"""ApiClient university prefixing and single service API key resolution."""
 
 from __future__ import annotations
 
@@ -59,27 +59,22 @@ class ApiClientPathTests(unittest.TestCase):
 
 
 class ApiKeyResolutionTests(unittest.TestCase):
-    def test_per_university_key_wins_over_generic(self) -> None:
+    def test_generic_service_key_is_used_for_every_university(self) -> None:
         env = {
-            "CLAUSTRUM_API_KEY_ITCR": "itcr-specific",
             "CLAUSTRUM_API_KEY": "generic",
             "API_BASE_URL": "http://api.test",
         }
         with mock.patch.dict(os.environ, env, clear=True):
-            client = ApiClient(university="itcr")
-            self.assertEqual(client.session.headers["x-api-key"], "itcr-specific")
-            client.close()
+            for slug in ("itcr", "ucr"):
+                client = ApiClient(university=slug)
+                self.assertEqual(client.session.headers["x-api-key"], "generic")
+                client.close()
 
-    def test_generic_key_is_the_fallback(self) -> None:
-        env = {
-            "CLAUSTRUM_API_KEY_ITCR": "itcr-specific",
-            "CLAUSTRUM_API_KEY": "generic",
-            "API_BASE_URL": "http://api.test",
-        }
+    def test_missing_generic_key_raises(self) -> None:
+        env = {"API_BASE_URL": "http://api.test"}
         with mock.patch.dict(os.environ, env, clear=True):
-            client = ApiClient(university="ucr")
-            self.assertEqual(client.session.headers["x-api-key"], "generic")
-            client.close()
+            with self.assertRaises(ValueError):
+                ApiClient(university="itcr")
 
 
 if __name__ == "__main__":

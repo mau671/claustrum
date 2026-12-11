@@ -83,6 +83,7 @@ export async function searchProfessorReviewStats(
 
 export async function getProfessorRatings(
   professorIds: readonly string[],
+  universityId?: number | null,
 ): Promise<ProfessorRatingRow[]> {
   const uniqueIds = [
     ...new Set(professorIds.filter((id) => /^\d+$/.test(id.trim())).map((id) => id.trim())),
@@ -98,6 +99,9 @@ export async function getProfessorRatings(
     chunks.map(async (chunk) => {
       const q = new URLSearchParams();
       for (const id of chunk) q.append("ids", id);
+      if (universityId !== null && universityId !== undefined) {
+        q.set("universityId", String(universityId));
+      }
       const data = await apiClient<
         Array<{
           professor_id: string;
@@ -207,15 +211,18 @@ export async function getProfessorById(
 
 export async function searchProfessorReviewCourses(
   query: string,
+  universityId: number | null,
 ): Promise<ProfessorReviewCourseOption[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) {
     return [];
   }
 
-  const data = await apiClient<ProfessorReviewCourseOption[]>(
-    `/courses?search=${encodeURIComponent(trimmed)}`,
-  );
+  const params = new URLSearchParams({ search: trimmed });
+  if (universityId !== null && universityId !== undefined) {
+    params.set("universityId", String(universityId));
+  }
+  const data = await apiClient<ProfessorReviewCourseOption[]>(`/courses?${params.toString()}`);
   return data ?? [];
 }
 

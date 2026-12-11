@@ -43,6 +43,14 @@ MAX_DELETES_ABSOLUTE = 50
 MAX_DELETE_RATIO = 0.05
 CATALOG_INCLUDE_RELATION_LIMIT = 1000
 NESTED_BATCH_SIZE = 20
+# Replace-list caps enforced by the API (apps/api/src/domain/Writes.ts and
+# handlers). Replace handlers deactivate every row absent from the payload,
+# so a replace list must never be split into sequential PUT chunks: each
+# chunk would deactivate the previous ones. Oversized replace sets are
+# refused before sending (callers record the failure per scope) instead.
+REPLACE_CODES_MAX = 200  # CodesPut: unit/plan campus code lists
+REPLACE_COLLECTION_MAX = 2000  # LevelCoursesPut / RelationsPut
+MEETINGS_BATCH_MAX = 200  # add/replaceGroupMeetings runtime MAX_BATCH_SIZE
 
 
 def _plain_code(row: dict[str, Any], *names: str) -> str:
@@ -1002,10 +1010,24 @@ class Publisher:
         return diff
 
     def _publish_campuses(self, campuses: list[dict[str, Any]]) -> None:
+        # CampusCreate (Writes.ts) is {code, name} only: the snapshot's
+        # embedded ``units`` list must never travel in the payload. The
+        # unit-campus relation goes through its own replace PUT endpoint.
+        desired: list[dict[str, Any]] = []
+        for row in campuses:
+            code = _plain_code(row, "code", "campus", "campusCode", "campus_code")
+            if not code:
+                continue
+            desired.append(
+                {
+                    "code": code,
+                    "name": normalize_text(pick(row, "name")) or code,
+                }
+            )
         self._publish_flat(
             "campuses",
             f"{self._base_path}/campuses",
-            campuses,
+            desired,
             key_fn=lambda row: campus_key(row, self.university),
             fields={"code": ("code",), "name": ("name",)},
             update_path=lambda row: f"{self._base_path}/campuses/{row['code']}",
@@ -1024,10 +1046,39 @@ class Publisher:
         return {"name": row["name"], "periodsPerYear": row["periodsPerYear"]}
 
     def _publish_modalities(self, modalities: list[dict[str, Any]]) -> None:
-        desired = [self._modality_payload(row) for row in modalities if normalize_text(pick(row, "code", "modality", "modalityCode"))]
+        modalities_path = f"{self._base_path}/modalities"
+        desired: list[dict[str, Any]] = []
+        for row in modalities:
+            code = normalize_text(pick(row, "code", "modality", "modalityCode"))
+            if not code:
+                continue
+            raw_periods = pick(
+                row, "periodsPerYear", "periods_per_year", "periods"
+            )
+            try:
+                periods = int(raw_periods) if raw_periods is not None else 0
+            except (TypeError, ValueError):
+                periods = 0
+            if periods < 1:
+                # ModalityCreate/Patch require periodsPerYear >= 1. Sending
+                # 0 would fail the whole batch item-by-item; skip this
+                # modality explicitly (counted in failed_writes) and let
+                # the rest publish. The run stays incomplete, never silent.
+                self._record_failed_write(
+                    modalities_path, resource="modalities",
+                    scope={"modality": code},
+                    item={"code": code, "periodsPerYear": raw_periods},
+                    reason=(
+                        "invalid_modality_periods: periodsPerYear must be "
+                        f">= 1 (got {raw_periods!r}); modality skipped"
+                    ),
+                    method="POST",
+                )
+                continue
+            desired.append(self._modality_payload(row))
         self._publish_flat(
             "modalities",
-            f"{self._base_path}/modalities",
+            modalities_path,
             desired,
             key_fn=lambda row: modality_key(row, self.university),
             fields={
@@ -1227,10 +1278,14 @@ class Publisher:
         ):
             union = True
         effective = (desired | current) if union else desired
-        if len(effective) > 2000:
+        if len(effective) > REPLACE_CODES_MAX:
+            # CodesPut caps at 200 and its handler deactivates codes absent
+            # from the payload, so chunked replace PUTs would deactivate
+            # previous chunks. Refuse before sending: callers isolate this
+            # scope/unit/plan and record the failure; nothing is mutated.
             msg = (
-                f"{path} has {len(effective)} codes; the API replaces nested "
-                "codes in a single request with a maximum of 2000"
+                f"{path} has {len(effective)} codes; the API CodesPut "
+                f"accepts at most {REPLACE_CODES_MAX} codes per request"
             )
             raise ValueError(msg)
         added = desired - current
@@ -1625,10 +1680,11 @@ class Publisher:
         scope: Any = None,
         resource: str | None = None,
     ) -> None:
-        if len(desired) > 2000:
+        if len(desired) > REPLACE_COLLECTION_MAX:
             msg = (
                 f"{path} has {len(desired)} items; the API replaces nested "
-                "collections in a single request with a maximum of 2000"
+                "collections in a single request with a maximum of "
+                f"{REPLACE_COLLECTION_MAX} (LevelCoursesPut/RelationsPut)"
             )
             raise ValueError(msg)
         desired_by_key = {key_fn(row): row for row in desired}
@@ -1655,6 +1711,15 @@ class Publisher:
                 existing_by_key[key]
                 for key in sorted(set(existing_by_key) - set(desired_by_key), key=str)
             ]
+        if len(desired) > REPLACE_COLLECTION_MAX:
+            # The union fallback above can push the replace payload past
+            # the API cap even when the desired list alone fit.
+            msg = (
+                f"{path} has {len(desired)} items after union fallback; "
+                "the API replaces nested collections in a single request "
+                f"with a maximum of {REPLACE_COLLECTION_MAX}"
+            )
+            raise ValueError(msg)
         stats.inserted += len(added)
         stats.deleted += len(removed)
         stats.updated += len(changed)
@@ -2379,20 +2444,43 @@ class Publisher:
                         or plan.meeting_updates.get(code)
                         or plan.meeting_removes.get(code)
                     ):
-                        try:
-                            self.client.put(
-                                meetings_path,
-                                [
-                                    meeting_payload(meeting)
-                                    for meeting in group.get("meetings", [])
-                                ],
+                        desired_meetings = [
+                            meeting_payload(meeting)
+                            for meeting in group.get("meetings", [])
+                        ]
+                        if len(desired_meetings) <= MEETINGS_BATCH_MAX:
+                            try:
+                                self.client.put(meetings_path, desired_meetings)
+                            except Exception as exc:  # noqa: BLE001 - per-group isolation
+                                self._record_failed_write(
+                                    meetings_path, resource="offeringMeetings",
+                                    scope=scope_payload, item=code, error=exc,
+                                    method="PUT",
+                                )
+                        else:
+                            # The meetings handler caps each request at
+                            # MEETINGS_BATCH_MAX, and a chunked replace-PUT
+                            # would deactivate previous chunks. Converge
+                            # additively instead (net replace semantics):
+                            # upsert every desired meeting in <=200 POST
+                            # chunks, then explicitly delete the removals
+                            # (delete_batches also chunks at <=200).
+                            self._post_batches_isolated(
+                                meetings_path, desired_meetings,
+                                batch_size=MEETINGS_BATCH_MAX,
+                                resource="offeringMeetings", scope=scope_payload,
                             )
-                        except Exception as exc:  # noqa: BLE001 - per-group isolation
-                            self._record_failed_write(
-                                meetings_path, resource="offeringMeetings",
-                                scope=scope_payload, item=code, error=exc,
-                                method="PUT",
-                            )
+                            removes = plan.meeting_removes.get(code) or []
+                            if removes:
+                                try:
+                                    self.client.delete_batches(meetings_path, removes)
+                                except Exception:  # noqa: BLE001 - per-item isolation
+                                    for item in removes:
+                                        self._delete_one(
+                                            meetings_path, item,
+                                            resource="offeringMeetings",
+                                            scope=scope_payload, item=item,
+                                        )
                 else:
                     # Deletes not authorized: add-only POST, never replace-PUT.
                     to_post: list[dict[str, Any]] = []

@@ -23,10 +23,10 @@ original de `data/itcr`; ITCR lo consume por path (`../shared`).
 - La modalidad es obligatoria al crear planes de estudio (sin default en el
   servidor): un plan sin modalidad no se crea y queda registrado en
   `failed_writes`.
-- API key: header `x-api-key`. Se lee `CLAUSTRUM_API_KEY_<UNI>` (slug en
-  mayúsculas) y, si no existe, `CLAUSTRUM_API_KEY`. El claim de universidad
-  vive en la metadata de la key y lo valida la API; el publisher solo usa
-  su slug configurado.
+- API key: header `x-api-key`. Se lee la única llave de servicio
+  `CLAUSTRUM_API_KEY` para todas las universidades; no hay key por
+  universidad ni claim en la metadata. El publisher solo usa su slug
+  configurado para prefijar las rutas.
 - Snapshot: campo top-level `"university"` con el slug; entra en
   `snapshotSha256`. Los scopes de cobertura y las llaves de diff van
   scopeados por `(university, ...)` aunque el snapshot sea de una sola

@@ -16,7 +16,7 @@ export type ProfessorSortBy = typeof ProfessorSortBy.Type;
 export class SearchProfessorsQuery extends Schema.Class<SearchProfessorsQuery>(
   "SearchProfessorsQuery",
 )({
-  universityId: Schema.NumberFromString,
+  universityId: Schema.optional(Schema.NumberFromString),
   query: Schema.optional(Schema.String),
   search: Schema.optional(Schema.String),
   minAverageScore: Schema.optional(Schema.NumberFromString),

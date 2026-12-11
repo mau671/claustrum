@@ -81,11 +81,17 @@ export type CourseSearchOption = {
   name: string;
 };
 
-export async function searchCourses(query: string): Promise<CourseSearchOption[]> {
+export async function searchCourses(
+  query: string,
+  universityId: number | null,
+): Promise<CourseSearchOption[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
   const params = new URLSearchParams({ search: trimmed, withOfferings: "true" });
+  if (universityId !== null && universityId !== undefined) {
+    params.set("universityId", String(universityId));
+  }
   const data = await apiClient<CourseSearchOption[]>(`/courses?${params.toString()}`);
   return data ?? [];
 }

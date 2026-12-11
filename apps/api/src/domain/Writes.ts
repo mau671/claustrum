@@ -79,6 +79,18 @@ export class StudyPlansListQuery extends Schema.Class<StudyPlansListQuery>("Stud
   include: Schema.optional(Schema.Literals(["children"])),
 }) {}
 
+export class SlugCampusesQuery extends Schema.Class<SlugCampusesQuery>("SlugCampusesQuery")({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+  all: Schema.optional(Schema.Literals(["true", "false"])),
+}) {}
+
+export class SlugAcademicUnitsQuery extends Schema.Class<SlugAcademicUnitsQuery>(
+  "SlugAcademicUnitsQuery",
+)({
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+  include: Schema.optional(Schema.Literals(["campuses"])),
+}) {}
+
 export class UniversitySlugParams extends Schema.Class<UniversitySlugParams>(
   "UniversitySlugParams",
 )({
@@ -235,6 +247,12 @@ export const AcademicUnitResponse = Schema.Struct({
   active: Schema.Boolean,
 });
 export type AcademicUnitResponse = typeof AcademicUnitResponse.Type;
+
+export const AcademicUnitWithCampusesResponse = Schema.Struct({
+  ...AcademicUnitResponse.fields,
+  campuses: Schema.optional(Schema.Array(CampusResponse)),
+});
+export type AcademicUnitWithCampusesResponse = typeof AcademicUnitWithCampusesResponse.Type;
 
 export const AcademicUnitCreate = Schema.Struct({
   code: Schema.String,
@@ -648,6 +666,21 @@ export const OfferingQuery = Schema.Struct({
 });
 export type OfferingQuery = typeof OfferingQuery.Type;
 
+/** Slug-scoped offerings list: the university comes from the path slug. */
+export const SlugOfferingQuery = Schema.Struct({
+  course: Schema.optional(Schema.String),
+  campus: Schema.optional(Schema.String),
+  unit: Schema.optional(Schema.String),
+  year: Schema.optional(Schema.NumberFromString),
+  modality: Schema.optional(Schema.String),
+  period: Schema.optional(Schema.NumberFromString),
+  limit: Schema.optional(Schema.NumberFromString),
+  offset: Schema.optional(Schema.NumberFromString),
+  include: Schema.optional(Schema.Literals(["groups"])),
+  includeInactive: Schema.optional(Schema.Literals(["true", "false"])),
+});
+export type SlugOfferingQuery = typeof SlugOfferingQuery.Type;
+
 export const MeetingResponse = Schema.Struct({
   id: Schema.Number,
   weekday: Schema.Number,
@@ -757,7 +790,6 @@ export const ApiKeyItem = Schema.Struct({
   start: Schema.NullOr(Schema.String),
   enabled: Schema.Boolean,
   permissions: Schema.NullOr(Schema.Unknown),
-  university: Schema.NullOr(Schema.String),
   expiresAt: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   lastRequest: Schema.NullOr(Schema.String),
@@ -776,7 +808,6 @@ export type ApiKeyListResponse = typeof ApiKeyListResponse.Type;
 export const CreateApiKeyPayload = Schema.Struct({
   name: Schema.String,
   expiresIn: Schema.optional(Schema.Number),
-  university: Schema.optional(Schema.String),
   permissions: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 });
 export type CreateApiKeyPayload = typeof CreateApiKeyPayload.Type;
@@ -788,14 +819,12 @@ export const CreateApiKeyResponse = Schema.Struct({
   userId: Schema.String,
   expiresAt: Schema.NullOr(Schema.String),
   permissions: Schema.NullOr(Schema.Unknown),
-  university: Schema.NullOr(Schema.String),
 });
 export type CreateApiKeyResponse = typeof CreateApiKeyResponse.Type;
 
 export const UpdateApiKeyPayload = Schema.Struct({
   name: Schema.optional(Schema.String),
   enabled: Schema.optional(Schema.Boolean),
-  university: Schema.optional(Schema.NullOr(Schema.String)),
   permissions: Schema.optional(
     Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Schema.String))),
   ),

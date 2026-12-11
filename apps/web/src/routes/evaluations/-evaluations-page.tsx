@@ -577,6 +577,7 @@ export function EvaluationsPage() {
           onOpenChange={(open) => {
             if (!open) setIsUploadOpen(false);
           }}
+          universityId={effectiveUniversityId ?? null}
           initialSearch={courses.length === 1 ? courses[0].code : undefined}
         />
       )}

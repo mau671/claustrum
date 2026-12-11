@@ -76,6 +76,7 @@ interface EvaluationUploadDialogProps {
   courseCode?: string;
   courseName?: string;
   studyPlanId?: number | null;
+  universityId?: number | null;
   initialSearch?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -103,6 +104,7 @@ export function EvaluationUploadDialog({
   courseCode,
   courseName,
   studyPlanId = null,
+  universityId = null,
   initialSearch,
   open,
   onOpenChange,
@@ -382,6 +384,7 @@ export function EvaluationUploadDialog({
         value={baseCourse}
         onValueChange={handleCourseChange}
         initialQuery={initialSearch}
+        universityId={universityId}
       />
     </div>
   );

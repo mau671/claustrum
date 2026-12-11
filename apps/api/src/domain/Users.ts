@@ -72,8 +72,8 @@ export const UpdateStudyPlanPayload = Schema.Struct({
   universityId: Schema.optional(Schema.Number),
   studyPlanId: Schema.optional(Schema.Number),
   campusId: Schema.optional(Schema.Number),
-  entryYear: Schema.optional(Schema.Number),
-  carnet: Schema.optional(Carnet),
+  entryYear: Schema.optional(Schema.NullOr(Schema.Number)),
+  carnet: Schema.optional(Schema.NullOr(Carnet)),
 });
 export type UpdateStudyPlanPayload = typeof UpdateStudyPlanPayload.Type;
 

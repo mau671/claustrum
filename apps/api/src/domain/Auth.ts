@@ -10,8 +10,6 @@ export interface ApiKeyPrincipal {
   readonly id: string;
   readonly name: string | null;
   readonly permissions: ApiKeyPermissions | null;
-  /** University slug claim from the API key metadata (`university`). Null for legacy keys without the claim. */
-  readonly university: string | null;
 }
 
 export interface AuthUser {
@@ -83,27 +81,6 @@ export const requireApiKeyWrite = (
   });
 
 /**
- * Publisher API keys are scoped to a single university through the
- * `university` (slug) claim in their metadata. A write under
- * `/universities/:shortName/...` requires the claim to match the path slug
- * exactly; keys without the claim are rejected (clean cut: legacy keys must
- * be recreated). Session (admin) writes are not claim-bound.
- */
-export const requireUniversityClaim = (shortName: string): Effect.Effect<void, ForbiddenError> =>
-  Effect.gen(function* () {
-    const apiKey = Option.getOrNull(yield* Effect.serviceOption(CurrentApiKey));
-    if (!apiKey) return;
-    const claim = apiKey.university?.trim().toLowerCase() ?? "";
-    if (claim === "" || claim !== shortName.trim().toLowerCase()) {
-      return yield* Effect.fail(
-        new ForbiddenError({
-          error: "La llave de API no está autorizada para esta universidad",
-        }),
-      );
-    }
-  });
-
-/**
  * Allows either an authenticated admin session or an API key whose permissions
  * include `<scope>:write`.
  */
@@ -123,19 +100,6 @@ export const requireWrite = (
 
     const user = yield* checkAuth(Option.getOrNull(yield* Effect.serviceOption(CurrentUser)));
     yield* checkRole(user, ["admin"]);
-  });
-
-/**
- * Write access for a university-scoped route: `requireWrite` plus, for API
- * keys, the `university` claim check against the path slug.
- */
-export const requireScopedWrite = (
-  scope: "catalog" | "offering",
-  shortName: string,
-): Effect.Effect<void, UnauthorizedError | ForbiddenError> =>
-  Effect.gen(function* () {
-    yield* requireWrite(scope);
-    yield* requireUniversityClaim(shortName);
   });
 
 /**

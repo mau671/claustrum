@@ -48,8 +48,7 @@ uv run itcr --year 2026 --dry-run
 | Variable       | Uso                                                             |
 | -------------- | --------------------------------------------------------------- |
 | `API_BASE_URL` | Origen de la API. Se usa tal cual si termina en `/api/v1`; si no, se agrega. |
-| `CLAUSTRUM_API_KEY_ITCR` | API key del TEC (preferida). Se envía en el header `x-api-key`; su metadata debe declarar el claim de universidad `itcr`. |
-| `CLAUSTRUM_API_KEY` | Fallback genérico si no existe `CLAUSTRUM_API_KEY_ITCR` (migración). |
+| `CLAUSTRUM_API_KEY` | Única API key de servicio (todas las universidades). Se envía en el header `x-api-key`; la API la autoriza solo por sus permisos (`catalog:write`, `offering:write`, `reviews:write`, `evaluations:write`, `read:inactive`). |
 
 `API_BASE_URL` y una de las dos API keys son obligatorias. El script falla
 con un error claro si faltan. La API key debe tener permiso de escritura
@@ -230,5 +229,5 @@ cd ../shared && uv run python -m unittest discover -s tests -v && uv run ruff ch
 `workflow_dispatch`, con una fila de matriz por universidad (hoy solo
 `itcr`; las demás se agregan cuando exista su `data/<university>`). No
 levanta Postgres. Ejecuta `uv run itcr --year "$YEAR"` en `data/itcr` con
-`API_BASE_URL` (variable) y el secreto `CLAUSTRUM_API_KEY_ITCR`, cacheando
+`API_BASE_URL` (variable) y el secreto `CLAUSTRUM_API_KEY`, cacheando
 `data/itcr/data/last-published.json` por universidad.

@@ -280,7 +280,7 @@ export function SchedulePage() {
   const campusesQuery = useCampuses(selectedUniversityId);
   const careersQuery = useAcademicUnits(selectedCampusId);
   const plansQuery = useStudyPlans(selectedCareerId);
-  const termsQuery = useAcademicTerms(selectedCampusId, selectedPlanId);
+  const termsQuery = useAcademicTerms(selectedUniversityId, selectedCampusId, selectedPlanId);
   const isAuthenticated = !!authUser;
   const hasRequiredScheduleFilters = !!selectedCampusId && !!selectedTermId;
   const isPendingLocalStorage = !isAuthenticated && !isHydrated && !hasRequiredScheduleFilters;
@@ -349,7 +349,10 @@ export function SchedulePage() {
     return [...ids];
   }, [orderedCourses]);
 
-  const { ratingsById: professorRatings } = useProfessorRatings(professorIds);
+  const { ratingsById: professorRatings } = useProfessorRatings(
+    professorIds,
+    selectedUniversityId ?? null,
+  );
 
   const weekStart = useMemo(() => startOfWeek(date, { weekStartsOn: 1 }), [date]);
 

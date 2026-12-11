@@ -2,7 +2,7 @@ import { Effect } from "effect";
 
 import type { SqlClient } from "../services/Database";
 
-import { requireReadInactive, requireScopedWrite } from "../domain/Auth";
+import { requireReadInactive, requireWrite } from "../domain/Auth";
 import { ForbiddenError, UnauthorizedError } from "../domain/Users";
 import {
   ProfessorAmbiguousError,
@@ -252,9 +252,8 @@ export const resolveUniversityIdBySlug = (
 
 /**
  * Guard for writes under `/universities/:shortName/...`: scope permission
- * (admin session or `<scope>:write` API key), API-key university claim must
- * match the slug (403 otherwise), and the slug must resolve to an active
- * university. Returns the resolved university id.
+ * (admin session or `<scope>:write` API key), and the slug must resolve to
+ * an active university. Returns the resolved university id.
  */
 export const requireScopedUniversityWrite = (
   sql: SqlClient,
@@ -270,7 +269,7 @@ export const requireScopedUniversityWrite = (
   | WriteServerError
 > =>
   Effect.gen(function* () {
-    yield* requireScopedWrite(scope, shortName);
+    yield* requireWrite(scope);
     const university = yield* resolveUniversityBySlug(sql, shortName);
     return university.id;
   }).pipe(

@@ -144,7 +144,7 @@ class CliTests(unittest.TestCase):
         env = {
             key: value
             for key, value in os.environ.items()
-            if key not in ("API_BASE_URL", "CLAUSTRUM_API_KEY", "CLAUSTRUM_API_KEY_UTN", "CLAUSTRUM_UNIVERSITY")
+            if key not in ("API_BASE_URL", "CLAUSTRUM_API_KEY", "CLAUSTRUM_UNIVERSITY")
         }
         with mock.patch.dict(os.environ, env, clear=True):
             result = CliRunner().invoke(app, ["--year", "2027", "--dry-run"])

@@ -100,7 +100,9 @@ export const Route = createFileRoute("/schedule/")({
     }
     if (deps.campus) {
       promises.push(
-        queryClient.ensureQueryData(academicTermsQueryOptions(deps.campus, deps.plan ?? null)),
+        queryClient.ensureQueryData(
+          academicTermsQueryOptions(u ?? null, deps.campus, deps.plan ?? null),
+        ),
       );
     }
 

@@ -61,13 +61,13 @@ export function useEvaluationSearch(params: EvaluationSearchParams) {
   });
 }
 
-export function useCourseSearch(query: string) {
+export function useCourseSearch(query: string, universityId: number | null) {
   const trimmed = query.trim();
 
   return useQuery({
-    queryKey: ["courseSearch", trimmed],
-    queryFn: () => searchCourses(trimmed),
-    enabled: trimmed.length >= 2,
+    queryKey: ["courseSearch", trimmed, universityId],
+    queryFn: () => searchCourses(trimmed, universityId),
+    enabled: trimmed.length >= 2 && universityId !== null,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });

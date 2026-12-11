@@ -10,6 +10,7 @@ interface CourseSearchComboboxProps {
   value: CourseSearchOption | null;
   onValueChange: (course: CourseSearchOption | null) => void;
   initialQuery?: string;
+  universityId?: number | null;
   disabled?: boolean;
 }
 
@@ -20,6 +21,7 @@ export function CourseSearchCombobox({
   value,
   onValueChange,
   initialQuery = "",
+  universityId = null,
   disabled = false,
 }: CourseSearchComboboxProps) {
   const [query, setQuery] = useState(initialQuery);
@@ -27,7 +29,7 @@ export function CourseSearchCombobox({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
-  const searchQuery = useCourseSearch(normalizedQuery);
+  const searchQuery = useCourseSearch(normalizedQuery, universityId);
   const hasQuery = normalizedQuery.length >= MIN_QUERY_LENGTH;
   const options = hasQuery ? (searchQuery.data ?? []) : [];
   const isLoading = hasQuery && searchQuery.isFetching;

@@ -91,7 +91,7 @@ export function CurriculumPage() {
   const selectedPlanData = plansQuery.data?.find((p: CatalogStudyPlan) => p.id === selectedPlanId);
 
   const planDetailQuery = useStudyPlanDetail(selectedPlanId, selectedPlanData);
-  const termsQuery = useAcademicTerms(selectedCampusId, selectedPlanId);
+  const termsQuery = useAcademicTerms(selectedUniversityId, selectedCampusId, selectedPlanId);
   const terms = useMemo(() => sortTermsLogical(termsQuery.data ?? []), [termsQuery.data]);
   const suggestedTermQuery = useSuggestedAcademicTerm(selectedPlanId, !!selectedPlanId);
   const isAutoSelectingPlan =

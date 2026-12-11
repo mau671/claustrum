@@ -227,6 +227,7 @@ export function AppSidebar() {
           {user ? (
             <UniversitySwitcher
               compact
+              onlyWhenMultipleAffiliations
               label="Universidad"
               triggerClassName="hover:bg-background/70 focus-visible:ring-ring h-12 rounded-full text-sm whitespace-nowrap focus-visible:ring-2"
             />

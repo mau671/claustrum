@@ -19,6 +19,12 @@ interface UniversitySwitcherProps {
   label?: string;
   compact?: boolean;
   disabled?: boolean;
+  /**
+   * When true, only render for users affiliated with more than one
+   * university, and only offer those affiliated universities. Used by
+   * the sidebar, where the switcher is pointless with a single affiliation.
+   */
+  onlyWhenMultipleAffiliations?: boolean;
 }
 
 const ROUTES_WITH_UNIVERSITY_SEARCH = new Set([
@@ -36,6 +42,7 @@ export function UniversitySwitcher({
   label = "Universidad",
   compact = false,
   disabled,
+  onlyWhenMultipleAffiliations = false,
 }: UniversitySwitcherProps) {
   const { data: universities } = useUniversities();
   const { data: authUser } = useAuthUser();
@@ -45,13 +52,26 @@ export function UniversitySwitcher({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const currentSearch = useRouterState({ select: (state) => state.location.search });
 
+  const affiliations = profileContext?.affiliations ?? [];
+  const affiliatedIds = new Set(affiliations.map((item) => item.university_id));
+  const switchableUniversities = onlyWhenMultipleAffiliations
+    ? (universities ?? []).filter((item) => affiliatedIds.has(item.id))
+    : (universities ?? []);
+
+  if (onlyWhenMultipleAffiliations && affiliations.length <= 1) {
+    return null;
+  }
+
   const resolvedValue =
     value ??
     resolveDefaultUniversityId(profileContext, universities ?? [], {
       email: authUser?.email ?? null,
       fallbackToFirst: true,
     });
-  const selectedUniversity = (universities ?? []).find((item) => item.id === resolvedValue) ?? null;
+  const selectedUniversity =
+    switchableUniversities.find((item) => item.id === resolvedValue) ??
+    (universities ?? []).find((item) => item.id === resolvedValue) ??
+    null;
 
   const handleChange = async (universityId: number | null) => {
     if (onValueChange) {
@@ -99,7 +119,7 @@ export function UniversitySwitcher({
   return (
     <div className={cn(className)}>
       <SearchableCombobox
-        items={universities ?? []}
+        items={switchableUniversities}
         value={selectedUniversity}
         onValueChange={(item) => void handleChange(item ? item.id : null)}
         itemToString={(item) => item.name}

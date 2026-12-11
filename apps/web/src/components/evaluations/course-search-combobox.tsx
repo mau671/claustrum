@@ -1,8 +1,12 @@
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useRef, useState } from "react";
+import type { ComboboxRootChangeEventDetails } from "@base-ui/react/combobox";
 
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { useCallback, useState } from "react";
+
+import type { ComboboxContentProps } from "@/components/ui/combobox";
 import type { CourseSearchOption } from "@/lib/evaluations/api";
 
+import { SearchableCombobox } from "@/components/ui/searchable-combobox";
 import { useCourseSearch } from "@/lib/hooks/use-evaluations";
 
 interface CourseSearchComboboxProps {
@@ -12,9 +16,14 @@ interface CourseSearchComboboxProps {
   initialQuery?: string;
   universityId?: number | null;
   disabled?: boolean;
+  container?: ComboboxContentProps["container"];
 }
 
 const MIN_QUERY_LENGTH = 2;
+
+function formatCourseLabel(course: CourseSearchOption) {
+  return `${course.code}: ${course.name}`;
+}
 
 export function CourseSearchCombobox({
   id,
@@ -23,10 +32,9 @@ export function CourseSearchCombobox({
   initialQuery = "",
   universityId = null,
   disabled = false,
+  container,
 }: CourseSearchComboboxProps) {
   const [query, setQuery] = useState(initialQuery);
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [debouncedQuery] = useDebouncedValue(query, { wait: 300 });
   const normalizedQuery = debouncedQuery.trim();
   const searchQuery = useCourseSearch(normalizedQuery, universityId);
@@ -34,76 +42,57 @@ export function CourseSearchCombobox({
   const options = hasQuery ? (searchQuery.data ?? []) : [];
   const isLoading = hasQuery && searchQuery.isFetching;
 
-  const handleSelect = (course: CourseSearchOption) => {
-    onValueChange(course);
-    setIsOpen(false);
-  };
+  // Base UI clears the popup input when it unmounts (after closing) so the next
+  // open starts blank. Cancelling that clear keeps the last search and its
+  // results when the user reopens the popup.
+  const handleInputValueChange = useCallback(
+    (nextValue: string, eventDetails: ComboboxRootChangeEventDetails) => {
+      if (eventDetails.reason === "input-clear") {
+        eventDetails.cancel();
+        return;
+      }
+      setQuery(nextValue);
+    },
+    [],
+  );
 
-  const handleChange = (course: CourseSearchOption | null) => {
-    onValueChange(course);
-    if (!course) {
-      setQuery("");
-    }
-  };
+  const emptyText =
+    universityId === null
+      ? "Selecciona una universidad para buscar cursos."
+      : query.trim().length < MIN_QUERY_LENGTH
+        ? `Escribe al menos ${MIN_QUERY_LENGTH} caracteres.`
+        : isLoading
+          ? "Buscando cursos..."
+          : "No se encontraron cursos con oferta.";
 
   return (
-    <div className="relative space-y-1">
-      <input
-        id={id}
-        type="text"
-        className="border-input bg-background ring-ring/24 placeholder:text-muted-foreground/72 focus-visible:ring-ring flex h-9 w-full rounded-lg border px-3 py-2 text-sm shadow-xs/5 outline-none focus-visible:ring-[3px] sm:h-8"
-        placeholder="Ej: MA1102 o Cálculo Diferencial"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onFocus={() => setIsOpen(true)}
-        onBlur={() => setTimeout(() => setIsOpen(false), 200)}
-        disabled={disabled}
-        aria-label="Curso"
-        aria-expanded={isOpen}
-        aria-haspopup="listbox"
-        autoComplete="off"
-      />
-      {value && (
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <span className="font-mono">{value.code}</span>
-          <span className="truncate">{value.name}</span>
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-foreground ml-auto text-xs underline"
-            onClick={() => handleChange(null)}
-          >
-            Cambiar
-          </button>
-        </div>
+    <SearchableCombobox
+      id={id}
+      label="Curso"
+      placeholder="Selecciona un curso"
+      items={options}
+      value={value}
+      onValueChange={onValueChange}
+      itemToString={formatCourseLabel}
+      isItemEqualToValue={(item, selected) => item.id === selected.id}
+      renderItem={(course) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+            {course.code}
+          </span>
+          <span className="min-w-0 truncate">{course.name}</span>
+        </span>
       )}
-      {isOpen && query.trim().length >= MIN_QUERY_LENGTH && (
-        <div
-          ref={dropdownRef}
-          className="border-border bg-popover absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border shadow-lg"
-        >
-          {isLoading && <div className="text-muted-foreground px-3 py-2 text-xs">Buscando...</div>}
-          {!isLoading && options.length === 0 && (
-            <div className="text-muted-foreground px-3 py-2 text-xs">
-              No se encontraron cursos con oferta.
-            </div>
-          )}
-          {!isLoading &&
-            options.map((course) => (
-              <button
-                key={course.id}
-                type="button"
-                className="hover:bg-accent flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
-                onClick={() => handleSelect(course)}
-              >
-                <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
-                  {course.code}
-                </span>
-                <span className="min-w-0 truncate">{course.name}</span>
-              </button>
-            ))}
-        </div>
-      )}
-      {/* Close dropdown on outside click */}
-    </div>
+      showSearch
+      showIndicator
+      clearable
+      disabled={disabled}
+      emptyText={emptyText}
+      status={isLoading ? "Buscando cursos..." : undefined}
+      inputValue={query}
+      onInputValueChange={handleInputValueChange}
+      container={container}
+      triggerClassName="w-full min-w-0 justify-between overflow-hidden font-normal"
+    />
   );
 }

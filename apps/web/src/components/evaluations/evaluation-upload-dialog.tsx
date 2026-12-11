@@ -385,6 +385,7 @@ export function EvaluationUploadDialog({
         onValueChange={handleCourseChange}
         initialQuery={initialSearch}
         universityId={universityId}
+        container={comboboxPortalContainerRef}
       />
     </div>
   );

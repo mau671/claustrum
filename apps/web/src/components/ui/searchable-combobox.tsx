@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComboboxRootChangeEventDetails } from "@base-ui/react/combobox";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Search01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
@@ -48,6 +49,10 @@ type SharedProps<T extends ComboboxItemShape> = {
   id?: string;
   container?: ComponentProps<typeof ComboboxContent>["container"];
   renderItem?: (item: T) => ReactNode;
+  /** Renders the selected check in single-select mode (multi-select shows it by default). */
+  showIndicator?: boolean;
+  /** Custom equality for object items, so the selected check survives refetches. */
+  isItemEqualToValue?: (itemValue: T, value: T) => boolean;
   onItemClick?: (item: T) => void;
   /** Replaces the default flat list, e.g. for grouped items. */
   children?: ReactNode | ((item: T, index: number) => ReactNode);
@@ -59,7 +64,7 @@ type SharedProps<T extends ComboboxItemShape> = {
   filteredItems?: T[];
   /** Controlled search input, for server-side search. */
   inputValue?: string;
-  onInputValueChange?: (value: string, eventDetails?: { reason?: string }) => void;
+  onInputValueChange?: (value: string, eventDetails: ComboboxRootChangeEventDetails) => void;
   /** Announced politely by screen readers, e.g. "Buscando cursos...". */
   status?: string;
   autoHighlight?: boolean;
@@ -100,6 +105,8 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
     listClassName,
     container,
     renderItem,
+    showIndicator,
+    isItemEqualToValue,
     onItemClick,
     children,
     emptyText = "No se encontraron resultados.",
@@ -130,6 +137,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
       value={props.value}
       onValueChange={props.onValueChange as (value: T | T[] | null) => void}
       itemToStringValue={itemToString}
+      isItemEqualToValue={isItemEqualToValue}
       disabled={disabled}
       filteredItems={filteredItems}
       inputValue={inputValue}
@@ -206,6 +214,7 @@ export function SearchableCombobox<T extends ComboboxItemShape>(props: Searchabl
               <ComboboxItem
                 key={itemToString(item)}
                 value={item}
+                showIndicator={showIndicator}
                 onClick={onItemClick ? () => onItemClick(item) : undefined}
               >
                 {renderItem ? (

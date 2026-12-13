@@ -36,13 +36,15 @@ Si hay duda, cae en `aporta-poco` (lado seguro).
 
 ```bash
 # Ver la distribución y la lista de rechazo sin escribir nada
-pnpm run review-quality -- --dry-run
+pnpm exec tsx scripts/review-quality.ts --dry-run
+```
 
+```bash
 # Canario en producción: 1.000 scores y 1.000 rechazos
-pnpm run review-quality -- --prod --limit 1000
+pnpm exec tsx scripts/review-quality.ts --prod --limit 1000
 
 # Corrida completa (backfill + rechazo)
-pnpm run review-quality -- --prod
+pnpm exec tsx scripts/review-quality.ts --prod
 ```
 
 El comando hace dos fases internas: completa `comment_quality_score` y luego
@@ -58,7 +60,7 @@ desactualizada.
 2. Desplegar la API. La consulta de moderación y los `INSERT` ya escriben
    `comment_quality_score`; si la API se despliega antes que la migración, esas
    consultas fallan.
-3. `pnpm run review-quality -- --prod`.
+3. `pnpm exec tsx scripts/review-quality.ts --prod`.
 
 El backfill escribe un `audit_event` por fila (≈55 MB para las 24.747 filas) y
 actualiza `updated_at`; queda etiquetado con `app.actor_source='backfill'`.

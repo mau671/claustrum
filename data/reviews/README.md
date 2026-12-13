@@ -113,7 +113,7 @@ pnpm run sync:reviews -- --dry-run      # Vista previa sin descargar ni publicar
 pnpm run sync:reviews -- --prod         # Publica contra la API de producción
 pnpm run sync:reviews -- --skip-summaries  # Omite la fase de AI summaries
 pnpm run sync:reviews -- --push-branch mi-rama  # Rama destino del push (default: development)
-pnpm run check:models                   # Verifica los modelos LLM configurados
+pnpm exec tsx scripts/check-llm-models.ts   # Verifica los modelos LLM configurados
 ```
 
 ### Modelos LLM
@@ -139,7 +139,7 @@ El matching de cursos usa OpenRouter y los resúmenes usan el CLI de `opencode` 
 
 Los mismos valores se pueden pasar por flag (`--model`, `--llm-timeout`, `--llm-attempts`, `--timeout-ms`, `--concurrency`, `--min-reviews`, `--min-new`, `--push-branch`). El modelo usado se guarda en `professor_review_summary.model_used` en cada ejecución (la columna es nullable y no tiene default).
 
-Para usar los modelos free de `opencode` el provider debe estar habilitado en la configuración de OpenCode. Una política `provider.use` que solo permita `opencode-go` los oculta del catálogo y `check:models` lo reporta como `MISS`.
+Para usar los modelos free de `opencode` el provider debe estar habilitado en la configuración de OpenCode. Una política `provider.use` que solo permita `opencode-go` los oculta del catálogo y el script `scripts/check-llm-models.ts` lo reporta como `MISS`.
 
 Sincronización diaria rápida basada en snapshot del directorio de ITCR. En una única llamada HTTP (~1.5s) calcula si hubo incremento en el contador de reseñas de algún profesor (`m`), descarga y procesa únicamente los perfiles con cambios, y publica las reseñas resultantes por API.
 

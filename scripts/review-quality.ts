@@ -40,6 +40,7 @@ interface Args {
   isProd: boolean;
   isDryRun: boolean;
   recalibrate: boolean;
+  scoresOnly: boolean;
   batchSize: number;
   limit: number | undefined;
   note: string;
@@ -60,6 +61,7 @@ function parseArgs(): Args {
     isProd: args.includes("--prod"),
     isDryRun: args.includes("--dry-run"),
     recalibrate: args.includes("--recalibrate"),
+    scoresOnly: args.includes("--scores-only"),
     batchSize:
       Number.isFinite(batchSize) && batchSize > 0 ? Math.floor(batchSize) : DEFAULT_BATCH_SIZE,
     limit:
@@ -378,7 +380,8 @@ async function main() {
   console.log(
     `Mode: ${args.isDryRun ? "DRY RUN (no writes)" : "APPLY"}` +
       `${args.limit !== undefined ? ` | limit: ${args.limit}` : ""}` +
-      `${args.recalibrate ? " | recalibrate" : ""}`,
+      `${args.recalibrate ? " | recalibrate" : ""}` +
+      `${args.scoresOnly ? " | scores only" : ""}`,
   );
 
   const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 15000 });
@@ -392,7 +395,9 @@ async function main() {
     }
 
     await backfillScores(pool, args);
-    await moderateReviews(pool, args, file);
+    if (!args.scoresOnly) {
+      await moderateReviews(pool, args, file);
+    }
 
     console.log("\nDone.");
     console.log(`  ids file: ${args.idsFile}`);

@@ -25,12 +25,14 @@ La regla vive en tres implementaciones que deben mantenerse sincronizadas:
 - `data/reviews/src/reviews/processing/comment_value.py`
 
 Es determinista, sin red y sin IA externa. Versión actual:
-`COMMENT_QUALITY_VERSION = 1`. Cualquier cambio de léxico, regla o umbral debe
-subir la versión y recalcular los scores con `--recalibrate`.
+`COMMENT_QUALITY_VERSION = 2`. Cualquier cambio de léxico, regla o umbral debe
+subir la versión y recalcular los scores con `--recalibrate --scores-only`.
 
 El nivel `no-aporte` exige que no haya ningún aspecto académico, pedagógico, de
 carga, apoyo, organización, trato ni logística, y que no haya detalle concreto.
-Si hay duda, cae en `aporta-poco` (lado seguro).
+Si hay duda, cae en `aporta-poco` (lado seguro). La v2 distingue un tema suelto
+(`quices`) de una descripción (`quices difíciles`, `deja 3 quices`): un tema sin
+contexto no alcanza `aporta`.
 
 ## Comandos
 
@@ -45,6 +47,9 @@ pnpm exec tsx scripts/review-quality.ts --prod --limit 1000
 
 # Corrida completa (backfill + rechazo)
 pnpm exec tsx scripts/review-quality.ts --prod
+
+# Recalibrar scores existentes sin tocar estados
+pnpm exec tsx scripts/review-quality.ts --prod --recalibrate --scores-only
 ```
 
 El comando hace dos fases internas: completa `comment_quality_score` y luego

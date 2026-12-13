@@ -16,7 +16,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-COMMENT_QUALITY_VERSION = 1
+COMMENT_QUALITY_VERSION = 2
 
 STOP = frozenset(
     """
@@ -360,6 +360,156 @@ RATING_RE = re.compile(
     re.IGNORECASE,
 )
 
+ARTIFACT_GROUPS = (
+    ("examen", "evaluacion"),
+    ("parcial", "evaluacion"),
+    ("quiz", "evaluacion"),
+    ("quices", "evaluacion"),
+    ("tarea", "carga"),
+    ("proyecto", "carga"),
+    ("trabajo", "carga"),
+    ("laboratorio", "carga"),
+    ("lectura", "carga"),
+    ("informe", "carga"),
+    ("ensayo", "carga"),
+    ("exposicion", "carga"),
+    ("practica", "carga"),
+    ("ejercicio", "carga"),
+)
+
+BARE_VERB_STEMS = (
+    "explic",
+    "calific",
+    "evalua",
+    "ensen",
+    "corrig",
+    "revis",
+    "respond",
+    "resuelv",
+    "aclara",
+)
+
+CONTEXT_NOUNS = frozenset(
+    "curso cursos materia materias clase clases escuela carrera semestre".split()
+)
+
+DETAIL_TOKENS = frozenset(
+    """
+    mucho mucha muchos muchas poco poca pocos pocas varios varias demasiado
+    demasiada demasiados demasiadas bastante bastantes tres dos cuatro cinco
+    seis siete ocho nueve diez cien mitad bien mal deja dejan pone ponen hace
+    hacen usa usan califica califican evalua evaluan corrige corrigen revisa
+    revisan responde responden aclara aclaran repone reponer reposiciona no
+    nunca jamas hay tiene tienen
+    """.split()
+)
+
+DETAIL_STEMS = (
+    "much",
+    "poc",
+    "demasiad",
+    "bastant",
+    "clar",
+    "confus",
+    "dur",
+    "suav",
+    "facil",
+    "dificil",
+    "rapid",
+    "lent",
+    "larg",
+    "cort",
+    "just",
+    "injust",
+    "estrict",
+    "flexibl",
+    "organiz",
+    "desorden",
+    "sorpres",
+    "oral",
+    "escrit",
+    "grupal",
+    "individual",
+    "pareja",
+)
+
+GENERIC_DESCRIPTORS = frozenset(
+    """
+    excelente exelente bueno buena buen buenas buenos malo mala malas malos
+    genial increible maravilloso maravillosa perfecto perfecta pesimo pesima
+    terrible horrible regular normal mediocre aceptable peor peores
+    """.split()
+)
+
+BRIDGE_TOKENS = frozenset("muy super bastante".split())
+
+
+def _artifact_group(token: str) -> str | None:
+    for stem, group in ARTIFACT_GROUPS:
+        if token.startswith(stem):
+            return group
+    return None
+
+
+def _is_bare_aspect_token(token: str) -> bool:
+    return _artifact_group(token) is not None or any(
+        token.startswith(stem) for stem in BARE_VERB_STEMS
+    )
+
+
+def _is_detail_token(token: str, names: frozenset[str]) -> bool:
+    if token in ROLE_NOUNS or token in names or token in CONTEXT_NOUNS:
+        return False
+    if token in GENERIC_TOKENS or _has_prefix(token, GENERIC_STEMS):
+        return False
+    if _is_bare_aspect_token(token):
+        return False
+    if token in DETAIL_TOKENS or _has_prefix(token, DETAIL_STEMS):
+        return True
+    if token in STOP:
+        return False
+    if token in WEAK_TOKENS or _has_prefix(token, WEAK_STEMS):
+        return True
+    return True
+
+
+def _has_descriptor_near(
+    tokens: list[str], index: int, names: frozenset[str]
+) -> bool:
+    start = max(0, index - 3)
+    end = min(len(tokens) - 1, index + 3)
+    for cursor in range(start, end + 1):
+        if cursor == index:
+            continue
+        if tokens[cursor] in names:
+            continue
+        if tokens[cursor] not in GENERIC_DESCRIPTORS:
+            continue
+        bridge_start = min(cursor, index) + 1
+        bridge_end = max(cursor, index) - 1
+        bridge_ok = True
+        for bridge in range(bridge_start, bridge_end + 1):
+            bridge_token = tokens[bridge]
+            if bridge_token not in STOP and bridge_token not in BRIDGE_TOKENS:
+                bridge_ok = False
+                break
+        if bridge_ok:
+            return True
+    return False
+
+
+def _has_detail_near(
+    tokens: list[str], index: int, names: frozenset[str]
+) -> bool:
+    start = max(0, index - 3)
+    end = min(len(tokens) - 1, index + 3)
+    for cursor in range(start, end + 1):
+        if cursor == index:
+            continue
+        if _is_detail_token(tokens[cursor], names):
+            return True
+    return _has_descriptor_near(tokens, index, names)
+
 
 @dataclass(frozen=True)
 class CommentQuality:
@@ -392,7 +542,11 @@ def _find_name_tokens(raw: str) -> frozenset[str]:
     names: set[str] = set()
     words = re.findall(r"[A-Za-zÁÉÍÓÚÜáéíóúüÑñ]+", raw)
     for index, word in enumerate(words):
-        if index == 0 or not word[:1].isupper():
+        if (
+            index == 0
+            or not word[:1].isupper()
+            or word != word[:1] + word[1:].lower()
+        ):
             continue
         normalized = normalize(word)
         if not normalized:
@@ -411,7 +565,7 @@ def classify_comment_value(comment: str | None) -> CommentQuality:
     normalized = normalize(raw)
     tokens = normalized.split() if normalized else []
     token_count = len(tokens)
-    prefix = "comment-quality:v1"
+    prefix = "comment-quality:v2"
 
     if token_count == 0:
         return _score_tier("no-aporte", (f"{prefix}:empty",))
@@ -427,15 +581,30 @@ def classify_comment_value(comment: str | None) -> CommentQuality:
     names = _find_name_tokens(raw)
     content = [token for token in tokens if token not in STOP and token not in ROLE_NOUNS]
     content_core = [token for token in content if token not in names]
+    generic_density = (
+        sum(
+            1
+            for token in content_core
+            if token in GENERIC_TOKENS or _has_prefix(token, GENERIC_STEMS)
+        )
+        / len(content_core)
+        if content_core
+        else 0.0
+    )
 
-    strong_hits: set[str] = set()
+    strong_matches: dict[str, tuple[str, str, int]] = {}
     for group, (lexicon, stems) in STRONG_GROUPS.items():
-        for token in tokens:
+        for index, token in enumerate(tokens):
             if token in lexicon or _has_prefix(token, stems):
-                strong_hits.add(f"{group}:{token}")
+                key = f"{group}:{token}"
+                if key not in strong_matches:
+                    strong_matches[key] = (group, token, index)
     for phrase in STRONG_PHRASES:
         if phrase in normalized:
-            strong_hits.add(f"metodologia_materiales:{phrase}")
+            key = f"metodologia_materiales:{phrase}"
+            if key not in strong_matches:
+                strong_matches[key] = ("metodologia_materiales", phrase, -1)
+    strong_hits = set(strong_matches)
 
     weak_hits: set[str] = set()
     for token in tokens:
@@ -482,16 +651,6 @@ def classify_comment_value(comment: str | None) -> CommentQuality:
     any_aspect = bool(strong_hits or weak_hits or audience)
 
     if not any_aspect and not has_digit:
-        generic_density = (
-            sum(
-                1
-                for token in content_core
-                if token in GENERIC_TOKENS or _has_prefix(token, GENERIC_STEMS)
-            )
-            / len(content_core)
-            if content_core
-            else 0.0
-        )
         if token_count <= 12 and generic_hits:
             return _score_tier(
                 "no-aporte",
@@ -507,6 +666,62 @@ def classify_comment_value(comment: str | None) -> CommentQuality:
                 "no-aporte",
                 (f"{prefix}:no-aspect", f"{prefix}:too-short"),
             )
+
+    bare_strong = [
+        (group, token, index)
+        for group, token, index in strong_matches.values()
+        if _is_bare_aspect_token(token)
+        and index >= 0
+        and not _has_detail_near(tokens, index, names)
+    ]
+    all_strong_bare = bool(strong_matches) and len(bare_strong) == len(strong_matches)
+
+    if all_strong_bare:
+        if audience:
+            return _score_tier(
+                "aporta",
+                (
+                    f"{prefix}:strong-aspect",
+                    *sorted(strong_hits)[:6],
+                    f"{prefix}:audience",
+                ),
+            )
+        if weak_hits or has_digit:
+            return _score_tier(
+                "aporta-poco",
+                (
+                    f"{prefix}:bare-keyword",
+                    f"{prefix}:needs-context",
+                    *sorted(strong_hits)[:6],
+                ),
+            )
+        if generic_hits and generic_density >= 0.6 and token_count <= 20:
+            artifact_groups = {
+                group
+                for group in (_artifact_group(token) for _, token, _ in bare_strong)
+                if group is not None
+            }
+            if len(artifact_groups) >= 2:
+                return _score_tier(
+                    "aporta-poco",
+                    (
+                        f"{prefix}:bare-keyword",
+                        f"{prefix}:artifact-list",
+                        *sorted(strong_hits)[:6],
+                    ),
+                )
+            return _score_tier(
+                "no-aporte",
+                (
+                    f"{prefix}:bare-keyword",
+                    f"{prefix}:generic-dominant",
+                    *sorted(strong_hits)[:6],
+                ),
+            )
+        return _score_tier(
+            "aporta-poco",
+            (f"{prefix}:bare-keyword", *sorted(strong_hits)[:6]),
+        )
 
     if strong_hits or audience or (weak_hits and has_digit):
         reasons = [f"{prefix}:strong-aspect", *sorted(strong_hits)[:6]]
@@ -551,6 +766,17 @@ if __name__ == "__main__":
         ("Entrega todo al final.", "aporta-poco"),
         ("Muy mala nota, muchas playadas en clase.", "aporta-poco"),
         ("Es un inútil, no explica nada y nunca responde correos.", "aporta"),
+        ("recomendado, super buen profe muy recomendado, quices", "no-aporte"),
+        ("quices", "aporta-poco"),
+        ("muchos quices", "aporta"),
+        ("quices difíciles", "aporta"),
+        ("explica", "aporta-poco"),
+        ("explica bien", "aporta"),
+        ("no hace quices", "aporta"),
+        ("quices y tareas", "aporta-poco"),
+        ("califica duro", "aporta"),
+        ("responde dudas", "aporta"),
+        ("tareas", "aporta-poco"),
     )
     failures = 0
     for comment, expected in examples:

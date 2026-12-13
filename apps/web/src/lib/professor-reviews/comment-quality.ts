@@ -10,7 +10,7 @@
  * COMMENT_QUALITY_VERSION.
  */
 
-export const COMMENT_QUALITY_VERSION = 1;
+export const COMMENT_QUALITY_VERSION = 2;
 
 export type CommentQualityTier = "no-aporte" | "aporta-poco" | "aporta";
 
@@ -319,12 +319,152 @@ const hasPrefix = (token: string, prefixes: readonly string[]): boolean =>
 
 const includesPhrase = (text: string, phrase: string): boolean => text.includes(phrase);
 
+/**
+ * Academic artifacts that are only useful when they carry context (a quantity,
+ * an adjective, a verb, a negation, etc.). A bare "quices" or "examen" is a
+ * topic, not a description.
+ */
+const ARTIFACT_GROUPS: ReadonlyArray<{ readonly stem: string; readonly group: string }> = [
+  { stem: "examen", group: "evaluacion" },
+  { stem: "parcial", group: "evaluacion" },
+  { stem: "quiz", group: "evaluacion" },
+  { stem: "quices", group: "evaluacion" },
+  { stem: "tarea", group: "carga" },
+  { stem: "proyecto", group: "carga" },
+  { stem: "trabajo", group: "carga" },
+  { stem: "laboratorio", group: "carga" },
+  { stem: "lectura", group: "carga" },
+  { stem: "informe", group: "carga" },
+  { stem: "ensayo", group: "carga" },
+  { stem: "exposicion", group: "carga" },
+  { stem: "practica", group: "carga" },
+  { stem: "ejercicio", group: "carga" },
+];
+
+const BARE_VERB_STEMS = [
+  "explic",
+  "calific",
+  "evalua",
+  "ensen",
+  "corrig",
+  "revis",
+  "respond",
+  "resuelv",
+  "aclara",
+];
+
+const CONTEXT_NOUNS = mergeSets([
+  `curso cursos materia materias clase clases escuela carrera semestre`,
+]);
+
+const DETAIL_TOKENS = mergeSets([
+  `mucho mucha muchos muchas poco poca pocos pocas varios varias demasiado demasiada demasiados demasiadas bastante bastantes tres dos cuatro cinco seis siete ocho nueve diez cien mitad`,
+  `bien mal`,
+  `deja dejan pone ponen hace hacen usa usan califica califican evalua evaluan corrige corrigen revisa revisan responde responden aclara aclaran repone reponer reposiciona`,
+  `no nunca jamas hay tiene tienen`,
+]);
+
+const DETAIL_STEMS = [
+  "much",
+  "poc",
+  "demasiad",
+  "bastant",
+  "clar",
+  "confus",
+  "dur",
+  "suav",
+  "facil",
+  "dificil",
+  "rapid",
+  "lent",
+  "larg",
+  "cort",
+  "just",
+  "injust",
+  "estrict",
+  "flexibl",
+  "organiz",
+  "desorden",
+  "sorpres",
+  "oral",
+  "escrit",
+  "grupal",
+  "individual",
+  "pareja",
+];
+
+const GENERIC_DESCRIPTORS = mergeSets([
+  `excelente exelente bueno buena buen buenas buenos malo mala malas malos genial increible maravilloso maravillosa perfecto perfecta pesimo pesima terrible horrible regular normal mediocre aceptable peor peores`,
+]);
+
+const BRIDGE_TOKENS = mergeSets([`muy super bastante`]);
+
+const artifactGroupFor = (token: string): string | null => {
+  for (const artifact of ARTIFACT_GROUPS) {
+    if (token.startsWith(artifact.stem)) return artifact.group;
+  }
+  return null;
+};
+
+const isBareAspectToken = (token: string): boolean =>
+  artifactGroupFor(token) !== null || BARE_VERB_STEMS.some((stem) => token.startsWith(stem));
+
+const isDetailToken = (token: string, names: Set<string>): boolean => {
+  if (ROLE_NOUNS.has(token) || names.has(token) || CONTEXT_NOUNS.has(token)) {
+    return false;
+  }
+  if (GENERIC_TOKENS.has(token) || hasPrefix(token, GENERIC_STEMS)) return false;
+  if (isBareAspectToken(token)) return false;
+  if (DETAIL_TOKENS.has(token) || hasPrefix(token, DETAIL_STEMS)) return true;
+  if (STOP.has(token)) return false;
+  if (WEAK_TOKENS.has(token) || hasPrefix(token, WEAK_STEMS)) return true;
+  // Any other content token is context: a specific adjective, an object, a
+  // number, a named assessment format, etc.
+  return true;
+};
+
+const hasDescriptorNear = (
+  tokens: readonly string[],
+  index: number,
+  names: Set<string>,
+): boolean => {
+  const start = Math.max(0, index - 3);
+  const end = Math.min(tokens.length - 1, index + 3);
+  for (let cursor = start; cursor <= end; cursor += 1) {
+    if (cursor === index) continue;
+    if (names.has(tokens[cursor])) continue;
+    if (!GENERIC_DESCRIPTORS.has(tokens[cursor])) continue;
+    let bridgeOk = true;
+    const bridgeStart = Math.min(cursor, index) + 1;
+    const bridgeEnd = Math.max(cursor, index) - 1;
+    for (let bridge = bridgeStart; bridge <= bridgeEnd; bridge += 1) {
+      const bridgeToken = tokens[bridge];
+      if (!STOP.has(bridgeToken) && !BRIDGE_TOKENS.has(bridgeToken)) {
+        bridgeOk = false;
+        break;
+      }
+    }
+    if (bridgeOk) return true;
+  }
+  return false;
+};
+
+const hasDetailNear = (tokens: readonly string[], index: number, names: Set<string>): boolean => {
+  const start = Math.max(0, index - 3);
+  const end = Math.min(tokens.length - 1, index + 3);
+  for (let cursor = start; cursor <= end; cursor += 1) {
+    if (cursor === index) continue;
+    if (isDetailToken(tokens[cursor], names)) return true;
+  }
+  return hasDescriptorNear(tokens, index, names);
+};
+
 const findNameTokens = (raw: string): Set<string> => {
   const names = new Set<string>();
   const words = raw.match(/[A-Za-zÁÉÍÓÚÜáéíóúüÑñ]+/g) ?? [];
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index];
-    if (index === 0 || !/^[A-ZÁÉÍÓÚÜÑ]/.test(word)) continue;
+    if (index === 0 || !/^[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+$/.test(word)) continue;
     const normalized = normalize(word);
     if (!normalized) continue;
     if (STOP.has(normalized) || ROLE_NOUNS.has(normalized) || GENERIC_TOKENS.has(normalized)) {
@@ -348,7 +488,7 @@ export const classifyReviewComment = (comment: string | null | undefined): Comme
   const normalized = normalize(raw);
   const tokens = normalized ? normalized.split(" ") : [];
   const tokenCount = tokens.length;
-  const reasonPrefix = "comment-quality:v1";
+  const reasonPrefix = "comment-quality:v2";
 
   if (tokenCount === 0) return scoreTier("no-aporte", [`${reasonPrefix}:empty`]);
 
@@ -366,18 +506,31 @@ export const classifyReviewComment = (comment: string | null | undefined): Comme
   const names = findNameTokens(raw);
   const content = tokens.filter((token) => !STOP.has(token) && !ROLE_NOUNS.has(token));
   const contentCore = content.filter((token) => !names.has(token));
+  const genericDensity =
+    contentCore.length === 0
+      ? 0
+      : contentCore.filter((token) => GENERIC_TOKENS.has(token) || hasPrefix(token, GENERIC_STEMS))
+          .length / contentCore.length;
 
-  const strongHits = new Set<string>();
+  const strongMatches = new Map<string, { group: string; token: string; index: number }>();
   for (const [group, lexicon] of Object.entries(STRONG_GROUPS)) {
-    for (const token of tokens) {
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index];
       if (lexicon.tokens.has(token) || hasPrefix(token, lexicon.stems)) {
-        strongHits.add(`${group}:${token}`);
+        const key = `${group}:${token}`;
+        if (!strongMatches.has(key)) strongMatches.set(key, { group, token, index });
       }
     }
   }
   for (const phrase of STRONG_PHRASES) {
-    if (includesPhrase(normalized, phrase)) strongHits.add(`metodologia_materiales:${phrase}`);
+    if (includesPhrase(normalized, phrase)) {
+      const key = `metodologia_materiales:${phrase}`;
+      if (!strongMatches.has(key)) {
+        strongMatches.set(key, { group: "metodologia_materiales", token: phrase, index: -1 });
+      }
+    }
   }
+  const strongHits = new Set(strongMatches.keys());
 
   const weakHits = new Set<string>();
   for (const token of tokens) {
@@ -425,13 +578,6 @@ export const classifyReviewComment = (comment: string | null | undefined): Comme
   const anyAspect = strongHits.size > 0 || weakHits.size > 0 || audience;
 
   if (!anyAspect && !hasDigit) {
-    const genericDensity =
-      contentCore.length === 0
-        ? 0
-        : contentCore.filter(
-            (token) => GENERIC_TOKENS.has(token) || hasPrefix(token, GENERIC_STEMS),
-          ).length / contentCore.length;
-
     if (tokenCount <= 12 && genericHits.size > 0) {
       return scoreTier("no-aporte", [`${reasonPrefix}:no-aspect`, `${reasonPrefix}:generic-only`]);
     }
@@ -444,6 +590,52 @@ export const classifyReviewComment = (comment: string | null | undefined): Comme
     if (tokenCount <= 3 && contentCore.length <= 3) {
       return scoreTier("no-aporte", [`${reasonPrefix}:no-aspect`, `${reasonPrefix}:too-short`]);
     }
+  }
+
+  const bareStrongMatches = Array.from(strongMatches.values()).filter((match) => {
+    if (!isBareAspectToken(match.token) || match.index < 0) return false;
+    return !hasDetailNear(tokens, match.index, names);
+  });
+  const allStrongBare = strongMatches.size > 0 && bareStrongMatches.length === strongMatches.size;
+  const bareArtifactGroups = new Set(
+    bareStrongMatches
+      .map((match) => artifactGroupFor(match.token))
+      .filter((group): group is string => group !== null),
+  );
+
+  if (allStrongBare) {
+    if (audience) {
+      return scoreTier("aporta", [
+        `${reasonPrefix}:strong-aspect`,
+        ...Array.from(strongHits).slice(0, 6),
+        `${reasonPrefix}:audience`,
+      ]);
+    }
+    if (weakHits.size > 0 || hasDigit) {
+      return scoreTier("aporta-poco", [
+        `${reasonPrefix}:bare-keyword`,
+        `${reasonPrefix}:needs-context`,
+        ...Array.from(strongHits).slice(0, 6),
+      ]);
+    }
+    if (genericHits.size > 0 && genericDensity >= 0.6 && tokenCount <= 20) {
+      if (bareArtifactGroups.size >= 2) {
+        return scoreTier("aporta-poco", [
+          `${reasonPrefix}:bare-keyword`,
+          `${reasonPrefix}:artifact-list`,
+          ...Array.from(strongHits).slice(0, 6),
+        ]);
+      }
+      return scoreTier("no-aporte", [
+        `${reasonPrefix}:bare-keyword`,
+        `${reasonPrefix}:generic-dominant`,
+        ...Array.from(strongHits).slice(0, 6),
+      ]);
+    }
+    return scoreTier("aporta-poco", [
+      `${reasonPrefix}:bare-keyword`,
+      ...Array.from(strongHits).slice(0, 6),
+    ]);
   }
 
   if (strongHits.size > 0 || audience || (weakHits.size > 0 && hasDigit)) {
@@ -489,4 +681,15 @@ export const REVIEW_QUALITY_EXAMPLES: ReadonlyArray<{
   { comment: "Entrega todo al final.", tier: "aporta-poco" },
   { comment: "Muy mala nota, muchas playadas en clase.", tier: "aporta-poco" },
   { comment: "Es un inútil, no explica nada y nunca responde correos.", tier: "aporta" },
+  { comment: "recomendado, super buen profe muy recomendado, quices", tier: "no-aporte" },
+  { comment: "quices", tier: "aporta-poco" },
+  { comment: "muchos quices", tier: "aporta" },
+  { comment: "quices difíciles", tier: "aporta" },
+  { comment: "explica", tier: "aporta-poco" },
+  { comment: "explica bien", tier: "aporta" },
+  { comment: "no hace quices", tier: "aporta" },
+  { comment: "quices y tareas", tier: "aporta-poco" },
+  { comment: "califica duro", tier: "aporta" },
+  { comment: "responde dudas", tier: "aporta" },
+  { comment: "tareas", tier: "aporta-poco" },
 ];

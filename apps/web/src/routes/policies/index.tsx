@@ -5,9 +5,11 @@ import { buildSeoMeta } from "@/lib/seo";
 export const Route = createFileRoute("/policies/")({
   head: () =>
     buildSeoMeta({
-      title: "Políticas | Claustrum",
-      description: "Políticas de privacidad y términos de servicio de Claustrum.",
+      title: "Reglamento y políticas | Claustrum",
+      description: "Reglamento, políticas de uso, privacidad, moderación y contacto de Claustrum.",
       breadcrumbName: "Políticas",
       urlPath: "/policies",
+      dateModified: "2026-12-13",
+      authorName: "Mauricio González Prendas",
     }),
 });

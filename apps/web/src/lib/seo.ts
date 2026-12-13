@@ -15,6 +15,8 @@ export type SeoConfig = {
   breadcrumbName?: string;
   urlPath?: string;
   image?: string;
+  dateModified?: string;
+  authorName?: string;
   jsonLd?: Record<string, unknown>[];
 };
 
@@ -60,6 +62,8 @@ export function buildSeoMeta(config: SeoConfig = {}) {
     description: description,
     url: canonicalUrl,
     inLanguage: "es-CR",
+    ...(config.dateModified ? { dateModified: config.dateModified } : {}),
+    ...(config.authorName ? { author: { "@type": "Person", name: config.authorName } } : {}),
     isPartOf: {
       "@type": "WebSite",
       name: "Claustrum",

@@ -4,69 +4,83 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "@/components/ui/preview-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+const CONTACT_EMAIL = "claustrum@maugp.com";
+const CONTACT_SUBJECT = "Contacto desde Claustrum";
+const CONTACT_BODY = [
+  "Hola, Mauricio:",
+  "",
+  "Escribo desde Claustrum sobre:",
+  "",
+  "[Motivo: reporte de contenido / privacidad / propiedad intelectual / error / sugerencia]",
+  "",
+  "Detalles:",
+  "- URL o sección:",
+  "- Descripción:",
+  "",
+  "Gracias.",
+].join("\n");
+const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(CONTACT_SUBJECT)}&body=${encodeURIComponent(CONTACT_BODY)}`;
 
 const EmailContact = () => {
   const [copied, setCopied] = useState(false);
-  const email = "claustrum@maugp.com";
 
   const handleCopy = () => {
-    void navigator.clipboard.writeText(email);
+    void navigator.clipboard.writeText(CONTACT_EMAIL);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <Popover>
-      <PopoverTrigger
+    <PreviewCard>
+      <PreviewCardTrigger
+        delay={200}
+        closeDelay={150}
         render={
           <button
             type="button"
-            aria-label={`Ver opciones de correo para ${email}`}
+            aria-label={`Contacto: ${CONTACT_EMAIL}. Ver opciones para copiar o escribir un correo.`}
             className="text-primary decoration-primary/50 hover:text-primary/80 font-medium underline decoration-dashed underline-offset-4 focus:outline-none"
           />
         }
       >
-        {email}
-      </PopoverTrigger>
-      <PopoverContent className="w-80" align="start" initialFocus={false}>
-        <div className="flex flex-col gap-2.5">
-          <Input aria-label="Correo de contacto" disabled value={email} type="text" />
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="flex-1 gap-1.5"
-              onClick={handleCopy}
-            >
-              {copied ? (
-                <Icon
-                  icon={CheckIcon}
-                  size={14}
-                  className="size-3.5 text-green-600 dark:text-green-500"
-                />
-              ) : (
-                <Icon icon={Copy01Icon} size={14} className="size-3.5" />
-              )}
-              {copied ? "Copiado" : "Copiar"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="flex-1 gap-1.5"
-              render={<a href={`mailto:${email}`} aria-label="Abrir aplicación de correo" />}
-            >
-              <Icon icon={Mail01Icon} size={14} className="size-3.5" />
-              Abrir correo
-            </Button>
-          </div>
+        {CONTACT_EMAIL}
+      </PreviewCardTrigger>
+      <PreviewCardPopup side="top" align="start" className="w-auto p-2">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={handleCopy}
+          >
+            {copied ? (
+              <Icon
+                icon={CheckIcon}
+                size={14}
+                className="size-3.5 text-green-600 dark:text-green-500"
+              />
+            ) : (
+              <Icon icon={Copy01Icon} size={14} className="size-3.5" />
+            )}
+            {copied ? "Copiado" : "Copiar"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            render={<a href={CONTACT_MAILTO} aria-label="Contactar por correo" />}
+          >
+            <Icon icon={Mail01Icon} size={14} className="size-3.5" />
+            Contactar por correo
+          </Button>
         </div>
-      </PopoverContent>
-    </Popover>
+      </PreviewCardPopup>
+    </PreviewCard>
   );
 };
 
@@ -150,6 +164,8 @@ const sections: PolicySection[] = [
       "Las reseñas sobre docentes están permitidas porque pueden aportar orientación académica entre estudiantes, siempre y cuando se centren en la experiencia del curso, abarcando aspectos como la claridad de explicación, la metodología, la evaluación, el nivel de exigencia, la retroalimentación y la organización general.",
       "Estas opiniones deben redactarse con respeto y mantenerse estrictamente dentro del ámbito académico, por lo que no se admitirán ataques personales, burlas, señalamientos sobre la vida privada ni acusaciones graves sin sustento verificable, prohibiéndose además el uso de este espacio para desprestigiar, humillar o dañar injustamente la reputación de cualquier persona.",
       "Si una reseña infringe estos criterios o existe un riesgo claro para la dignidad, la intimidad o la reputación de alguien, será inmediatamente rechazada o retirada según corresponda.",
+      "Las reseñas que no aporten información real, como opiniones genéricas que se limiten a recomendar al docente sin describir la experiencia del curso, podrán no ser aprobadas, ya que el objetivo es que el contenido ayude a otros estudiantes a tomar decisiones académicas informadas.",
+      "Las reseñas aprobadas también pueden utilizarse para crear un resumen breve de la experiencia del curso, tanto de forma manual como con alguna herramienta automatizada, sin que ello implique publicar la identidad de quien las escribió ni sustituir el texto original de las reseñas.",
     ],
   },
   {
@@ -177,6 +193,7 @@ const sections: PolicySection[] = [
       "En caso de que una persona decida registrarse, los únicos datos que podrán recopilarse incluyen su información básica de cuenta junto con los registros técnicos de acceso necesarios para operar el servicio, garantizando que elementos como los horarios guardados o el avance en el plan de estudios sean de acceso estrictamente privado y no visibles para otros miembros de la comunidad.",
       "Quien utilice el servicio tendrá siempre la posibilidad de solicitar la corrección, actualización o eliminación de sus datos personales, entendiendo que cierta información técnica indispensable podría llegar a conservarse por un plazo razonable únicamente cuando resulte necesaria para garantizar la seguridad o resolver disputas.",
       "Aunque se adoptan diversas medidas de seguridad para proteger la información, ningún sistema en internet ofrece una garantía absoluta frente a incidentes o accesos indebidos, razón por la cual se recomienda enfáticamente no publicar datos sensibles ni compartir información privada que no sea indispensable para los fines académicos de la plataforma.",
+      "Para operar el servicio se utilizan proveedores externos de infraestructura, autenticación, correo transaccional, protección contra abuso y procesamiento automatizado de texto, los cuales pueden tratar datos técnicos o contenido conforme a sus propias políticas de privacidad y seguridad, siempre dentro de las finalidades descritas en este documento.",
     ],
   },
   {
@@ -236,6 +253,7 @@ const sections: PolicySection[] = [
     paragraphs: [
       "Esta política podrá actualizarse cuando sea necesario mejorar reglas de convivencia, reforzar controles de privacidad, responder a nuevos riesgos o ajustar el funcionamiento del servicio, realizando siempre los cambios con un enfoque preventivo orientado a buscar mayor claridad para la comunidad usuaria.",
       "En caso de presentarse una modificación sustancial, se procurará comunicarla a través de medios razonables dentro de la plataforma, entendiéndose el uso continuado de la misma, después de publicada una nueva versión, como una aceptación explícita de las condiciones vigentes.",
+      "La versión vigente de este documento corresponde al 13 de diciembre de 2026 y sustituye a las versiones anteriores, por lo que cualquier cambio futuro se identificará con su fecha de actualización y, cuando corresponda, con el número de versión.",
     ],
   },
   {
@@ -243,12 +261,20 @@ const sections: PolicySection[] = [
     title: "Contacto y solicitudes",
     paragraphs: [
       <>
-        Para reportes, solicitudes de retiro de contenido, ejercicio de derechos sobre datos
-        personales o consultas generales relacionadas con la plataforma, se pone a disposición el
+        Claustrum es un proyecto independiente creado y mantenido por Mauricio González Prendas, y
+        para reportes, solicitudes de retiro de contenido, ejercicio de derechos sobre datos
+        personales o consultas generales relacionadas con la plataforma se pone a disposición el
         correo <EmailContact />, el cual también podrá utilizarse si alguna autoridad competente
         requiere la eliminación de contenido o necesita comunicarse por una situación específica.
       </>,
-      "Con el fin de facilitar una atención mucho más ágil, se solicita que toda comunicación incluya la identificación clara del contenido involucrado, el motivo del reclamo y, cuando sea posible, evidencia básica de respaldo.",
+      "Para agilizar la atención, toda comunicación debe incluir la identificación clara del contenido involucrado, el motivo del reclamo y, cuando sea posible, evidencia básica de respaldo, además de los siguientes datos:",
+    ],
+    bullets: [
+      "URL o sección exacta donde se encuentra el contenido.",
+      "Descripción del contenido y de la situación.",
+      "Motivo del reporte o solicitud, como privacidad, propiedad intelectual, contenido ofensivo o error.",
+      "Evidencia o contexto que permita verificar el reclamo.",
+      "Declaración de buena fe sobre la exactitud de la información proporcionada.",
     ],
   },
 ];
@@ -272,11 +298,38 @@ export function PoliciesPage() {
   return (
     <div className="flex flex-1 justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
       <div className="w-full max-w-6xl space-y-6 lg:space-y-12">
-        <header className="max-w-4xl space-y-4">
-          <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">
-            Reglamento, políticas de uso y privacidad
-          </h1>
+        <header id="top" className="max-w-4xl space-y-4">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">
+              Reglamento, políticas de uso y privacidad
+            </h1>
+            <p className="text-muted-foreground text-sm">
+              Última actualización: 13 de diciembre de 2026 · Versión 1.1
+            </p>
+          </div>
+          <p className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg">
+            Este documento reúne las reglas de uso, convivencia, privacidad, moderación y contacto
+            de Claustrum, un proyecto estudiantil independiente que busca facilitar la organización
+            académica y la consulta de experiencias de curso, sin sustituir los canales oficiales
+            del Instituto Tecnológico de Costa Rica ni los reglamentos de cada curso.
+          </p>
         </header>
+
+        <nav aria-label="Contenido de la política" className="bg-muted/20 rounded-xl border p-4">
+          <p className="text-sm font-semibold">Contenido</p>
+          <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {sections.map((section, index) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {index + 1}. {section.title}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
 
         <div className="space-y-10">
           {sections.map((section) => (
@@ -311,6 +364,15 @@ export function PoliciesPage() {
               </div>
             </section>
           ))}
+        </div>
+
+        <div className="flex justify-end border-t pt-6">
+          <a
+            href="#top"
+            className="text-muted-foreground hover:text-foreground text-sm font-medium"
+          >
+            Volver arriba
+          </a>
         </div>
       </div>
     </div>

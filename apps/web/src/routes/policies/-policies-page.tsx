@@ -279,25 +279,110 @@ const sections: PolicySection[] = [
   },
 ];
 
-function PolicyTocList({ className }: { className?: string }) {
+const TOC_GROUPS = [
+  {
+    label: "General",
+    ids: [
+      "objeto-y-alcance",
+      "naturaleza-independiente-y-no-oficial",
+      "definiciones-basicas",
+      "reglas-generales-de-uso",
+    ],
+  },
+  {
+    label: "Contenido",
+    ids: [
+      "politica-de-resenas-y-opiniones-sobre-docentes",
+      "politica-sobre-materiales-academicos",
+      "propiedad-intelectual-y-derechos-sobre-el-contenido",
+    ],
+  },
+  {
+    label: "Datos y moderación",
+    ids: [
+      "privacidad-y-tratamiento-de-datos-personales",
+      "moderacion-reportes-y-retiro-de-contenido",
+      "medidas-por-incumplimiento",
+    ],
+  },
+  {
+    label: "Proyecto",
+    ids: [
+      "codigo-abierto-y-licencia",
+      "limitacion-de-responsabilidad",
+      "modificaciones-de-la-politica",
+      "contacto-y-solicitudes",
+    ],
+  },
+] as const;
+
+function PolicyTocList({ activeId, className }: { activeId: string; className?: string }) {
+  const sectionById = new Map(sections.map((section) => [section.id, section]));
+
   return (
-    <ol className={["grid list-none gap-2 text-sm", className].filter(Boolean).join(" ")}>
-      {sections.map((section, index) => (
-        <li key={section.id}>
-          <a
-            href={`#${section.id}`}
-            className="text-muted-foreground hover:text-foreground transition-colors"
-          >
-            {index + 1}. {section.title}
-          </a>
-        </li>
-      ))}
-    </ol>
+    <div className={["space-y-6", className].filter(Boolean).join(" ")}>
+      {TOC_GROUPS.map((group) => {
+        const items = group.ids
+          .map((id) => sectionById.get(id))
+          .filter((section): section is PolicySection => section !== undefined);
+
+        return (
+          <div key={group.label} className="space-y-2">
+            <p className="text-muted-foreground/80 text-[11px] font-semibold tracking-wider uppercase">
+              {group.label}
+            </p>
+            <ul className="border-border/60 space-y-1.5 border-l pl-3">
+              {items.map((section) => {
+                const active = activeId === section.id;
+
+                return (
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      aria-current={active ? "location" : undefined}
+                      className={[
+                        "block text-sm transition-colors",
+                        active
+                          ? "text-foreground font-medium"
+                          : "text-muted-foreground hover:text-foreground",
+                      ].join(" ")}
+                    >
+                      {section.title}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
 export function PoliciesPage() {
   const { hash } = useLocation();
+  const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
+
+  useEffect(() => {
+    const updateActive = () => {
+      const offset = 160;
+      let current = sections[0]?.id ?? "";
+
+      for (const section of sections) {
+        const element = document.getElementById(section.id);
+        if (element && element.getBoundingClientRect().top <= offset) {
+          current = section.id;
+        }
+      }
+
+      setActiveId(current);
+    };
+
+    updateActive();
+    window.addEventListener("scroll", updateActive, { passive: true });
+    return () => window.removeEventListener("scroll", updateActive);
+  }, []);
 
   useEffect(() => {
     if (!hash) return;
@@ -308,6 +393,9 @@ export function PoliciesPage() {
     requestAnimationFrame(() => {
       const el = document.getElementById(targetId);
       if (!el) return;
+      if (sections.some((section) => section.id === targetId)) {
+        setActiveId(targetId);
+      }
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }, [hash]);
@@ -315,80 +403,85 @@ export function PoliciesPage() {
   return (
     <div className="flex flex-1 justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
       <div className="w-full max-w-6xl">
-        <header id="top" className="max-w-3xl space-y-4">
-          <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">
-              Reglamento y políticas
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Última actualización: 13 de diciembre de 2026 · Versión 1.1
-            </p>
-          </div>
-          <p className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg">
-            Este documento reúne las reglas de uso, convivencia, privacidad, moderación y contacto
-            de Claustrum, un proyecto estudiantil independiente que busca facilitar la organización
-            académica y la consulta de experiencias de curso, sin sustituir los canales oficiales
-            del Instituto Tecnológico de Costa Rica ni los reglamentos de cada curso.
-          </p>
-        </header>
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-12">
+          <div className="min-w-0">
+            <header id="top" className="max-w-3xl space-y-4">
+              <div className="space-y-2">
+                <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">
+                  Reglamento y políticas
+                </h1>
+                <p className="text-muted-foreground text-sm">
+                  Última actualización: 13 de diciembre de 2026 · Versión 1.1
+                </p>
+              </div>
+              <p className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg">
+                Este documento reúne las reglas de uso, convivencia, privacidad, moderación y
+                contacto de Claustrum, un proyecto estudiantil independiente que busca facilitar la
+                organización académica y la consulta de experiencias de curso, sin sustituir los
+                canales oficiales del Instituto Tecnológico de Costa Rica ni los reglamentos de cada
+                curso.
+              </p>
+            </header>
 
-        <details className="bg-muted/20 mt-6 rounded-xl border p-4 lg:hidden">
-          <summary className="cursor-pointer text-sm font-semibold">Contenido</summary>
-          <PolicyTocList className="mt-3" />
-        </details>
+            <details className="mt-6 lg:hidden">
+              <summary className="cursor-pointer text-sm font-semibold">Contenido</summary>
+              <PolicyTocList activeId={activeId} className="mt-3" />
+            </details>
 
-        <div className="mt-8 grid gap-10 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-12">
-          <div className="min-w-0 space-y-10">
-            {sections.map((section) => (
-              <section
-                key={section.id}
-                id={section.id}
-                className="scroll-mt-24 space-y-4 border-t pt-8"
-              >
-                <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
-                  <a href={`#${section.id}`} className="hover:text-primary transition-colors">
-                    {section.title}
-                  </a>
-                </h2>
+            <div className="mt-8 space-y-10 lg:mt-12">
+              {sections.map((section) => (
+                <section
+                  key={section.id}
+                  id={section.id}
+                  className="scroll-mt-24 space-y-4 border-t pt-8"
+                >
+                  <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
+                    <a href={`#${section.id}`} className="hover:text-primary transition-colors">
+                      {section.title}
+                    </a>
+                  </h2>
 
-                <div className="space-y-5">
-                  {section.paragraphs.map((paragraph, idx) => (
-                    <p
-                      key={idx}
-                      className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg"
-                    >
-                      {paragraph}
-                    </p>
-                  ))}
+                  <div className="space-y-5">
+                    {section.paragraphs.map((paragraph, idx) => (
+                      <p
+                        key={idx}
+                        className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg"
+                      >
+                        {paragraph}
+                      </p>
+                    ))}
 
-                  {section.bullets ? (
-                    <ul className="text-foreground/90 max-w-3xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
-                      {section.bullets.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              </section>
-            ))}
+                    {section.bullets ? (
+                      <ul className="text-foreground/90 max-w-3xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
+                        {section.bullets.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </section>
+              ))}
 
-            <div className="flex justify-end border-t pt-6">
-              <a
-                href="#top"
-                className="text-muted-foreground hover:text-foreground text-sm font-medium"
-              >
-                Volver arriba
-              </a>
+              <div className="flex justify-end border-t pt-6">
+                <a
+                  href="#top"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium"
+                >
+                  Volver arriba
+                </a>
+              </div>
             </div>
           </div>
 
           <aside className="hidden lg:block">
             <nav
               aria-label="Contenido de la política"
-              className="bg-muted/20 sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border p-4"
+              className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto"
             >
-              <p className="text-sm font-semibold">Contenido</p>
-              <PolicyTocList className="mt-3" />
+              <p className="text-muted-foreground/80 text-[11px] font-semibold tracking-wider uppercase">
+                Contenido
+              </p>
+              <PolicyTocList activeId={activeId} className="mt-3" />
             </nav>
           </aside>
         </div>

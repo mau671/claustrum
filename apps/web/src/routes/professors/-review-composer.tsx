@@ -375,10 +375,11 @@ export function ReviewComposer({
     >
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>Tu reseña aún no aporta información</AlertDialogTitle>
+          <AlertDialogTitle>¿Seguro que quieres enviarla?</AlertDialogTitle>
           <AlertDialogDescription>
-            Si la reseña no aporta información real, no será aprobada. Cuéntanos cómo enseña, cómo
-            evalúa, la carga de trabajo o qué debería saber alguien antes de matricular.
+            Si la reseña no aporta información real no será aprobada, así que cuéntanos cómo enseña,
+            cómo evalúa, la carga de trabajo o qué debería saber alguien antes de matricular, aunque
+            si consideras que este aviso es un falso positivo, puedes enviarla igual
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-2 px-6 pb-2">

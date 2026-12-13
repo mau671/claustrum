@@ -513,7 +513,18 @@ export function ReviewSection({
 
               {/* Comentario del estudiante */}
               <div className="space-y-1.5">
-                <h4 className="text-foreground text-sm font-medium">Comentario</h4>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-foreground text-sm font-medium">Comentario</h4>
+                  {selectedReview.comment_quality_score !== null &&
+                    selectedReview.comment_quality_score < 40 && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      >
+                        Aporte bajo
+                      </Badge>
+                    )}
+                </div>
                 <blockquote className="border-primary/50 bg-muted/20 text-foreground rounded-r-lg border-l-2 py-2.5 pr-4 pl-3.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
                   <ReviewComment comment={selectedReview.comment} />
                 </blockquote>

@@ -59,6 +59,8 @@ export const ModerationReviewItem = Schema.Struct({
   created_at: Schema.String,
   reviewed_at: Schema.NullOr(Schema.String),
   moderation_note: Schema.NullOr(Schema.String),
+  comment_quality_score: Schema.NullOr(Schema.Number),
+  comment_quality_version: Schema.NullOr(Schema.Number),
   total_count: Schema.Number,
 });
 export type ModerationReviewItem = typeof ModerationReviewItem.Type;

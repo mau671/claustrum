@@ -6,6 +6,7 @@ import type { SqlClient } from "../services/Database";
 
 import { ClaustrumApi } from "../api/index";
 import { type AuthUser, CurrentApiKey, CurrentUser, requireApiKeyWrite } from "../domain/Auth";
+import { classifyReviewComment } from "../domain/reviewQuality";
 import {
   ApiEnv,
   canonicalizeReviewCreatedAt,
@@ -504,6 +505,12 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                   ? Number(item.gradeReceived)
                   : null;
 
+              // Deterministic and versioned: identical text always yields the
+              // same score for a given COMMENT_QUALITY_VERSION, so no external
+              // service or cache is needed. The score is persisted for the
+              // moderation queue; it never rejects the submission by itself.
+              const commentQuality = classifyReviewComment(item.comment);
+
               const params: unknown[] = [
                 professor.id,
                 academicTermId,
@@ -519,7 +526,7 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                 contentHash,
               ];
 
-              params.push(createdAt);
+              params.push(createdAt, commentQuality.score, commentQuality.version);
 
               let insertRows: InsertedReviewRow[];
               if (apiKey) {
@@ -527,8 +534,9 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                   `INSERT INTO public.professor_review (
                      professor_id, academic_term_id, comment, ease_score, quality_score,
                      clarity_score, fairness_score, attendance_required, grade_received,
-                     engagement_level, tags, status, reviewed_at, content_hash, created_at
-                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved', NOW(), $12, COALESCE($13::timestamptz, NOW()))
+                     engagement_level, tags, status, reviewed_at, content_hash, created_at,
+                     comment_quality_score, comment_quality_version
+                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'approved', NOW(), $12, COALESCE($13::timestamptz, NOW()), $14, $15)
                    ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
                    DO NOTHING
                    RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,
@@ -539,8 +547,9 @@ export const ReviewsApiHandlers = HttpApiBuilder.group(
                   `INSERT INTO public.professor_review (
                      professor_id, academic_term_id, comment, ease_score, quality_score,
                      clarity_score, fairness_score, attendance_required, grade_received,
-                     engagement_level, tags, status, reviewed_at, content_hash, created_at
-                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, $12, COALESCE($13::timestamptz, NOW()))
+                     engagement_level, tags, status, reviewed_at, content_hash, created_at,
+                     comment_quality_score, comment_quality_version
+                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', NULL, $12, COALESCE($13::timestamptz, NOW()), $14, $15)
                    ON CONFLICT (content_hash) WHERE content_hash IS NOT NULL
                    DO NOTHING
                    RETURNING id, status, created_at, is_active, (xmax = 0) AS inserted`,

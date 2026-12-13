@@ -106,6 +106,8 @@ export type ProfessorReviewModerationRow = {
   created_at: string;
   reviewed_at: string | null;
   moderation_note: string | null;
+  comment_quality_score: number | null;
+  comment_quality_version: number | null;
   total_count: number;
 };
 

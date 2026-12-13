@@ -49,8 +49,9 @@ import {
   DrawerPopup,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import {
   NumberField,
   NumberFieldDecrement,
@@ -68,6 +69,7 @@ import {
   useProfessorOfferingTerms,
   useProfessorReviewCourses,
 } from "@/lib/hooks/use-professor-reviews";
+import { classifyReviewComment } from "@/lib/professor-reviews/comment-quality";
 import { cn } from "@/lib/utils";
 
 const TAG_GROUPS = [
@@ -239,10 +241,31 @@ export function ReviewComposer({
   onCloseReset,
 }: ReviewComposerProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [qualityWarningOpen, setQualityWarningOpen] = useState(false);
+  const [qualityConfirmedComment, setQualityConfirmedComment] = useState<string | null>(null);
   const [showReviewExample, setShowReviewExample] = useState(false);
+  const commentRef = useRef<HTMLTextAreaElement | null>(null);
   const comboboxPortalContainerRef = useRef<HTMLDivElement | null>(null);
   const courseAnchorRef = useComboboxAnchor();
   const tagAnchorRef = useComboboxAnchor();
+  const commentQuality = useMemo(() => classifyReviewComment(comment), [comment]);
+  const qualityLevel =
+    commentQuality.tier === "no-aporte" ? 1 : commentQuality.tier === "aporta-poco" ? 2 : 3;
+  const qualityLabel =
+    commentQuality.tier === "no-aporte"
+      ? "Bajo"
+      : commentQuality.tier === "aporta-poco"
+        ? "Medio"
+        : "Alto";
+  const qualityTextClass =
+    qualityLevel === 1
+      ? "text-amber-700 dark:text-amber-400"
+      : qualityLevel === 2
+        ? "text-sky-700 dark:text-sky-400"
+        : "text-emerald-700 dark:text-emerald-400";
+  const qualityIndicatorClass =
+    qualityLevel === 1 ? "bg-amber-500" : qualityLevel === 2 ? "bg-sky-500" : "bg-emerald-500";
+  const isQualityConfirmed = qualityConfirmedComment === comment;
   const parsedEngagementLevel = Number(engagementLevel);
   const clampedEngagementLevel = Number.isFinite(parsedEngagementLevel)
     ? Math.min(5, Math.max(1, Math.round(parsedEngagementLevel)))
@@ -294,6 +317,7 @@ export function ReviewComposer({
     !attendanceRequired;
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && qualityWarningOpen) return;
     if (!nextOpen && isDirty) {
       setConfirmOpen(true);
       return;
@@ -309,6 +333,15 @@ export function ReviewComposer({
   const handleDiscard = () => {
     onOpenChange(false);
     onCloseReset();
+  };
+
+  const handleSubmitRequest = () => {
+    if (commentQuality.tier === "no-aporte" && !isQualityConfirmed) {
+      setConfirmOpen(false);
+      setQualityWarningOpen(true);
+      return;
+    }
+    onSubmit();
   };
 
   const confirmDialog = (
@@ -330,13 +363,63 @@ export function ReviewComposer({
     </AlertDialog>
   );
 
+  const qualityWarningDialog = (
+    <AlertDialog
+      open={qualityWarningOpen}
+      onOpenChange={(open) => {
+        setQualityWarningOpen(open);
+        if (!open) {
+          window.setTimeout(() => commentRef.current?.focus(), 0);
+        }
+      }}
+    >
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Tu reseña aún no aporta información</AlertDialogTitle>
+          <AlertDialogDescription>
+            Si la reseña no aporta información real, no será aprobada. Cuéntanos cómo enseña, cómo
+            evalúa, la carga de trabajo o qué debería saber alguien antes de matricular.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="grid gap-2 px-6 pb-2">
+          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm">
+            <p className="font-medium text-emerald-700 dark:text-emerald-400">Sí aporta</p>
+            <p className="mt-1 text-emerald-900 dark:text-emerald-100">
+              "Explica muy bien, pero califica muy duro."
+            </p>
+          </div>
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
+            <p className="font-medium text-amber-700 dark:text-amber-400">No aporta</p>
+            <p className="mt-1 text-amber-900 dark:text-amber-100">
+              "Muy buena profesora! Recomendada"
+            </p>
+          </div>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Volver a editar</AlertDialogCancel>
+          <AlertDialogAction
+            variant="outline"
+            disabled={submitMutationPending}
+            onClick={() => {
+              setQualityConfirmedComment(comment);
+              setQualityWarningOpen(false);
+              onSubmit();
+            }}
+          >
+            Enviar de todos modos
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
+  );
+
   const footerActions = (
     <>
       <Button type="button" variant="ghost" onClick={requestClose}>
         Cancelar
       </Button>
       <Button
-        onClick={onSubmit}
+        onClick={handleSubmitRequest}
         disabled={submitMutationPending || !turnstileSiteKey || !turnstileToken}
       >
         {submitMutationPending ? "Enviando..." : "Enviar reseña"}
@@ -492,7 +575,7 @@ export function ReviewComposer({
             size="sm"
             onClick={() => setShowReviewExample((value) => !value)}
           >
-            {showReviewExample ? "Ocultar ejemplo" : "Ver ejemplo"}
+            {showReviewExample ? "Ocultar ejemplos" : "Ver ejemplos"}
           </Button>
         </div>
         {showReviewExample ? (
@@ -508,8 +591,18 @@ export function ReviewComposer({
                 para los exámenes."
               </p>
             </div>
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
+              <p className="font-medium text-amber-700 dark:text-amber-400">
+                Ejemplo de reseña sin aporte
+              </p>
+              <p className="mt-1 text-amber-900 dark:text-amber-100">
+                "Muy buena profesora! Recomendada"
+              </p>
+            </div>
             <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm">
-              <p className="font-medium text-red-700 dark:text-red-400">Ejemplo de mala reseña</p>
+              <p className="font-medium text-red-700 dark:text-red-400">
+                Ejemplo de reseña ofensiva
+              </p>
               <p className="mt-1 text-red-900 dark:text-red-100">
                 "Ese profe es un inútil, da asco y no le crean nada de lo que dice."
               </p>
@@ -517,16 +610,39 @@ export function ReviewComposer({
           </div>
         ) : null}
         <Textarea
+          ref={commentRef}
           id="composer-comment"
           maxLength={1000}
+          aria-describedby="composer-comment-quality"
           placeholder="Describe método de enseñanza, evaluación y recomendaciones prácticas para futuros estudiantes"
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           className="w-full"
         />
-        <FieldDescription>
-          Describe método de enseñanza y evaluación ({comment.length}/1000 caracteres).
-        </FieldDescription>
+        <div id="composer-comment-quality" className="flex w-full flex-col gap-1.5">
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-muted-foreground text-xs">
+              Aporte:{" "}
+              <output aria-live="polite" className={cn("font-medium", qualityTextClass)}>
+                {qualityLabel}
+              </output>
+            </span>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {comment.length}/1000
+            </span>
+          </div>
+          <Meter
+            value={qualityLevel}
+            min={1}
+            max={3}
+            aria-label="Nivel de aporte de la reseña"
+            className="gap-1"
+          >
+            <MeterTrack>
+              <MeterIndicator className={qualityIndicatorClass} />
+            </MeterTrack>
+          </Meter>
+        </div>
       </Field>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -654,7 +770,7 @@ export function ReviewComposer({
           showBar
           className={cn(
             "max-h-[90dvh] transition-opacity",
-            confirmOpen && "pointer-events-none invisible opacity-0",
+            (confirmOpen || qualityWarningOpen) && "pointer-events-none invisible opacity-0",
           )}
         >
           <div ref={comboboxPortalContainerRef} className="absolute top-0 left-0 size-0" />
@@ -687,6 +803,7 @@ export function ReviewComposer({
           </DrawerFooter>
         </DrawerPopup>
         {confirmDialog}
+        {qualityWarningDialog}
       </Drawer>
     );
   }
@@ -696,7 +813,7 @@ export function ReviewComposer({
       <DialogContent
         className={cn(
           "max-h-[90vh] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden transition-opacity",
-          confirmOpen && "pointer-events-none invisible opacity-0",
+          (confirmOpen || qualityWarningOpen) && "pointer-events-none invisible opacity-0",
         )}
         initialFocus={false}
       >
@@ -728,6 +845,7 @@ export function ReviewComposer({
         <DialogFooter>{footerActions}</DialogFooter>
       </DialogContent>
       {confirmDialog}
+      {qualityWarningDialog}
     </Dialog>
   );
 }

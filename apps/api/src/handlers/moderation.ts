@@ -40,6 +40,8 @@ interface ModerationReviewDbRow {
   readonly created_at: unknown;
   readonly reviewed_at: unknown;
   readonly moderation_note: string | null;
+  readonly comment_quality_score: number | string | null;
+  readonly comment_quality_version: number | string | null;
   readonly total_count: number | string;
 }
 
@@ -165,6 +167,8 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
                 pr.created_at,
                 pr.reviewed_at,
                 pr.moderation_note,
+                pr.comment_quality_score,
+                pr.comment_quality_version,
                 COUNT(*) OVER ()::BIGINT AS total_count
               FROM public.professor_review pr
               JOIN public.professor p ON p.id = pr.professor_id
@@ -222,6 +226,14 @@ export const ModerationHandlers = HttpApiBuilder.group(ClaustrumApi, "moderation
               created_at: toIsoString(r.created_at) ?? "",
               reviewed_at: toIsoString(r.reviewed_at),
               moderation_note: r.moderation_note ?? null,
+              comment_quality_score:
+                r.comment_quality_score !== null && r.comment_quality_score !== undefined
+                  ? Number(r.comment_quality_score)
+                  : null,
+              comment_quality_version:
+                r.comment_quality_version !== null && r.comment_quality_version !== undefined
+                  ? Number(r.comment_quality_version)
+                  : null,
               total_count: Number(r.total_count ?? 0),
             };
           });

@@ -22,6 +22,7 @@ from .courses import (
 )
 from reviews.console import progress_iter, warning
 from reviews.db import load_all_courses, load_course_decisions, load_course_family_decisions, load_course_prefix_affinity, load_course_variations, load_env_file, load_professor_courses, save_json
+from .comment_value import classify_comment_value
 from .normalizers import (
     is_pending_review_comment,
     normalize_attendance,
@@ -58,6 +59,11 @@ def process_review(*, review: dict[str, Any], course_match: dict[str, Any], min_
     if comment_note is not None:
         notes.append(comment_note)
         counters[comment_note] += 1
+
+    comment_quality = classify_comment_value(comment)
+    if comment_quality.tier == "no-aporte":
+        notes.append("comment_no_aporte")
+        counters["comment_no_aporte"] += 1
 
     attendance_required, attendance_note = normalize_attendance(review.get("attendance"))
     if attendance_note is not None:
@@ -100,13 +106,23 @@ def process_review(*, review: dict[str, Any], course_match: dict[str, Any], min_
         notes.append("multiple_course_matches")
         counters["reviews_with_multiple_course_matches"] += 1
 
-    is_ready = created_at is not None and bool(accepted_course_matches) and ease_score is not None and quality_score is not None
+    is_ready = (
+        created_at is not None
+        and bool(accepted_course_matches)
+        and ease_score is not None
+        and quality_score is not None
+        and comment_quality.tier != "no-aporte"
+    )
     counters["ready_reviews" if is_ready else "incomplete_reviews"] += 1
 
     return {
         "created_at": created_at,
         "courses": [format_course_output(match) for match in course_matches],
         "comment": comment,
+        "comment_quality_tier": comment_quality.tier,
+        "comment_quality_score": comment_quality.score,
+        "comment_quality_version": comment_quality.version,
+        "comment_quality_reasons": list(comment_quality.reasons),
         "quality_score": quality_score,
         "ease_score": ease_score,
         "clarity_score": None,

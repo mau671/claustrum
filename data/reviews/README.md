@@ -60,6 +60,22 @@ uv run reviews-process --publish
 
 Procesa `data/raw/professors/` hacia `data/processed/professors/` y publica las reseñas listas en `POST /api/v1/reviews`. Usa `--dry-run` para construir los payloads sin enviar nada.
 
+Cada reseña procesada incluye `comment_quality_tier`, `comment_quality_score`,
+`comment_quality_version` y `comment_quality_reasons`. El clasificador
+determinista vive en `src/reviews/processing/comment_value.py` (sin red ni
+servicios externos) y marca `no-aporte` cuando el comentario no describe
+método, evaluación, carga, apoyo, organización, trato ni logística. Esas filas
+quedan como `incomplete` con la nota `comment_no_aporte` y no se publican; el
+publisher vuelve a comprobarlo como defensa en profundidad. El contador
+`comment_no_aporte` aparece en `data/processed/reports/summary.json`.
+
+Puedes validar los fixtures del clasificador sin publicar nada:
+
+```bash
+cd data/reviews
+PYTHONPATH=src .venv/bin/python -m reviews.processing.comment_value
+```
+
 ```bash
 uv run reviews-import --professor-id 278 --complete-history --publish --no-openrouter
 ```

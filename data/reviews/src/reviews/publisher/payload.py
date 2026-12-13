@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from reviews.processing.comment_value import classify_comment_value
+
 DEFAULT_TERM: dict[str, Any] | None = None
 
 
@@ -23,6 +25,8 @@ def iter_ready_reviews(pages: Iterable[dict[str, Any]]) -> Iterator[dict[str, An
             if review.get("processing_status") != "ready":
                 continue
             if not _course_codes(review):
+                continue
+            if classify_comment_value(review.get("comment")).tier == "no-aporte":
                 continue
             yield review
 
@@ -55,6 +59,8 @@ def build_review_payload(
     """Build one API payload for a processed review, or ``None`` if unusable."""
     course_codes = _course_codes(review)
     if not course_codes:
+        return None
+    if classify_comment_value(review.get("comment")).tier == "no-aporte":
         return None
 
     created_at = review.get("created_at")

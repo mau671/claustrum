@@ -128,7 +128,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "naturaleza-independiente-y-no-oficial",
-    title: "Naturaleza independiente y no oficial de la plataforma",
+    title: "Proyecto independiente",
     paragraphs: [
       "Este servicio es un proyecto estudiantil independiente y no oficial que no pertenece al Instituto Tecnológico de Costa Rica, por lo que no está patrocinado por la institución ni actúa como vocería de ninguna escuela, carrera, cátedra o unidad administrativa.",
       <>
@@ -150,7 +150,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "reglas-generales-de-uso",
-    title: "Reglas generales de uso",
+    title: "Reglas generales",
     paragraphs: [
       "Dado que este espacio está pensado para fines académicos e informativos, toda interacción debe mantenerse dentro de un marco de respeto hacia docentes, estudiantes y cualquier otra persona mencionada en publicaciones, asegurando que el contenido enviado evite afirmaciones falsas, ofensivas o divulgaciones indebidas.",
       "Se prohíbe publicar contenido insultante, humillante, discriminatorio, difamatorio, calumnioso o acosador, así como cualquier mensaje que vulnere la dignidad, la intimidad o la reputación de terceros, prohibiéndose de igual forma la suplantación de identidad, la intimidación, el hostigamiento y la divulgación de datos personales innecesarios o sensibles.",
@@ -159,7 +159,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "politica-de-resenas-y-opiniones-sobre-docentes",
-    title: "Política de reseñas y opiniones sobre docentes",
+    title: "Reseñas de docentes",
     paragraphs: [
       "Las reseñas sobre docentes están permitidas porque pueden aportar orientación académica entre estudiantes, siempre y cuando se centren en la experiencia del curso, abarcando aspectos como la claridad de explicación, la metodología, la evaluación, el nivel de exigencia, la retroalimentación y la organización general.",
       "Estas opiniones deben redactarse con respeto y mantenerse estrictamente dentro del ámbito académico, por lo que no se admitirán ataques personales, burlas, señalamientos sobre la vida privada ni acusaciones graves sin sustento verificable, prohibiéndose además el uso de este espacio para desprestigiar, humillar o dañar injustamente la reputación de cualquier persona.",
@@ -170,7 +170,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "politica-sobre-materiales-academicos",
-    title: "Política sobre materiales académicos, exámenes, prácticas y proyectos",
+    title: "Materiales académicos",
     paragraphs: [
       "Los materiales históricos de estudio solo podrán compartirse cuando quien los publica tenga derecho suficiente para hacerlo y su difusión no comprometa procesos de evaluación actuales ni reglas específicas del curso, recordando que el simple hecho de tener acceso a un archivo no implica por sí solo la autorización para publicarlo.",
       "Queda prohibido subir evaluaciones vigentes, bancos de respuestas, soluciones oficiales no autorizadas, entregables de terceros, proyectos para copiar, filtraciones, contenido restringido por el curso o cualquier material que facilite el fraude académico, plagio o suplantación.",
@@ -179,7 +179,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "propiedad-intelectual-y-derechos-sobre-el-contenido",
-    title: "Propiedad intelectual y derechos sobre el contenido",
+    title: "Propiedad intelectual",
     paragraphs: [
       "Cada usuario conserva la titularidad de los derechos que legalmente le correspondan sobre el contenido que publica, entendiendo que compartir material en este espacio no implica ceder la autoría ni transferir de forma total los derechos patrimoniales o morales correspondientes.",
       "Para hacer posible el funcionamiento del servicio, quien publica concede una licencia limitada, no exclusiva y revocable que permite alojar, mostrar, ordenar, indexar, procesar técnicamente, moderar y retirar contenido cuando ello sea necesario para la operación, la seguridad o el cumplimiento de esta política, limitándose esta concesión al propósito operativo de la plataforma sin autorizar en ningún momento una apropiación indebida del contenido.",
@@ -187,7 +187,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "privacidad-y-tratamiento-de-datos-personales",
-    title: "Privacidad y tratamiento de datos personales",
+    title: "Privacidad y datos",
     paragraphs: [
       "El tratamiento de datos personales se rige por estrictos criterios de minimización, finalidad específica y confidencialidad, por lo que las reseñas, evaluaciones y reportes se reciben de forma totalmente anónima sin que sus datos de autoría sean almacenados o vinculados en ningún lugar del sistema.",
       "En caso de que una persona decida registrarse, los únicos datos que podrán recopilarse incluyen su información básica de cuenta junto con los registros técnicos de acceso necesarios para operar el servicio, garantizando que elementos como los horarios guardados o el avance en el plan de estudios sean de acceso estrictamente privado y no visibles para otros miembros de la comunidad.",
@@ -198,7 +198,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "moderacion-reportes-y-retiro-de-contenido",
-    title: "Moderación, reportes y retiro de contenido",
+    title: "Moderación y retiros",
     paragraphs: [
       "Con el fin de proteger a la comunidad y reducir daños, el contenido podrá ser revisado, ocultado temporalmente, limitado en visibilidad o retirado cuando exista incumplimiento de estas reglas o un riesgo relevante para personas, derechos o procesos académicos.",
       "Asimismo, se atenderán reportes relacionados con privacidad, propiedad intelectual, contenido ofensivo, fraude académico, uso indebido de datos y otras infracciones, evaluando en cada análisis el contexto, la evidencia disponible, la gravedad de los hechos, la recurrencia y el posible impacto sobre terceros.",
@@ -207,7 +207,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "medidas-por-incumplimiento",
-    title: "Criterios de rechazo o retiro",
+    title: "Criterios de rechazo",
     paragraphs: [
       "Dado que las reseñas y evaluaciones se reciben de forma anónima, la moderación se centra en revisar, rechazar, ocultar o retirar el contenido con el objetivo principal de evitar publicaciones que dañen a terceros, comprometan derechos o afecten la integridad académica.",
       "En consecuencia, según cada situación, podrán adoptarse una o varias de las siguientes acciones sobre el material:",
@@ -221,7 +221,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "codigo-abierto-y-licencia",
-    title: "Código abierto y licencia",
+    title: "Código abierto",
     paragraphs: [
       <>
         Claustrum es un proyecto de código abierto cuyo código fuente está disponible públicamente
@@ -241,7 +241,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "limitacion-de-responsabilidad",
-    title: "Limitación de responsabilidad",
+    title: "Responsabilidad",
     paragraphs: [
       "Este servicio funciona como una herramienta de apoyo académico e informativo construida con aportes de la comunidad, motivo por el cual, dada su propia naturaleza, no es posible garantizar que todo el contenido publicado por terceros sea exacto, vigente, completo, autorizado o aceptado por instancias institucionales.",
       "Cada usuario debe verificar la información relevante antes de tomar decisiones académicas importantes, especialmente cuando existan canales oficiales para su confirmación, y si bien la administración actúa de buena fe para prevenir abusos y atender incidentes, no puede asumir una responsabilidad ilimitada por actuaciones de terceros ni por eventos que escapen a su control razonable.",
@@ -249,7 +249,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "modificaciones-de-la-politica",
-    title: "Modificaciones de la política",
+    title: "Cambios en la política",
     paragraphs: [
       "Esta política podrá actualizarse cuando sea necesario mejorar reglas de convivencia, reforzar controles de privacidad, responder a nuevos riesgos o ajustar el funcionamiento del servicio, realizando siempre los cambios con un enfoque preventivo orientado a buscar mayor claridad para la comunidad usuaria.",
       "En caso de presentarse una modificación sustancial, se procurará comunicarla a través de medios razonables dentro de la plataforma, entendiéndose el uso continuado de la misma, después de publicada una nueva versión, como una aceptación explícita de las condiciones vigentes.",
@@ -258,7 +258,7 @@ const sections: PolicySection[] = [
   },
   {
     id: "contacto-y-solicitudes",
-    title: "Contacto y solicitudes",
+    title: "Contacto",
     paragraphs: [
       <>
         Claustrum es un proyecto independiente creado y mantenido por Mauricio González Prendas, y
@@ -279,6 +279,23 @@ const sections: PolicySection[] = [
   },
 ];
 
+function PolicyTocList({ className }: { className?: string }) {
+  return (
+    <ol className={["grid list-none gap-2 text-sm", className].filter(Boolean).join(" ")}>
+      {sections.map((section, index) => (
+        <li key={section.id}>
+          <a
+            href={`#${section.id}`}
+            className="text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {index + 1}. {section.title}
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function PoliciesPage() {
   const { hash } = useLocation();
 
@@ -297,11 +314,11 @@ export function PoliciesPage() {
 
   return (
     <div className="flex flex-1 justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
-      <div className="w-full max-w-6xl space-y-6 lg:space-y-12">
-        <header id="top" className="max-w-4xl space-y-4">
+      <div className="w-full max-w-6xl">
+        <header id="top" className="max-w-3xl space-y-4">
           <div className="space-y-2">
             <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">
-              Reglamento, políticas de uso y privacidad
+              Reglamento y políticas
             </h1>
             <p className="text-muted-foreground text-sm">
               Última actualización: 13 de diciembre de 2026 · Versión 1.1
@@ -315,64 +332,65 @@ export function PoliciesPage() {
           </p>
         </header>
 
-        <nav aria-label="Contenido de la política" className="bg-muted/20 rounded-xl border p-4">
-          <p className="text-sm font-semibold">Contenido</p>
-          <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {sections.map((section, index) => (
-              <li key={section.id}>
-                <a
-                  href={`#${section.id}`}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {index + 1}. {section.title}
-                </a>
-              </li>
+        <details className="bg-muted/20 mt-6 rounded-xl border p-4 lg:hidden">
+          <summary className="cursor-pointer text-sm font-semibold">Contenido</summary>
+          <PolicyTocList className="mt-3" />
+        </details>
+
+        <div className="mt-8 grid gap-10 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-12">
+          <div className="min-w-0 space-y-10">
+            {sections.map((section) => (
+              <section
+                key={section.id}
+                id={section.id}
+                className="scroll-mt-24 space-y-4 border-t pt-8"
+              >
+                <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
+                  <a href={`#${section.id}`} className="hover:text-primary transition-colors">
+                    {section.title}
+                  </a>
+                </h2>
+
+                <div className="space-y-5">
+                  {section.paragraphs.map((paragraph, idx) => (
+                    <p
+                      key={idx}
+                      className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg"
+                    >
+                      {paragraph}
+                    </p>
+                  ))}
+
+                  {section.bullets ? (
+                    <ul className="text-foreground/90 max-w-3xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
+                      {section.bullets.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </section>
             ))}
-          </ol>
-        </nav>
 
-        <div className="space-y-10">
-          {sections.map((section) => (
-            <section
-              key={section.title}
-              id={section.id}
-              className="grid scroll-mt-24 gap-4 border-t pt-8 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)] lg:gap-8"
+            <div className="flex justify-end border-t pt-6">
+              <a
+                href="#top"
+                className="text-muted-foreground hover:text-foreground text-sm font-medium"
+              >
+                Volver arriba
+              </a>
+            </div>
+          </div>
+
+          <aside className="hidden lg:block">
+            <nav
+              aria-label="Contenido de la política"
+              className="bg-muted/20 sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border p-4"
             >
-              <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
-                <a href={`#${section.id}`} className="hover:text-primary transition-colors">
-                  {section.title}
-                </a>
-              </h2>
-
-              <div className="space-y-5">
-                {section.paragraphs.map((paragraph, idx) => (
-                  <p
-                    key={idx}
-                    className="text-foreground/90 max-w-4xl text-base leading-8 lg:text-lg"
-                  >
-                    {paragraph}
-                  </p>
-                ))}
-
-                {section.bullets ? (
-                  <ul className="text-foreground/90 max-w-4xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
-                    {section.bullets.map((item, idx) => (
-                      <li key={idx}>{item}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            </section>
-          ))}
-        </div>
-
-        <div className="flex justify-end border-t pt-6">
-          <a
-            href="#top"
-            className="text-muted-foreground hover:text-foreground text-sm font-medium"
-          >
-            Volver arriba
-          </a>
+              <p className="text-sm font-semibold">Contenido</p>
+              <PolicyTocList className="mt-3" />
+            </nav>
+          </aside>
         </div>
       </div>
     </div>

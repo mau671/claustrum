@@ -38,6 +38,23 @@ function toBoolean(value: unknown): boolean {
   return value === true || value === "true" || value === 1 || value === "1";
 }
 
+/**
+ * Universities currently exposed in the UI. The API and data pipelines are
+ * multi-university already; the UI intentionally shows only ITCR until the
+ * other universities' data is published. Set to `null` to show all of them.
+ */
+export const UI_VISIBLE_UNIVERSITY_SLUGS: readonly string[] | null = ["itcr"];
+
+export function filterUiUniversities<T extends { slug?: string | null; short_name?: string | null }>(
+  universities: T[],
+): T[] {
+  if (!UI_VISIBLE_UNIVERSITY_SLUGS) return universities;
+  const allowed = new Set(UI_VISIBLE_UNIVERSITY_SLUGS);
+  return universities.filter((university) =>
+    allowed.has((university.slug ?? university.short_name ?? "").toLowerCase()),
+  );
+}
+
 export function normalizeAffiliation(
   rawValue: unknown,
   defaultUniversityId: number | null,

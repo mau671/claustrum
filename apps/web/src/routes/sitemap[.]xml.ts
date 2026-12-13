@@ -1,15 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { apiClient } from "@/lib/api/client";
+import { filterUiUniversities } from "@/lib/university-context";
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        let universities: Array<{ id: number }> = [];
+        let universities: Array<{ id: number; slug?: string; short_name?: string }> = [];
         try {
-          const data = await apiClient<Array<{ id: number }>>("/universities");
-          universities = data ?? [];
+          const data = await apiClient<Array<{ id: number; slug?: string; short_name?: string }>>(
+            "/universities",
+          );
+          universities = filterUiUniversities(data ?? []);
         } catch {
           universities = [];
         }

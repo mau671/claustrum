@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { apiClient } from "@/lib/api/client";
-import { sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
+import { filterUiUniversities, sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
 
 export interface UniversityItem {
   id: number;
@@ -54,7 +54,7 @@ async function withCache<T>(key: string, fetcher: () => Promise<T>): Promise<T> 
 export const getUniversitiesServerFn = createServerFn({ method: "GET" }).handler(async () => {
   return withCache("universities", async () => {
     const data = await apiClient<UniversityItem[]>("/universities");
-    return data ?? [];
+    return filterUiUniversities(data ?? []);
   });
 });
 

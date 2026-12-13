@@ -10,7 +10,7 @@ import type {
 
 import { apiClient, ApiError } from "@/lib/api/client";
 import { getSession } from "@/lib/auth/client";
-import { sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
+import { filterUiUniversities, sortStudyPlansByExternalIdDesc } from "@/lib/university-context";
 
 export type { UserStudyPlanContext };
 
@@ -52,7 +52,8 @@ export async function getStudyPlansForAcademicUnit(
 }
 
 export async function getUniversities(): Promise<CatalogUniversity[]> {
-  return apiClient<CatalogUniversity[]>("/universities");
+  const data = await apiClient<CatalogUniversity[]>("/universities");
+  return filterUiUniversities(data ?? []);
 }
 
 export async function getCampuses(universityId?: number): Promise<CatalogCampus[]> {

@@ -1,5 +1,11 @@
+import type { TOCItemType } from "fumadocs-core/toc";
+
 import { CheckIcon, Copy01Icon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { useLocation } from "@tanstack/react-router";
+import { InlineTOC } from "fumadocs-ui/components/inline-toc";
+import { TOCProvider } from "fumadocs-ui/components/toc";
+import { TOCItem, TOCItems } from "fumadocs-ui/components/toc/clerk";
+import { AlignLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -281,7 +287,9 @@ const sections: PolicySection[] = [
 
 const TOC_GROUPS = [
   {
+    id: "general",
     label: "General",
+    description: "Marco general y reglas de convivencia",
     ids: [
       "objeto-y-alcance",
       "naturaleza-independiente-y-no-oficial",
@@ -290,7 +298,9 @@ const TOC_GROUPS = [
     ],
   },
   {
+    id: "contenido",
     label: "Contenido",
+    description: "Reseñas, materiales y derechos sobre lo publicado",
     ids: [
       "politica-de-resenas-y-opiniones-sobre-docentes",
       "politica-sobre-materiales-academicos",
@@ -298,7 +308,9 @@ const TOC_GROUPS = [
     ],
   },
   {
+    id: "datos-y-moderacion",
     label: "Datos y moderación",
+    description: "Privacidad, reportes y criterios de retiro",
     ids: [
       "privacidad-y-tratamiento-de-datos-personales",
       "moderacion-reportes-y-retiro-de-contenido",
@@ -306,7 +318,9 @@ const TOC_GROUPS = [
     ],
   },
   {
+    id: "proyecto",
     label: "Proyecto",
+    description: "Licencia, responsabilidad, cambios y contacto",
     ids: [
       "codigo-abierto-y-licencia",
       "limitacion-de-responsabilidad",
@@ -316,73 +330,33 @@ const TOC_GROUPS = [
   },
 ] as const;
 
-function PolicyTocList({ activeId, className }: { activeId: string; className?: string }) {
-  const sectionById = new Map(sections.map((section) => [section.id, section]));
+type PolicyGroup = {
+  id: string;
+  label: string;
+  description: string;
+  sections: PolicySection[];
+};
 
-  return (
-    <div className={["space-y-6", className].filter(Boolean).join(" ")}>
-      {TOC_GROUPS.map((group) => {
-        const items = group.ids
-          .map((id) => sectionById.get(id))
-          .filter((section): section is PolicySection => section !== undefined);
+const policyGroups: PolicyGroup[] = TOC_GROUPS.map((group) => ({
+  id: group.id,
+  label: group.label,
+  description: group.description,
+  sections: group.ids
+    .map((id) => sections.find((section) => section.id === id))
+    .filter((section): section is PolicySection => section !== undefined),
+}));
 
-        return (
-          <div key={group.label} className="space-y-2">
-            <p className="text-muted-foreground/80 text-[11px] font-semibold tracking-wider uppercase">
-              {group.label}
-            </p>
-            <ul className="border-border/60 space-y-1.5 border-l pl-3">
-              {items.map((section) => {
-                const active = activeId === section.id;
-
-                return (
-                  <li key={section.id}>
-                    <a
-                      href={`#${section.id}`}
-                      aria-current={active ? "location" : undefined}
-                      className={[
-                        "block text-sm transition-colors",
-                        active
-                          ? "text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground",
-                      ].join(" ")}
-                    >
-                      {section.title}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+const tocItems: TOCItemType[] = policyGroups.flatMap((group) => [
+  { title: group.label, url: `#${group.id}`, depth: 2 },
+  ...group.sections.map((section) => ({
+    title: section.title,
+    url: `#${section.id}`,
+    depth: 3,
+  })),
+]);
 
 export function PoliciesPage() {
   const { hash } = useLocation();
-  const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
-
-  useEffect(() => {
-    const updateActive = () => {
-      const offset = 160;
-      let current = sections[0]?.id ?? "";
-
-      for (const section of sections) {
-        const element = document.getElementById(section.id);
-        if (element && element.getBoundingClientRect().top <= offset) {
-          current = section.id;
-        }
-      }
-
-      setActiveId(current);
-    };
-
-    updateActive();
-    window.addEventListener("scroll", updateActive, { passive: true });
-    return () => window.removeEventListener("scroll", updateActive);
-  }, []);
 
   useEffect(() => {
     if (!hash) return;
@@ -393,15 +367,12 @@ export function PoliciesPage() {
     requestAnimationFrame(() => {
       const el = document.getElementById(targetId);
       if (!el) return;
-      if (sections.some((section) => section.id === targetId)) {
-        setActiveId(targetId);
-      }
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }, [hash]);
 
   return (
-    <div className="flex flex-1 justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-10">
+    <div className="flex flex-1 justify-center px-6 py-8 [--color-fd-accent-foreground:var(--accent-foreground)] [--color-fd-accent:var(--accent)] [--color-fd-border:var(--border)] [--color-fd-card-foreground:var(--card-foreground)] [--color-fd-card:var(--card)] [--color-fd-foreground:var(--foreground)] [--color-fd-muted-foreground:var(--muted-foreground)] [--color-fd-muted:var(--muted)] [--color-fd-primary-foreground:var(--primary-foreground)] [--color-fd-primary:var(--primary)] sm:px-8 lg:px-12 lg:py-10">
       <div className="w-full max-w-6xl">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-12">
           <div className="min-w-0">
@@ -423,41 +394,66 @@ export function PoliciesPage() {
               </p>
             </header>
 
-            <details className="mt-6 lg:hidden">
-              <summary className="cursor-pointer text-sm font-semibold">Contenido</summary>
-              <PolicyTocList activeId={activeId} className="mt-3" />
-            </details>
+            <InlineTOC
+              items={tocItems}
+              className="[&_a]:border-border/60 mt-6 rounded-none border-0 bg-transparent p-0 lg:hidden [&>button]:px-0 [&>div]:px-0 [&>div>div]:px-0"
+            >
+              <span className="inline-flex items-center gap-2">
+                <AlignLeft className="size-4" aria-hidden="true" />
+                En esta página
+              </span>
+            </InlineTOC>
 
             <div className="mt-8 space-y-10 lg:mt-12">
-              {sections.map((section) => (
+              {policyGroups.map((group, groupIndex) => (
                 <section
-                  key={section.id}
-                  id={section.id}
-                  className="scroll-mt-24 space-y-4 border-t pt-8"
+                  key={group.id}
+                  id={group.id}
+                  className={["scroll-mt-24 space-y-6", groupIndex > 0 && "border-t pt-10"]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
-                  <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
-                    <a href={`#${section.id}`} className="hover:text-primary transition-colors">
-                      {section.title}
-                    </a>
-                  </h2>
+                  <div className="space-y-2">
+                    <h2 className="text-2xl font-semibold tracking-tight">
+                      <a href={`#${group.id}`} className="hover:text-primary transition-colors">
+                        {group.label}
+                      </a>
+                    </h2>
+                    <p className="text-muted-foreground text-sm">{group.description}</p>
+                  </div>
 
-                  <div className="space-y-5">
-                    {section.paragraphs.map((paragraph, idx) => (
-                      <p
-                        key={idx}
-                        className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg"
-                      >
-                        {paragraph}
-                      </p>
+                  <div className="space-y-8">
+                    {group.sections.map((section) => (
+                      <section key={section.id} id={section.id} className="scroll-mt-24 space-y-3">
+                        <h3 className="text-lg font-semibold tracking-tight">
+                          <a
+                            href={`#${section.id}`}
+                            className="hover:text-primary transition-colors"
+                          >
+                            {section.title}
+                          </a>
+                        </h3>
+
+                        <div className="space-y-5">
+                          {section.paragraphs.map((paragraph, idx) => (
+                            <p
+                              key={idx}
+                              className="text-foreground/90 max-w-3xl text-base leading-8 lg:text-lg"
+                            >
+                              {paragraph}
+                            </p>
+                          ))}
+
+                          {section.bullets ? (
+                            <ul className="text-foreground/90 max-w-3xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
+                              {section.bullets.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      </section>
                     ))}
-
-                    {section.bullets ? (
-                      <ul className="text-foreground/90 max-w-3xl list-disc space-y-3 pl-6 text-base leading-8 lg:text-lg">
-                        {section.bullets.map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
-                      </ul>
-                    ) : null}
                   </div>
                 </section>
               ))}
@@ -478,10 +474,25 @@ export function PoliciesPage() {
               aria-label="Contenido de la política"
               className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto"
             >
-              <p className="text-muted-foreground/80 text-[11px] font-semibold tracking-wider uppercase">
-                Contenido
-              </p>
-              <PolicyTocList activeId={activeId} className="mt-3" />
+              <h3 className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
+                <AlignLeft className="size-4" aria-hidden="true" />
+                En esta página
+              </h3>
+              <TOCProvider toc={tocItems}>
+                <TOCItems className="isolate mt-3">
+                  {tocItems.map((item) => (
+                    <TOCItem
+                      key={item.url}
+                      item={item}
+                      className={
+                        item.depth <= 2
+                          ? "text-foreground hover:text-foreground font-medium"
+                          : undefined
+                      }
+                    />
+                  ))}
+                </TOCItems>
+              </TOCProvider>
             </nav>
           </aside>
         </div>
